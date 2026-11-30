@@ -24,7 +24,7 @@
         />
         <div>
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300">Student MCQ Tests · Version 13</p>
+          <p class="text-xs text-slate-300">Student MCQ Tests · Version 14 · Cloud Sync</p>
         </div>
       </div>
       <div class="flex items-center gap-2">
@@ -44,9 +44,12 @@
   <!-- Main App Container -->
   <main id="app" class="max-w-3xl mx-auto px-4 py-6 sm:py-8"></main>
 
-  <!-- Subtle Footer with Teacher Mode Trigger -->
+  <!-- Subtle Footer with Cloud Status & Teacher Mode Trigger -->
   <footer class="max-w-3xl mx-auto px-4 pb-8 pt-2 flex items-center justify-between text-xs text-slate-400">
-    <span>Galati Se Professor</span>
+    <div class="flex items-center gap-2">
+      <span>Galati Se Professor</span>
+      <span id="cloud-status-badge" class="px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-600 text-[11px] font-medium">Connecting...</span>
+    </div>
     <button id="teacher-mode-btn" type="button" class="hover:text-slate-600 transition">
       Teacher Mode
     </button>
@@ -268,6 +271,8 @@
 
   <script>
     const STORAGE_KEY = 'studyspark_progress_v8';
+    const SUPABASE_URL = 'https://ubhmcqhdwgbrqugvjexv.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_MCrDdZ84ThIDPqFTlvWqJw_NbuGRWGr';
 
     // 1. DATA: Default tests, daily free questions, demo account, and enrolled student leaderboard
     const defaultTests = [
@@ -439,6 +444,8 @@
       currentUser: null, // { name, email } | null
       teacherEmail: 'galatiseprofessor@gmail.com',
       isTeacherMode: false,
+      cloudRankings: [],
+      cloudStatus: 'connecting', // 'connecting' | 'connected' | 'offline'
       activeTestId: null,
       pendingUnlockId: null,
       currentQuestionIndex: 0,
@@ -1309,8 +1316,17 @@
       const userTestsDone = Object.keys(state.bestScores).length;
       const displayName = state.currentUser ? state.currentUser.name : 'Guest Student';
       const displayEmail = state.currentUser ? state.currentUser.email : '';
+      const cloudList = Array.isArray(state.cloudRankings) && state.cloudRankings.length > 0
+        ? state.cloudRankings
+        : enrolledPeers;
+
+      const filteredPeers = cloudList.filter(p => {
+        if (displayEmail && p.email && p.email.toLowerCase() === displayEmail.toLowerCase()) return false;
+        return p.id !== 'you';
+      });
+
       const allStudents = [
-        ...enrolledPeers.map(p => ({ ...p, isUser: false })),
+        ...filteredPeers.map(p => ({ ...p, isUser: false })),
         {
           id: 'you',
           name: displayName,
@@ -1981,9 +1997,137 @@
       if (e.key === 'Enter') verifyTeacherPin();
     });
 
+    const cloudStatusBadgeEl = document.getElementById('cloud-status-badge');
+
+    function updateCloudBadge(status, label) {
+      state.cloudStatus = status;
+      if (!cloudStatusBadgeEl) return;
+      cloudStatusBadgeEl.textContent = label;
+      if (status === 'connected') {
+        cloudStatusBadgeEl.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-semibold';
+      } else if (status === 'offline') {
+        cloudStatusBadgeEl.className = 'px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-medium';
+      } else {
+        cloudStatusBadgeEl.className = 'px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-600 text-[11px] font-medium';
+      }
+    }
+
+    async function supabaseGet(rowId) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/app_state?id=eq.${encodeURIComponent(rowId)}&select=data`, {
+        headers: { 'apikey': SUPABASE_KEY }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = await res.json();
+      return rows.length > 0 ? rows[0].data : null;
+    }
+
+    async function supabaseUpsert(rowId, data) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/app_state?on_conflict=id`, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates,return=minimal'
+        },
+        body: JSON.stringify({ id: rowId, data, updated_at: new Date().toISOString() })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    }
+
+    async function syncCatalogToCloud() {
+      try {
+        const unlockedMap = tests.map(t => ({ ...t, unlocked: t.price === 0 }));
+        await supabaseUpsert('catalog', {
+          tests: unlockedMap,
+          dailyOverrides: state.dailyOverrides,
+          teacherEmail: state.teacherEmail
+        });
+        updateCloudBadge('connected', 'Cloud Synced');
+      } catch (err) {
+        updateCloudBadge('offline', 'Local Mode');
+      }
+    }
+
+    async function syncRankingToCloud() {
+      if (!state.currentUser || !state.currentUser.email) return;
+      try {
+        const existing = await supabaseGet('rankings');
+        const list = (existing && Array.isArray(existing.leaderboard))
+          ? existing.leaderboard
+          : [...enrolledPeers];
+
+        const emailLower = state.currentUser.email.toLowerCase();
+        const entry = {
+          id: emailLower,
+          name: state.currentUser.name,
+          email: state.currentUser.email,
+          testsCompleted: Object.keys(state.bestScores).length,
+          points: getUserPoints()
+        };
+
+        const idx = list.findIndex(p => (p.email && p.email.toLowerCase() === emailLower) || p.id === emailLower);
+        if (idx !== -1) {
+          list[idx] = entry;
+        } else {
+          list.push(entry);
+        }
+
+        state.cloudRankings = list;
+        await supabaseUpsert('rankings', { leaderboard: list });
+        updateCloudBadge('connected', 'Cloud Synced');
+      } catch (err) {
+        updateCloudBadge('offline', 'Local Mode');
+      }
+    }
+
+    async function loadFromSupabase() {
+      try {
+        const [catalogData, rankingsData] = await Promise.all([
+          supabaseGet('catalog'),
+          supabaseGet('rankings')
+        ]);
+
+        if (catalogData && Array.isArray(catalogData.tests)) {
+          const unlockedSet = new Set(tests.filter(t => t.unlocked).map(t => t.id));
+          tests = catalogData.tests.map(t => ({
+            ...t,
+            unlocked: t.price === 0 || unlockedSet.has(t.id)
+          }));
+          if (catalogData.dailyOverrides && typeof catalogData.dailyOverrides === 'object') {
+            state.dailyOverrides = { ...catalogData.dailyOverrides, ...state.dailyOverrides };
+          }
+          if (typeof catalogData.teacherEmail === 'string' && catalogData.teacherEmail.trim()) {
+            state.teacherEmail = catalogData.teacherEmail.trim();
+          }
+        }
+
+        if (rankingsData && Array.isArray(rankingsData.leaderboard)) {
+          state.cloudRankings = rankingsData.leaderboard;
+        }
+
+        updateCloudBadge('connected', 'Cloud Synced');
+        render();
+      } catch (err) {
+        updateCloudBadge('offline', 'Local Mode');
+      }
+    }
+
+    // Hook cloud sync into saveProgress for teacher edits and student scores
+    const _localSaveProgress = saveProgress;
+    saveProgress = function() {
+      _localSaveProgress();
+      if (state.isTeacherMode) {
+        syncCatalogToCloud();
+      }
+      if (state.currentUser && state.currentUser.email) {
+        syncRankingToCloud();
+      }
+    };
+
     loadProgress();
     updateTeacherFooterBtn();
     render();
+    loadFromSupabase();
   </script>
 </body>
 </html>
