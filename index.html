@@ -25,7 +25,7 @@
         />
         <div>
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300">Student MCQ Tests · Version 17 · Razorpay + Cloud Sync</p>
+          <p class="text-xs text-slate-300">Student MCQ Tests · Version 19 · Secured</p>
         </div>
       </div>
       <div class="flex items-center gap-2">
@@ -257,15 +257,21 @@
 
   <script>
     const STORAGE_KEY = 'studyspark_progress_v8';
+    const ACTIVE_QUIZ_KEY = 'studyspark_active_quiz_v19';
     const SUPABASE_URL = 'https://ubhmcqhdwgbrqugvjexv.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_MCrDdZ84ThIDPqFTlvWqJw_NbuGRWGr';
     const RAZORPAY_KEY_ID = 'rzp_live_U7U4hKB9iN5lui';
 
     // 1. DATA: Default tests, daily free questions, demo account, and enrolled student leaderboard
+    const EXAM_CATEGORIES = ['Engineering', 'GPAT', 'CET', 'NEET', 'JEE', 'GATE', 'CAT'];
+    const ENGINEERING_STREAMS = ['Civil', 'Mechanical', 'IT', 'Computer Science', 'Electrical', 'Electronics'];
+
     const defaultTests = [
       {
         id: 'science-free',
         title: 'General Science Basics',
+        category: 'NEET',
+        stream: '',
         subject: 'Science',
         price: 0,
         durationSeconds: 90,
@@ -295,6 +301,8 @@
       {
         id: 'math-paid',
         title: 'Algebra & Equations Practice',
+        category: 'JEE',
+        stream: '',
         subject: 'Mathematics',
         price: 99,
         unlockCode: 'MATH99',
@@ -325,6 +333,8 @@
       {
         id: 'geo-paid',
         title: 'World Geography Quick Test',
+        category: 'CAT',
+        stream: '',
         subject: 'Geography',
         price: 149,
         unlockCode: 'GEO149',
@@ -423,7 +433,9 @@
     // 2. STATE
     const state = {
       screen: 'catalog', // 'catalog' | 'quiz' | 'result'
-      dashboardTab: 'tests', // 'tests' | 'rankings' | 'create'
+      dashboardTab: 'tests', // 'tests' | 'results' | 'rankings' | 'create' | 'records'
+      categoryFilter: 'All',
+      streamFilter: 'All',
       subjectFilter: 'All',
       quizMode: 'negative', // 'normal' | 'negative'
       authMode: 'login', // 'login' | 'register'
@@ -431,6 +443,7 @@
       currentUser: null, // { name, email } | null
       teacherEmail: 'galatiseprofessor@gmail.com',
       isTeacherMode: false,
+      teacherPinSession: '',
       cloudRankings: [],
       studentRecords: {}, // { [emailLower]: { name, email, unlockedTestIds: [], bestScores: {}, points: 0, paymentHistory: [] } }
       studentSearch: '',
@@ -454,7 +467,7 @@
       testEdits: {},
       deletedTestIds: [],
       editingTestId: null,
-      draftMeta: { title: '', subject: '', price: '99', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' },
+      draftMeta: { title: '', category: 'Engineering', stream: 'Computer Science', subject: '', price: '99', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' },
       draftQuestions: [createEmptyDraftQuestion()],
       formError: '',
       dailySelectedIndex: null,
@@ -560,14 +573,61 @@
           email,
           unlockedTestIds: [],
           bestScores: {},
+          attempts: [],
           points: 0,
           paymentHistory: [],
           enrolledAt: new Date().toISOString()
         };
-      } else if (name) {
-        state.studentRecords[key].name = name;
+      } else {
+        if (name) state.studentRecords[key].name = name;
+        if (!Array.isArray(state.studentRecords[key].attempts)) state.studentRecords[key].attempts = [];
       }
       return state.studentRecords[key];
+    }
+
+    function saveActiveQuizSession() {
+      if (state.screen !== 'quiz' || !state.activeTestId) return;
+      try {
+        localStorage.setItem(ACTIVE_QUIZ_KEY, JSON.stringify({
+          testId: state.activeTestId,
+          currentQuestionIndex: state.currentQuestionIndex,
+          selectedOptionIndex: state.selectedOptionIndex,
+          answers: state.answers,
+          timeLeft: state.timeLeft,
+          activePenaltyUsed: state.activePenaltyUsed,
+          updatedAt: Date.now()
+        }));
+      } catch (err) {}
+    }
+
+    function clearActiveQuizSession() {
+      try {
+        localStorage.removeItem(ACTIVE_QUIZ_KEY);
+      } catch (err) {}
+    }
+
+    function restoreActiveQuizSession() {
+      try {
+        const raw = localStorage.getItem(ACTIVE_QUIZ_KEY);
+        if (!raw) return false;
+        const sess = JSON.parse(raw);
+        if (!sess || !sess.testId) return false;
+        const test = tests.find(t => t.id === sess.testId);
+        if (!test || !isTestUnlockedForCurrentUser(test)) return false;
+
+        state.screen = 'quiz';
+        state.activeTestId = sess.testId;
+        state.currentQuestionIndex = Number(sess.currentQuestionIndex) || 0;
+        state.selectedOptionIndex = typeof sess.selectedOptionIndex === 'number' ? sess.selectedOptionIndex : null;
+        state.answers = Array.isArray(sess.answers) ? sess.answers : [];
+        state.timeLeft = Math.max(1, Number(sess.timeLeft) || test.durationSeconds);
+        state.activePenaltyUsed = typeof sess.activePenaltyUsed === 'number' ? sess.activePenaltyUsed : getEffectiveNegativeMark(test);
+        state.timedOut = false;
+        state.toastMessage = 'Resumed your test right where you left off!';
+        return true;
+      } catch (err) {
+        return false;
+      }
     }
 
     function getEffectiveNegativeMark(test) {
@@ -618,6 +678,12 @@
         applyCurrentUserUnlocks();
         if (saved.bestScores && typeof saved.bestScores === 'object') {
           state.bestScores = saved.bestScores;
+        }
+        if (state.currentUser && state.currentUser.email) {
+          const rec = state.studentRecords[state.currentUser.email.toLowerCase()];
+          if (rec && rec.bestScores && Object.keys(rec.bestScores).length > 0) {
+            state.bestScores = { ...state.bestScores, ...rec.bestScores };
+          }
         }
         if (typeof saved.dailyBonusPoints === 'number') {
           state.dailyBonusPoints = saved.dailyBonusPoints;
@@ -710,6 +776,7 @@
       stopTimer();
       state.timerId = setInterval(() => {
         state.timeLeft -= 1;
+        saveActiveQuizSession();
         const timerBadge = document.getElementById('quiz-timer');
         if (timerBadge) {
           timerBadge.textContent = formatTime(Math.max(0, state.timeLeft));
@@ -1126,12 +1193,16 @@
 
     function syncDraftFromDom() {
       const titleEl = document.getElementById('draft-title');
+      const catEl = document.getElementById('draft-category');
+      const streamEl = document.getElementById('draft-stream');
       const subjectEl = document.getElementById('draft-subject');
       const priceEl = document.getElementById('draft-price');
       const codeEl = document.getElementById('draft-unlock-code');
       const durEl = document.getElementById('draft-duration');
       const negEl = document.getElementById('draft-negative');
       if (titleEl) state.draftMeta.title = titleEl.value;
+      if (catEl) state.draftMeta.category = catEl.value;
+      if (streamEl) state.draftMeta.stream = streamEl.value;
       if (subjectEl) state.draftMeta.subject = subjectEl.value;
       if (priceEl) state.draftMeta.price = priceEl.value;
       if (codeEl) state.draftMeta.unlockCode = codeEl.value;
@@ -1169,6 +1240,8 @@
     function publishCustomTest() {
       syncDraftFromDom();
       const title = state.draftMeta.title.trim();
+      const category = state.draftMeta.category || 'Engineering';
+      const stream = category === 'Engineering' ? (state.draftMeta.stream || 'Computer Science') : '';
       const subject = state.draftMeta.subject.trim();
       const price = Math.max(0, Number(state.draftMeta.price) || 0);
       const durationSeconds = Math.max(30, Number(state.draftMeta.durationSeconds) || 90);
@@ -1206,6 +1279,8 @@
           const updated = {
             ...prev,
             title,
+            category,
+            stream,
             subject,
             price,
             unlockCode,
@@ -1228,6 +1303,8 @@
         const newTest = {
           id: `custom-${Date.now()}`,
           title,
+          category,
+          stream,
           subject,
           price,
           unlockCode,
@@ -1242,7 +1319,7 @@
       }
 
       saveProgress();
-      state.draftMeta = { title: '', subject: '', price: '99', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' };
+      state.draftMeta = { title: '', category: 'Engineering', stream: 'Computer Science', subject: '', price: '99', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' };
       state.draftQuestions = [createEmptyDraftQuestion()];
       state.formError = '';
       state.dashboardTab = 'tests';
@@ -1252,7 +1329,7 @@
 
     function startTest(testId) {
       const test = tests.find(t => t.id === testId);
-      if (!test || !test.unlocked) return;
+      if (!test || !isTestUnlockedForCurrentUser(test)) return;
       state.screen = 'quiz';
       state.activeTestId = testId;
       state.currentQuestionIndex = 0;
@@ -1266,12 +1343,14 @@
       state.timeLeft = test.durationSeconds;
       state.timedOut = false;
       state.toastMessage = '';
+      saveActiveQuizSession();
       render();
       startTimer();
     }
 
     function selectOption(optionIndex) {
       state.selectedOptionIndex = optionIndex;
+      saveActiveQuizSession();
       render();
     }
 
@@ -1283,6 +1362,7 @@
       if (state.currentQuestionIndex + 1 < test.questions.length) {
         state.currentQuestionIndex += 1;
         state.selectedOptionIndex = null;
+        saveActiveQuizSession();
         render();
       } else {
         finishQuiz(false);
@@ -1291,6 +1371,7 @@
 
     function finishQuiz(timedOut) {
       stopTimer();
+      clearActiveQuizSession();
       const test = getActiveTest();
       if (!test) return;
 
@@ -1326,10 +1407,24 @@
       if (!prevBest || netScore > prevBest.score) {
         state.bestScores[test.id] = { score: netScore, total: test.questions.length };
       }
+      const attemptRecord = {
+        testId: test.id,
+        testTitle: test.title,
+        category: test.category || 'General',
+        stream: test.stream || '',
+        score: netScore,
+        total: test.questions.length,
+        pct: Math.max(0, Math.round((netScore / test.questions.length) * 100)),
+        correctCount,
+        wrongCount,
+        skippedCount,
+        attemptedAt: new Date().toISOString()
+      };
       if (state.currentUser && state.currentUser.email) {
         const rec = ensureStudentRecord(state.currentUser.name, state.currentUser.email);
         if (rec) {
           rec.bestScores = { ...state.bestScores };
+          rec.attempts.unshift(attemptRecord);
           rec.points = getUserPoints();
         }
       }
@@ -1360,6 +1455,8 @@
       state.editingTestId = testId;
       state.draftMeta = {
         title: test.title,
+        category: test.category || 'Engineering',
+        stream: test.stream || 'Computer Science',
         subject: test.subject,
         price: String(test.price),
         unlockCode: test.unlockCode || '',
@@ -1379,7 +1476,7 @@
 
     function cancelTestEdit() {
       state.editingTestId = null;
-      state.draftMeta = { title: '', subject: '', price: '99', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' };
+      state.draftMeta = { title: '', category: 'Engineering', stream: 'Computer Science', subject: '', price: '99', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' };
       state.draftQuestions = [createEmptyDraftQuestion()];
       state.formError = '';
       state.dashboardTab = 'tests';
@@ -1405,6 +1502,19 @@
 
     function setSubjectFilter(subject) {
       state.subjectFilter = subject;
+      render();
+    }
+
+    function setCategoryFilter(category) {
+      state.categoryFilter = category;
+      if (category !== 'Engineering') {
+        state.streamFilter = 'All';
+      }
+      render();
+    }
+
+    function setStreamFilter(stream) {
+      state.streamFilter = stream;
       render();
     }
 
@@ -1668,6 +1778,19 @@
                   </div>
                 </div>
                 ${scoresList.length > 0 ? `<p class="text-xs text-slate-600"><strong>Best Scores:</strong> ${scoresList.map(escapeAttr).join(' · ')}</p>` : ''}
+                ${(rec.attempts && rec.attempts.length > 0) ? `
+                  <div>
+                    <p class="text-xs font-semibold text-slate-700 mb-1">Recent Test Results</p>
+                    <div class="space-y-1">
+                      ${rec.attempts.slice(0, 5).map(a => `
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-indigo-50/50 border border-indigo-100 rounded-lg px-3 py-1.5">
+                          <span class="font-medium text-slate-800">${escapeAttr(a.testTitle)}</span>
+                          <span class="text-indigo-700 font-bold">${formatScoreNum(a.score)}/${a.total} (${a.pct}%) · ✓${a.correctCount} ✕${a.wrongCount}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                ` : ''}
                 <div>
                   <p class="text-xs font-semibold text-slate-700 mb-1.5">Payment & Unlock Code History</p>
                   <div class="space-y-1.5">${paymentsHtml}</div>
@@ -1686,6 +1809,87 @@
             <input id="student-records-search" type="text" value="${escapeAttr(state.studentSearch)}" placeholder="Search name or email..." class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           </div>
           <div>${recordsHtml}</div>
+        </div>
+      `;
+    }
+
+    function renderStudentResultsTab() {
+      if (!state.currentUser || !state.currentUser.email) {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm text-center">
+            <h2 class="text-lg font-bold text-slate-900 mb-2">Log In to View Your Results</h2>
+            <p class="text-sm text-slate-600 mb-5">Sign in with your student email ID and password to see all your past test results and score history.</p>
+            <button data-action="open-signin" class="px-5 py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold transition">
+              Student Login
+            </button>
+          </div>
+        `;
+      }
+
+      const rec = state.studentRecords[state.currentUser.email.toLowerCase()];
+      const attempts = (rec && Array.isArray(rec.attempts)) ? rec.attempts : [];
+      const bestEntries = Object.entries(state.bestScores || {});
+
+      const bestCardsHtml = bestEntries.length === 0
+        ? '<p class="text-xs text-slate-500">No completed tests yet. Take a practice test to see your best scores here!</p>'
+        : `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+             ${bestEntries.map(([tid, val]) => {
+               const t = tests.find(item => item.id === tid);
+               const pct = Math.max(0, Math.round((val.score / val.total) * 100));
+               return `
+                 <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 flex items-center justify-between gap-3">
+                   <div>
+                     <p class="text-sm font-semibold text-slate-900">${escapeAttr(t ? t.title : tid)}</p>
+                     <p class="text-xs text-slate-500">${escapeAttr(t ? (t.category || t.subject) : '')}</p>
+                   </div>
+                   <div class="text-right shrink-0">
+                     <p class="text-base font-bold text-indigo-600">${formatScoreNum(val.score)} / ${val.total}</p>
+                     <p class="text-xs text-slate-500">${pct}%</p>
+                   </div>
+                 </div>
+               `;
+             }).join('')}
+           </div>`;
+
+      const attemptsHtml = attempts.length === 0
+        ? '<p class="text-xs text-slate-500">No attempt history recorded yet.</p>'
+        : `<div class="space-y-2.5">
+             ${attempts.map(a => {
+               const when = a.attemptedAt ? new Date(a.attemptedAt).toLocaleString() : '';
+               return `
+                 <div class="rounded-xl border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                   <div>
+                     <p class="text-sm font-semibold text-slate-900">${escapeAttr(a.testTitle)}</p>
+                     <p class="text-xs text-slate-500">${escapeAttr(a.category || '')}${a.stream ? ` · ${escapeAttr(a.stream)}` : ''} · ${when}</p>
+                   </div>
+                   <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                     <span class="bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">✓ ${a.correctCount}</span>
+                     <span class="bg-rose-100 text-rose-800 px-2.5 py-0.5 rounded-full">✕ ${a.wrongCount}</span>
+                     <span class="bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">Skip ${a.skippedCount}</span>
+                     <span class="bg-indigo-600 text-white px-2.5 py-0.5 rounded-full">${formatScoreNum(a.score)}/${a.total} (${a.pct}%)</span>
+                   </div>
+                 </div>
+               `;
+             }).join('')}
+           </div>`;
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 class="text-lg font-bold text-slate-900">My Best Scores</h2>
+                <p class="text-xs text-slate-500">${escapeAttr(state.currentUser.name)} · ${escapeAttr(state.currentUser.email)}</p>
+              </div>
+              <span class="text-xs font-bold bg-amber-100 text-amber-900 px-3 py-1 rounded-full">${getUserPoints()} Total Points</span>
+            </div>
+            ${bestCardsHtml}
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+            <h3 class="text-base font-bold text-slate-900 mb-3">Attempt History</h3>
+            ${attemptsHtml}
+          </div>
         </div>
       `;
     }
@@ -1780,11 +1984,23 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-5">
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Test Title</label>
-              <input id="draft-title" type="text" value="${escapeAttr(state.draftMeta.title)}" placeholder="e.g. Physics Motion Quiz" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input id="draft-title" type="text" value="${escapeAttr(state.draftMeta.title)}" placeholder="e.g. Data Structures Mock Test" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Subject</label>
-              <input id="draft-subject" type="text" value="${escapeAttr(state.draftMeta.subject)}" placeholder="e.g. Physics" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input id="draft-subject" type="text" value="${escapeAttr(state.draftMeta.subject)}" placeholder="e.g. Algorithms" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Exam Category</label>
+              <select id="draft-category" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                ${EXAM_CATEGORIES.map(c => `<option value="${c}" ${state.draftMeta.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+              </select>
+            </div>
+            <div id="draft-stream-wrap" class="${state.draftMeta.category === 'Engineering' ? '' : 'opacity-50'}">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Engineering Stream (for Engineering)</label>
+              <select id="draft-stream" ${state.draftMeta.category === 'Engineering' ? '' : 'disabled'} class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                ${ENGINEERING_STREAMS.map(st => `<option value="${st}" ${state.draftMeta.stream === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
             </div>
             <div class="grid grid-cols-2 gap-2.5">
               <div>
@@ -1842,6 +2058,9 @@
           <button data-action="tab" data-tab="tests" class="px-4 py-2 rounded-xl text-sm font-semibold transition ${state.dashboardTab === 'tests' ? 'bg-[#0B192C] text-amber-300 shadow-sm' : 'bg-white text-slate-600 hover:bg-amber-50 border border-slate-200'}">
             Dashboard & Tests
           </button>
+          <button data-action="tab" data-tab="results" class="px-4 py-2 rounded-xl text-sm font-semibold transition ${state.dashboardTab === 'results' ? 'bg-[#0B192C] text-amber-300 shadow-sm' : 'bg-white text-slate-600 hover:bg-amber-50 border border-slate-200'}">
+            My Results
+          </button>
           <button data-action="tab" data-tab="rankings" class="px-4 py-2 rounded-xl text-sm font-semibold transition ${state.dashboardTab === 'rankings' ? 'bg-[#0B192C] text-amber-300 shadow-sm' : 'bg-white text-slate-600 hover:bg-amber-50 border border-slate-200'}">
             Student Rankings
           </button>
@@ -1853,6 +2072,11 @@
           </button>` : ''}
         </div>
       `;
+
+      if (state.dashboardTab === 'results') {
+        appEl.innerHTML = `${toastHtml}${tabsHtml}${renderStudentResultsTab()}`;
+        return;
+      }
 
       if (state.dashboardTab === 'rankings') {
         appEl.innerHTML = `${toastHtml}${tabsHtml}${renderRankingsTab()}`;
@@ -1869,10 +2093,10 @@
         return;
       }
 
-      const modeSwitchHtml = `
-        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 mb-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+      const modeSwitchHtml = state.isTeacherMode ? `
+        <div class="bg-white rounded-2xl border border-amber-200 p-3.5 mb-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Quiz Mode</p>
+            <p class="text-xs font-bold uppercase tracking-wide text-amber-800">Teacher Control · Quiz Mode</p>
             <p class="text-xs text-slate-600">${state.quizMode === 'negative' ? 'Negative marking active (-0.25 or test penalty per wrong answer)' : 'Normal quiz active (0 penalty for wrong answers)'}</p>
           </div>
           <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
@@ -1884,18 +2108,32 @@
             </button>
           </div>
         </div>
-      `;
+      ` : '';
 
-      const subjects = ['All', ...new Set(tests.map(t => t.subject))];
-      const filterHtml = subjects.map(sub => `
-        <button data-action="filter" data-subject="${escapeAttr(sub)}" class="px-3 py-1.5 rounded-full text-xs font-semibold transition ${state.subjectFilter === sub ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'}">
-          ${sub}
+      const categoriesList = ['All', ...EXAM_CATEGORIES];
+      const categoryTabsHtml = categoriesList.map(cat => `
+        <button data-action="cat-filter" data-category="${escapeAttr(cat)}" class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${state.categoryFilter === cat ? 'bg-[#0B192C] text-amber-300 shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'}">
+          ${cat}
         </button>
       `).join('');
 
-      const filteredTests = state.subjectFilter === 'All'
-        ? tests
-        : tests.filter(t => t.subject === state.subjectFilter);
+      const streamSubTabsHtml = state.categoryFilter === 'Engineering'
+        ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
+             <span class="text-[11px] font-bold uppercase tracking-wide text-slate-500 mr-1">Stream:</span>
+             ${['All', ...ENGINEERING_STREAMS].map(st => `
+               <button data-action="stream-filter" data-stream="${escapeAttr(st)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition ${state.streamFilter === st ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                 ${st === 'All' ? 'All Streams' : st}
+               </button>
+             `).join('')}
+           </div>`
+        : '';
+
+      const filteredTests = tests.filter(t => {
+        const cat = t.category || 'Engineering';
+        if (state.categoryFilter !== 'All' && cat !== state.categoryFilter) return false;
+        if (state.categoryFilter === 'Engineering' && state.streamFilter !== 'All' && (t.stream || '') !== state.streamFilter) return false;
+        return true;
+      });
 
       const cardsHtml = filteredTests.map(test => {
         const isUnlocked = isTestUnlockedForCurrentUser(test);
@@ -1927,6 +2165,7 @@
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                <span class="text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">${escapeAttr(test.category || 'General')}${test.stream ? ` · ${escapeAttr(test.stream)}` : ''}</span>
                 <span class="text-xs font-medium text-slate-500 uppercase tracking-wide">${test.subject}</span>
                 ${badge}
                 ${negBadge}
@@ -1952,14 +2191,15 @@
         ${tabsHtml}
         ${renderDailyCard()}
         ${modeSwitchHtml}
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
+        <div class="mb-4">
+          <div class="mb-2.5">
             <h2 class="text-lg sm:text-xl font-bold text-slate-900">Practice Tests</h2>
-            <p class="text-sm text-slate-600 mt-0.5">Take the free test or scan the UPI QR code to unlock any paid test.</p>
+            <p class="text-sm text-slate-600 mt-0.5">Choose an exam category, or unlock a paid test once for lifetime access.</p>
           </div>
-          <div class="flex flex-wrap gap-1.5">${filterHtml}</div>
+          <div class="flex flex-wrap gap-1.5">${categoryTabsHtml}</div>
+          ${streamSubTabsHtml}
         </div>
-        <div class="space-y-4">${cardsHtml}</div>
+        <div class="space-y-4">${cardsHtml || '<div class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-500">No tests in this category yet.</div>'}</div>
       `;
     }
 
@@ -2112,6 +2352,8 @@
       const action = btn.dataset.action;
       if (action === 'tab') setDashboardTab(btn.dataset.tab);
       if (action === 'filter') setSubjectFilter(btn.dataset.subject);
+      if (action === 'cat-filter') setCategoryFilter(btn.dataset.category);
+      if (action === 'stream-filter') setStreamFilter(btn.dataset.stream);
       if (action === 'mode') setQuizMode(btn.dataset.mode);
       if (action === 'open-signin') openSigninModal();
       if (action === 'daily-select') selectDailyOption(Number(btn.dataset.index));
@@ -2236,7 +2478,6 @@
     document.getElementById('daily-edit-cancel-btn').addEventListener('click', closeDailyEditModal);
     document.getElementById('daily-edit-save-btn').addEventListener('click', saveDailyQuestionEdit);
 
-    const TEACHER_PIN = 'PROF2026';
     const teacherModalEl = document.getElementById('teacher-modal');
     const teacherPinInputEl = document.getElementById('teacher-pin-input');
     const teacherErrorEl = document.getElementById('teacher-error');
@@ -2249,6 +2490,7 @@
     function openTeacherModal() {
       if (state.isTeacherMode) {
         state.isTeacherMode = false;
+        state.teacherPinSession = '';
         if (state.dashboardTab === 'create' || state.dashboardTab === 'records') state.dashboardTab = 'tests';
         state.toastMessage = 'Exited Teacher Mode. Student view is active.';
         updateTeacherFooterBtn();
@@ -2267,17 +2509,42 @@
       teacherModalEl.classList.remove('flex');
     }
 
-    function verifyTeacherPin() {
-      if (teacherPinInputEl.value.trim().toUpperCase() !== TEACHER_PIN) {
-        teacherErrorEl.textContent = 'Incorrect PIN.';
+    async function verifyTeacherPin() {
+      const enteredPin = teacherPinInputEl.value.trim();
+      if (!enteredPin) {
+        teacherErrorEl.textContent = 'Please enter your Teacher PIN.';
         teacherErrorEl.classList.remove('hidden');
         return;
       }
-      state.isTeacherMode = true;
-      state.dashboardTab = 'create';
-      closeTeacherModal();
-      updateTeacherFooterBtn();
-      render();
+      const verifyBtn = document.getElementById('teacher-verify-btn');
+      verifyBtn.disabled = true;
+      verifyBtn.textContent = 'Checking...';
+      try {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/teacher-action`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'verify_pin', pin: enteredPin })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.authorized) {
+          throw new Error(data.error || 'Incorrect PIN.');
+        }
+        state.isTeacherMode = true;
+        state.teacherPinSession = enteredPin;
+        if (data.studentRecords && typeof data.studentRecords === 'object') {
+          state.studentRecords = { ...data.studentRecords, ...state.studentRecords };
+        }
+        state.dashboardTab = 'create';
+        closeTeacherModal();
+        updateTeacherFooterBtn();
+        render();
+      } catch (err) {
+        teacherErrorEl.textContent = err.message || 'Incorrect PIN.';
+        teacherErrorEl.classList.remove('hidden');
+      } finally {
+        verifyBtn.disabled = false;
+        verifyBtn.textContent = 'Unlock';
+      }
     }
 
     teacherModeBtnEl.addEventListener('click', openTeacherModal);
@@ -2326,13 +2593,23 @@
     }
 
     async function syncCatalogToCloud() {
+      if (!state.isTeacherMode || !state.teacherPinSession) return;
       try {
         const unlockedMap = tests.map(t => ({ ...t, unlocked: t.price === 0 }));
-        await supabaseUpsert('catalog', {
-          tests: unlockedMap,
-          dailyOverrides: state.dailyOverrides,
-          teacherEmail: state.teacherEmail
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/teacher-action`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_catalog',
+            pin: state.teacherPinSession,
+            catalog: {
+              tests: unlockedMap,
+              dailyOverrides: state.dailyOverrides,
+              teacherEmail: state.teacherEmail
+            }
+          })
         });
+        if (!res.ok) throw new Error('Save failed');
         updateCloudBadge('connected', 'Cloud Synced');
       } catch (err) {
         updateCloudBadge('offline', 'Local Mode');
@@ -2340,8 +2617,17 @@
     }
 
     async function syncStudentsToCloud() {
+      if (!state.isTeacherMode || !state.teacherPinSession) return;
       try {
-        await supabaseUpsert('students', { records: state.studentRecords });
+        await fetch(`${SUPABASE_URL}/functions/v1/teacher-action`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_students',
+            pin: state.teacherPinSession,
+            records: state.studentRecords
+          })
+        });
         updateCloudBadge('connected', 'Cloud Synced');
       } catch (err) {
         updateCloudBadge('offline', 'Local Mode');
@@ -2351,29 +2637,21 @@
     async function syncRankingToCloud() {
       if (!state.currentUser || !state.currentUser.email) return;
       try {
-        const existing = await supabaseGet('rankings');
-        const list = (existing && Array.isArray(existing.leaderboard))
-          ? existing.leaderboard
-          : [...enrolledPeers];
-
-        const emailLower = state.currentUser.email.toLowerCase();
-        const entry = {
-          id: emailLower,
-          name: state.currentUser.name,
-          email: state.currentUser.email,
-          testsCompleted: Object.keys(state.bestScores).length,
-          points: getUserPoints()
-        };
-
-        const idx = list.findIndex(p => (p.email && p.email.toLowerCase() === emailLower) || p.id === emailLower);
-        if (idx !== -1) {
-          list[idx] = entry;
-        } else {
-          list.push(entry);
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: state.currentUser.name,
+            email: state.currentUser.email,
+            testsCompleted: Object.keys(state.bestScores).length,
+            points: getUserPoints(),
+            bestScores: state.bestScores
+          })
+        });
+        const data = await res.json();
+        if (res.ok && Array.isArray(data.leaderboard)) {
+          state.cloudRankings = data.leaderboard;
         }
-
-        state.cloudRankings = list;
-        await supabaseUpsert('rankings', { leaderboard: list });
         updateCloudBadge('connected', 'Cloud Synced');
       } catch (err) {
         updateCloudBadge('offline', 'Local Mode');
@@ -2382,11 +2660,11 @@
 
     async function loadFromSupabase() {
       try {
-        const [catalogData, rankingsData, studentsData] = await Promise.all([
+        const [catalogData, rankingsData] = await Promise.all([
           supabaseGet('catalog'),
-          supabaseGet('rankings'),
-          supabaseGet('students')
+          supabaseGet('rankings')
         ]);
+        const studentsData = null;
 
         if (catalogData && Array.isArray(catalogData.tests)) {
           const unlockedSet = new Set(tests.filter(t => t.unlocked).map(t => t.id));
@@ -2424,10 +2702,10 @@
       _localSaveProgress();
       if (state.isTeacherMode) {
         syncCatalogToCloud();
+        syncStudentsToCloud();
       }
       if (state.currentUser && state.currentUser.email) {
         syncRankingToCloud();
-        syncStudentsToCloud();
       }
     };
 
@@ -2443,9 +2721,20 @@
       }
     });
 
+    appEl.addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'draft-category') {
+        syncDraftFromDom();
+        render();
+      }
+    });
+
     loadProgress();
+    restoreActiveQuizSession();
     updateTeacherFooterBtn();
     render();
+    if (state.screen === 'quiz') {
+      startTimer();
+    }
     loadFromSupabase();
   </script>
 </body>
