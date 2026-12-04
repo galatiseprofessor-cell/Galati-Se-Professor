@@ -46,7 +46,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 23 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 25 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -57,9 +57,7 @@
           <span id="header-avatar-wrap" class="hidden w-5 h-5 rounded-full overflow-hidden shrink-0 border border-amber-300"></span>
           <span id="header-signin-label" class="truncate">Student Login</span>
         </button>
-        <button id="reset-demo-btn" type="button" class="hidden text-xs font-medium text-slate-300 hover:text-white px-2.5 py-1 rounded-lg hover:bg-white/10 transition">
-          Reset Demo
-        </button>
+
         <span id="user-points-pill" class="text-xs font-bold bg-amber-400 text-slate-950 px-3 py-1 rounded-full shadow-xs">
           0 pts
         </span>
@@ -683,11 +681,7 @@
         headerSigninLabelEl.textContent = 'Student Login';
         headerAvatarWrapEl.classList.add('hidden');
       }
-      const resetBtn = document.getElementById('reset-demo-btn');
-      if (resetBtn) {
-        if (state.isTeacherMode) resetBtn.classList.remove('hidden');
-        else resetBtn.classList.add('hidden');
-      }
+
     }
 
     function ensureStudentRecord(profile) {
@@ -844,25 +838,7 @@
       }
     };
 
-    function resetDemoProgress() {
-      stopTimer();
-      clearActiveQuizSession();
-      state.customTests = [];
-      state.testEdits = {};
-      state.deletedTestIds = [];
-      state.editingTestId = null;
-      tests = defaultTests.map(t => ({ ...t, unlocked: t.price === 0, questions: [...t.questions] }));
-      state.bestScores = {};
-      state.accounts = [...defaultAccounts];
-      state.currentUser = null;
-      state.studentRecords = {};
-      state.isTeacherMode = false;
-      state.teacherPinSession = '';
-      state.dashboardTab = 'tests';
-      state.toastMessage = 'Demo progress reset.';
-      try { localStorage.removeItem(STORAGE_KEY); } catch (err) {}
-      goToCatalog();
-    }
+
 
     // Active Quiz Resume
     function saveActiveQuizSession() {
@@ -1409,80 +1385,198 @@
       render();
     }
 
-    // Certificate Generator (Downloads PNG)
-    function downloadCertificate(testTitle, category, scoreNum, totalNum, pct) {
+    // Certificate Generator (Navy & Gold, App Logo, Student Photo, Readiness Indicator)
+    function loadImgForCanvas(src) {
+      return new Promise((resolve) => {
+        if (!src) return resolve(null);
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      });
+    }
+
+    function drawCircularImage(ctx, img, cx, cy, r, borderColor) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+      ctx.fillStyle = borderColor;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2);
+      ctx.restore();
+    }
+
+    async function downloadCertificate(testTitle, category, scoreNum, totalNum, pct) {
       const canvas = document.createElement('canvas');
-      canvas.width = 1200;
-      canvas.height = 850;
+      canvas.width = 1280;
+      canvas.height = 900;
       const ctx = canvas.getContext('2d');
-
-      // Midnight Navy & Gold Certificate Background
-      ctx.fillStyle = '#0B192C';
-      ctx.fillRect(0, 0, 1200, 850);
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(42, 42, 1116, 766);
-
-      ctx.strokeStyle = '#D4AF37';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(58, 58, 1084, 734);
-
-      ctx.strokeStyle = '#0B192C';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(72, 72, 1056, 706);
-
-      // Header
-      ctx.fillStyle = '#0B192C';
-      ctx.font = 'bold 42px Inter, Arial, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('GALATI SE PROFESSOR', 600, 165);
-
-      ctx.fillStyle = '#B45309';
-      ctx.font = 'bold 20px Inter, Arial, sans-serif';
-      ctx.fillText('CERTIFICATE OF ACHIEVEMENT', 600, 210);
-
-      ctx.fillStyle = '#475569';
-      ctx.font = '22px Inter, Arial, sans-serif';
-      ctx.fillText('This is proudly presented to', 600, 285);
 
       const studentName = state.currentUser ? state.currentUser.name : 'Student';
       const studentCollege = state.currentUser && state.currentUser.college ? state.currentUser.college : '';
+      const studentPhotoSrc = state.currentUser && state.currentUser.photo ? state.currentUser.photo : '';
+      const brandLogoEl = document.getElementById('app-brand-logo');
+      const brandLogoSrc = brandLogoEl ? brandLogoEl.src : '';
+
+      const [logoImg, studentImg] = await Promise.all([
+        loadImgForCanvas(brandLogoSrc),
+        loadImgForCanvas(studentPhotoSrc)
+      ]);
+
+      const readiness = computeExamReadiness();
+
+      // 1. Midnight Navy Gradient Outer Frame
+      const bgGrad = ctx.createLinearGradient(0, 0, 1280, 900);
+      bgGrad.addColorStop(0, '#0B192C');
+      bgGrad.addColorStop(0.5, '#13294B');
+      bgGrad.addColorStop(1, '#1E3A5F');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, 1280, 900);
+
+      // Gold outer accent border
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(24, 24, 1232, 852);
+
+      // Crisp off-white certificate card
+      ctx.fillStyle = '#FFFDF7';
+      ctx.fillRect(46, 46, 1188, 808);
+
+      // Double navy & gold inner frame
+      ctx.strokeStyle = '#D97706';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(62, 62, 1156, 776);
+      ctx.strokeStyle = '#0B192C';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(74, 74, 1132, 752);
+
+      // Top Navy Header Ribbon
+      const hdrGrad = ctx.createLinearGradient(74, 74, 1206, 220);
+      hdrGrad.addColorStop(0, '#0B192C');
+      hdrGrad.addColorStop(1, '#1E3A5F');
+      ctx.fillStyle = hdrGrad;
+      ctx.fillRect(74, 74, 1132, 148);
+
+      // App Logo on Top-Left of Ribbon
+      if (logoImg) {
+        drawCircularImage(ctx, logoImg, 165, 148, 48, '#FBBF24');
+      }
+
+      // Header Text
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FCD34D';
+      ctx.font = 'bold 40px Inter, Arial, sans-serif';
+      ctx.fillText('GALATI SE PROFESSOR', 640, 140);
+
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = 'bold 18px Inter, Arial, sans-serif';
+      ctx.fillText('CERTIFICATE OF ACHIEVEMENT', 640, 182);
+
+      // Student Profile Photo (top-right of ribbon or centered)
+      if (studentImg) {
+        drawCircularImage(ctx, studentImg, 1115, 148, 48, '#FBBF24');
+      } else {
+        ctx.beginPath();
+        ctx.arc(1115, 148, 48, 0, Math.PI * 2);
+        ctx.fillStyle = '#1E3A5F';
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#FBBF24';
+        ctx.stroke();
+        ctx.fillStyle = '#FCD34D';
+        ctx.font = 'bold 34px Inter, Arial, sans-serif';
+        ctx.fillText((studentName[0] || 'S').toUpperCase(), 1115, 160);
+      }
+
+      // Main Body
+      ctx.fillStyle = '#475569';
+      ctx.font = '22px Inter, Arial, sans-serif';
+      ctx.fillText('This certificate is proudly awarded to', 640, 290);
 
       ctx.fillStyle = '#0B192C';
-      ctx.font = 'bold 48px Georgia, serif';
-      ctx.fillText(studentName, 600, 355);
+      ctx.font = 'bold 52px Georgia, serif';
+      ctx.fillText(studentName, 640, 355);
 
       if (studentCollege) {
         ctx.fillStyle = '#64748B';
-        ctx.font = '22px Inter, Arial, sans-serif';
-        ctx.fillText(studentCollege, 600, 398);
+        ctx.font = '600 22px Inter, Arial, sans-serif';
+        ctx.fillText(studentCollege, 640, 396);
       }
 
       ctx.fillStyle = '#334155';
-      ctx.font = '22px Inter, Arial, sans-serif';
-      ctx.fillText('for successfully completing the MCQ Assessment:', 600, 465);
+      ctx.font = '21px Inter, Arial, sans-serif';
+      ctx.fillText('for successfully completing the assessment', 640, 452);
 
       ctx.fillStyle = '#4338CA';
       ctx.font = 'bold 30px Inter, Arial, sans-serif';
-      ctx.fillText(`${testTitle} (${category})`, 600, 515);
+      ctx.fillText(`${testTitle} · ${category}`, 640, 498);
 
-      ctx.fillStyle = '#0F766E';
-      ctx.font = 'bold 28px Inter, Arial, sans-serif';
-      ctx.fillText(`Score: ${formatScoreNum(scoreNum)} / ${totalNum} (${pct}%)`, 600, 580);
+      // Score & Exam Cracking Probability Cards
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillRect(210, 540, 390, 128);
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(210, 540, 390, 128);
 
-      // Footer
       ctx.fillStyle = '#64748B';
-      ctx.font = '18px Inter, Arial, sans-serif';
+      ctx.font = 'bold 15px Inter, Arial, sans-serif';
+      ctx.fillText('ASSESSMENT SCORE', 405, 575);
+      ctx.fillStyle = '#0B192C';
+      ctx.font = 'bold 34px Inter, Arial, sans-serif';
+      ctx.fillText(`${formatScoreNum(scoreNum)} / ${totalNum} (${pct}%)`, 405, 625);
+
+      // Probability Indicator Card
+      ctx.fillStyle = '#FFFBEB';
+      ctx.fillRect(680, 540, 390, 128);
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(680, 540, 390, 128);
+
+      ctx.fillStyle = '#92400E';
+      ctx.font = 'bold 15px Inter, Arial, sans-serif';
+      ctx.fillText('EXAM CRACKING POSSIBILITY', 875, 575);
+      ctx.fillStyle = '#B45309';
+      ctx.font = 'bold 26px Inter, Arial, sans-serif';
+      ctx.fillText(`${readiness.pct}% · ${readiness.label}`, 875, 616);
+
+      // Progress bar inside probability card
+      ctx.fillStyle = '#FDE68A';
+      ctx.fillRect(725, 636, 300, 12);
+      ctx.fillStyle = readiness.pct >= 75 ? '#059669' : readiness.pct >= 50 ? '#D97706' : '#E11D48';
+      ctx.fillRect(725, 636, Math.round(300 * (readiness.pct / 100)), 12);
+
+      // Footer Date & Gold Seal & Signature
       ctx.textAlign = 'left';
-      ctx.fillText(`Date: ${new Date().toLocaleDateString()}`, 130, 710);
+      ctx.fillStyle = '#475569';
+      ctx.font = '18px Inter, Arial, sans-serif';
+      ctx.fillText(`Issued on: ${new Date().toLocaleDateString()}`, 130, 760);
+
+      // Center Gold Seal
+      ctx.beginPath();
+      ctx.arc(640, 748, 38, 0, Math.PI * 2);
+      ctx.fillStyle = '#F59E0B';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#0B192C';
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0B192C';
+      ctx.font = 'bold 13px Inter, Arial, sans-serif';
+      ctx.fillText('VERIFIED', 640, 753);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = '#0B192C';
-      ctx.font = 'bold 20px Inter, Arial, sans-serif';
-      ctx.fillText('Galati Se Professor', 1070, 695);
+      ctx.font = 'bold 22px Inter, Arial, sans-serif';
+      ctx.fillText('Galati Se Professor', 1150, 746);
       ctx.font = '16px Inter, Arial, sans-serif';
       ctx.fillStyle = '#64748B';
-      ctx.fillText('Authorized Mentor', 1070, 720);
+      ctx.fillText('Authorized Mentor', 1150, 772);
 
       const link = document.createElement('a');
       link.download = `Certificate_${studentName.replace(/\s+/g, '_')}.png`;
@@ -2925,7 +3019,7 @@
     signinSaveBtnEl.addEventListener('click', handleAuthSubmit);
     studentLogoutBtnEl.addEventListener('click', logoutStudent);
 
-    document.getElementById('reset-demo-btn').addEventListener('click', resetDemoProgress);
+
     document.getElementById('modal-close-btn').addEventListener('click', closePaymentModal);
     document.getElementById('modal-cancel-btn').addEventListener('click', closePaymentModal);
     document.getElementById('modal-confirm-btn').addEventListener('click', confirmRazorpayPayment);
