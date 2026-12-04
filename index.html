@@ -46,7 +46,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 25 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 27 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -175,10 +175,7 @@
         <input id="update-photo-input" type="file" accept="image/*" class="block w-full text-xs text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-white file:text-indigo-700" />
       </div>
 
-      <div id="demo-creds-box" class="mb-4 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600 flex items-center justify-between gap-2">
-        <span>Demo: <strong>student@gsp.in</strong> / <strong>demo123</strong></span>
-        <button id="fill-demo-creds-btn" type="button" class="text-indigo-700 font-semibold hover:underline shrink-0">Use Demo</button>
-      </div>
+
 
       <div class="flex flex-col gap-2">
         <div class="flex gap-2.5">
@@ -510,20 +507,7 @@
       { id: 'peer-5', name: 'Kabir Patel', college: 'ICT Mumbai', testsCompleted: 1, points: 30, avgCorrectTimeSec: 7.0 }
     ];
 
-    const defaultAccounts = [
-      {
-        name: 'Rahul Patil',
-        email: 'student@gsp.in',
-        password: 'demo123',
-        phone: '9876543210',
-        aadhaar: '123456789012',
-        college: 'VNIT Nagpur',
-        university: 'NIT Nagpur',
-        location: 'Nagpur, Maharashtra',
-        interests: ['Engineering', 'GATE'],
-        photo: ''
-      }
-    ];
+    const defaultAccounts = [];
 
     function createEmptyDraftQuestion() {
       return { prompt: '', options: ['', '', '', ''], correctIndex: 0, explanation: '' };
@@ -621,7 +605,7 @@
     const updatePhotoInputEl = document.getElementById('update-photo-input');
     const signinSaveBtnEl = document.getElementById('signin-save-btn');
     const studentLogoutBtnEl = document.getElementById('student-logout-btn');
-    const demoCredsBoxEl = document.getElementById('demo-creds-box');
+
 
     const teacherModalEl = document.getElementById('teacher-modal');
     const teacherPinInputEl = document.getElementById('teacher-pin-input');
@@ -684,6 +668,15 @@
 
     }
 
+    async function hashPassword(password) {
+      try {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(password)));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      } catch (err) {
+        return 'h_' + btoa(unescape(encodeURIComponent(String(password))));
+      }
+    }
+
     function ensureStudentRecord(profile) {
       if (!profile || !profile.email) return null;
       const key = profile.email.toLowerCase();
@@ -691,6 +684,9 @@
         state.studentRecords[key] = {
           name: profile.name || key.split('@')[0],
           email: profile.email,
+          loginId: profile.email,
+          passwordHash: profile.passwordHash || '',
+          lastLoginAt: new Date().toISOString(),
           phone: profile.phone || '',
           aadhaar: profile.aadhaar || '',
           college: profile.college || '',
@@ -708,6 +704,9 @@
         };
       } else {
         const r = state.studentRecords[key];
+        r.loginId = profile.email;
+        r.lastLoginAt = new Date().toISOString();
+        if (profile.passwordHash) r.passwordHash = profile.passwordHash;
         if (profile.name) r.name = profile.name;
         if (profile.phone) r.phone = profile.phone;
         if (profile.aadhaar) r.aadhaar = profile.aadhaar;
@@ -995,7 +994,7 @@
         authHeadingEl.textContent = 'Student Registration';
         authSubEl.textContent = 'All personal details remain private and visible only to your teacher.';
         authRegisterFieldsEl.classList.remove('hidden');
-        demoCredsBoxEl.classList.add('hidden');
+
         signinSaveBtnEl.textContent = 'Create Account';
       } else {
         authModeLoginBtn.className = 'py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition';
@@ -1003,7 +1002,7 @@
         authHeadingEl.textContent = 'Student Login';
         authSubEl.textContent = 'Sign in with your email ID and password.';
         authRegisterFieldsEl.classList.add('hidden');
-        demoCredsBoxEl.classList.remove('hidden');
+
         signinSaveBtnEl.textContent = 'Login';
       }
     }
@@ -1036,12 +1035,14 @@
       authErrorEl.classList.remove('hidden');
     }
 
-    function handleAuthSubmit() {
+    async function handleAuthSubmit() {
       const email = studentEmailInputEl.value.trim().toLowerCase();
       const password = studentPasswordInputEl.value;
 
       if (!email || !email.includes('@')) return showAuthError('Please enter a valid email ID.');
       if (!password || password.length < 4) return showAuthError('Password must be at least 4 characters.');
+
+      const passwordHash = await hashPassword(password);
 
       if (state.authMode === 'register') {
         const name = studentNameInputEl.value.trim();
@@ -1066,7 +1067,7 @@
         }
 
         const newAcc = {
-          name, email, password, phone, aadhaar, college, university, location, interests,
+          name, email, passwordHash, phone, aadhaar, college, university, location, interests,
           photo: state.regPhotoTemp || ''
         };
         state.accounts.push(newAcc);
@@ -1078,14 +1079,22 @@
         state.toastMessage = `Welcome, ${name}! Account registered and signed in.`;
         render();
       } else {
-        const match = state.accounts.find(acc => acc.email.toLowerCase() === email && acc.password === password);
-        if (!match) return showAuthError('Invalid email ID or password. Try the demo credentials or Register.');
-        state.currentUser = { ...match };
-        ensureStudentRecord(match);
+        const match = state.accounts.find(acc =>
+          acc.email.toLowerCase() === email &&
+          (acc.passwordHash ? acc.passwordHash === passwordHash : acc.password === password)
+        );
+        const recMatch = state.studentRecords[email];
+        const recValid = recMatch && recMatch.passwordHash && recMatch.passwordHash === passwordHash;
+        if (!match && !recValid) {
+          return showAuthError('Invalid email ID or password. Please check your details or Register a new account.');
+        }
+        const profile = match ? { ...match, passwordHash } : { ...recMatch, passwordHash };
+        state.currentUser = profile;
+        ensureStudentRecord(profile);
         applyCurrentUserUnlocks();
         saveProgress();
         closeSigninModal();
-        state.toastMessage = `Logged in as ${match.name}.`;
+        state.toastMessage = `Logged in as ${profile.name}.`;
         render();
       }
     }
@@ -2251,7 +2260,8 @@
                 <div class="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 class="text-base font-bold text-slate-900">${escapeAttr(rec.name)}</h3>
-                    <p class="text-xs text-slate-500">${escapeAttr(rec.email)} · ${escapeAttr(rec.phone || 'No phone')} · Aadhaar: ${escapeAttr(rec.aadhaar || '—')}</p>
+                    <p class="text-xs text-slate-500">Login ID: <strong>${escapeAttr(rec.loginId || rec.email)}</strong> · Password: <span class="font-semibold text-emerald-700">${rec.passwordHash ? 'Saved (SHA-256 Protected)' : 'Not set'}</span></p>
+                    <p class="text-xs text-slate-500">${escapeAttr(rec.phone || 'No phone')} · Aadhaar: ${escapeAttr(rec.aadhaar || '—')}${rec.lastLoginAt ? ` · Last login: ${new Date(rec.lastLoginAt).toLocaleString()}` : ''}</p>
                     <p class="text-xs text-slate-600 mt-0.5">${escapeAttr(rec.college || '—')} (${escapeAttr(rec.university || '—')}) · ${escapeAttr(rec.location || '—')}</p>
                   </div>
                   <div class="flex flex-wrap gap-1.5">
@@ -2868,6 +2878,8 @@
             </div>
           </div>
           <div class="bg-slate-50 rounded-xl p-3 text-xs space-y-1">
+            <p><strong>Login ID:</strong> ${escapeAttr(rec.loginId || rec.email)}</p>
+            <p><strong>Password:</strong> ${rec.passwordHash ? 'Saved (SHA-256 Protected)' : '—'}</p>
             <p><strong>Phone:</strong> ${escapeAttr(rec.phone || '—')}</p>
             <p><strong>Aadhaar:</strong> ${escapeAttr(rec.aadhaar || '—')}</p>
             <p><strong>College:</strong> ${escapeAttr(rec.college || '—')}</p>
@@ -3009,11 +3021,7 @@
     signinBtnEl.addEventListener('click', openSigninModal);
     authModeLoginBtn.addEventListener('click', () => setAuthMode('login'));
     authModeRegisterBtn.addEventListener('click', () => setAuthMode('register'));
-    document.getElementById('fill-demo-creds-btn').addEventListener('click', () => {
-      studentEmailInputEl.value = 'student@gsp.in';
-      studentPasswordInputEl.value = 'demo123';
-      authErrorEl.classList.add('hidden');
-    });
+
     document.getElementById('signin-close-btn').addEventListener('click', closeSigninModal);
     document.getElementById('signin-cancel-btn').addEventListener('click', closeSigninModal);
     signinSaveBtnEl.addEventListener('click', handleAuthSubmit);
