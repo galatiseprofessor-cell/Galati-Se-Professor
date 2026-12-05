@@ -15,7 +15,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
   <style>
     body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
     .quiz-protected {
@@ -28,6 +28,20 @@
     .quiz-blur-active {
       filter: blur(10px);
       pointer-events: none;
+    }
+    @keyframes slowPulseGlow {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.62; transform: scale(1.03); }
+    }
+    .slow-blink {
+      animation: slowPulseGlow 2.8s ease-in-out infinite;
+    }
+    @keyframes fadeSlideIn {
+      0% { opacity: 0; transform: translateY(6px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    .smooth-fade {
+      animation: fadeSlideIn 0.55s ease-out;
     }
     @media print {
       .no-print-quiz { display: none !important; }
@@ -47,22 +61,28 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 29 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 31 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <button id="pwa-install-btn" type="button" class="hidden text-xs font-semibold text-amber-300 bg-white/10 hover:bg-white/20 border border-amber-400/40 px-2.5 py-1.5 rounded-full transition">
           Install App
         </button>
+        <button id="sound-toggle-btn" type="button" class="text-xs font-semibold text-amber-200 bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-1.5 rounded-full transition" title="Toggle educational sound effects">
+          🔊 Sound
+        </button>
         <div class="relative">
           <button id="notif-bell-btn" type="button" class="relative text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-1.5 rounded-full transition" aria-label="Notifications">
             🔔
-            <span id="notif-badge" class="hidden -top-1 -right-1 absolute w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+            <span id="notif-badge" class="hidden -top-1 -right-1 absolute w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center slow-blink">0</span>
           </button>
           <div id="notif-dropdown" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-2xl z-40 overflow-hidden text-left">
             <div class="bg-[#0B192C] text-white px-4 py-2.5 flex items-center justify-between gap-2">
               <span class="text-xs font-bold text-amber-300">Notifications</span>
-              <button id="enable-push-btn" type="button" class="text-[11px] bg-white/10 hover:bg-white/20 text-white px-2 py-0.5 rounded-md">Enable Phone Alerts</button>
+              <div class="flex items-center gap-1.5">
+                <button id="mute-notif-btn" type="button" class="text-[11px] bg-white/10 hover:bg-white/20 text-amber-200 px-2 py-0.5 rounded-md">Turn Off</button>
+                <button id="enable-push-btn" type="button" class="text-[11px] bg-white/10 hover:bg-white/20 text-white px-2 py-0.5 rounded-md">Phone Alerts</button>
+              </div>
             </div>
             <div id="notif-list" class="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs"></div>
           </div>
@@ -306,6 +326,34 @@
     </div>
   </div>
 
+  <!-- Past Test Full Answer Sheet Modal -->
+  <div id="answer-sheet-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 my-8 max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-200">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wide bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full">Answer Sheet</span>
+          <h3 id="as-title" class="text-base sm:text-lg font-bold text-slate-900 mt-1">Test Answer Sheet</h3>
+          <p id="as-meta" class="text-xs text-slate-500"></p>
+        </div>
+        <button id="as-close-btn" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold leading-none px-1">×</button>
+      </div>
+      <div id="as-body" class="py-4 space-y-3 overflow-y-auto flex-1"></div>
+      <button id="as-done-btn" type="button" class="mt-2 w-full py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Close Answer Sheet</button>
+    </div>
+  </div>
+
+  <!-- Profile Photo Lightbox Modal (Viewable by anyone on click/tap) -->
+  <div id="photo-lightbox-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xs w-full p-5 text-center">
+      <div class="flex justify-end mb-1">
+        <button id="pl-close-btn" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold leading-none px-1">×</button>
+      </div>
+      <img id="pl-img" src="" alt="Student Profile" class="w-48 h-48 rounded-2xl object-cover mx-auto border-4 border-amber-400 shadow-md mb-3" />
+      <h4 id="pl-name" class="text-base font-bold text-slate-900">Student</h4>
+      <p id="pl-college" class="text-xs text-slate-500 mt-0.5"></p>
+    </div>
+  </div>
+
   <!-- Anti-Tab-Switch Warning Modal -->
   <div id="proctor-warning-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
     <div class="bg-white rounded-2xl border-2 border-rose-500 shadow-2xl max-w-sm w-full p-6 text-center">
@@ -326,6 +374,21 @@
     const RAZORPAY_KEY_ID = 'rzp_live_U7U4hKB9iN5lui';
 
     const EXAM_CATEGORIES = ['Engineering', 'GPAT', 'CET', 'NEET', 'JEE', 'GATE', 'CAT'];
+    const EXAM_BENEFITS = [
+      { exam: 'GPAT', headline: '₹12,400/month AICTE M.Pharm Stipend & NIPER Access', detail: 'Qualifying GPAT opens doors to NIPERs, ICT Mumbai, Jamia Hamdard, and top pharma R&D careers.' },
+      { exam: 'GATE', headline: 'IIT/IISc M.Tech Stipend + PSU Jobs (ONGC, IOCL, NTPC)', detail: 'A strong GATE rank unlocks premier M.Tech/PhD fellowships and high-paying Public Sector Engineering roles.' },
+      { exam: 'JEE', headline: 'IITs, NITs, IIITs & Top Engineering Campuses', detail: 'Crack JEE to access world-class B.Tech programs, global research labs, and top tech placements.' },
+      { exam: 'NEET', headline: 'AIIMS, Govt MBBS/BDS & Armed Forces Medical', detail: 'High NEET scores secure merit seats in premier government medical colleges across India.' },
+      { exam: 'CAT', headline: 'IIMs & Premier Global Management Institutes', detail: 'Top CAT percentiles lead to IIM Ahmedabad, Bangalore, Calcutta, and leadership roles worldwide.' },
+      { exam: 'CET', headline: 'Top State Autonomous Engineering & Pharmacy Colleges', detail: 'Excel in CET for COEP, VJTI, ICT Mumbai, and merit scholarships in state universities.' }
+    ];
+
+    function getDiscountedPrice(test) {
+      const price = Number(test.price) || 0;
+      const disc = Math.min(90, Math.max(0, Number(test.discountPct) || 0));
+      if (price <= 0 || disc <= 0) return price;
+      return Math.max(1, Math.round(price * (1 - disc / 100)));
+    }
     const GPAT_CATEGORY_CUTOFFS_2026 = {
       'General (UR)': { cutoff: 213, percentile: '96.26 %ile', airAtCutoff: 2059 },
       'EWS': { cutoff: 180, percentile: '90.82 %ile', airAtCutoff: 4979 },
@@ -366,6 +429,102 @@
       { id: 'm-niperg-26', year: '2026', state: 'Assam', institute: 'NIPER Guwahati', type: 'National (NIPER)', exam: 'GPAT', cutoff: 'GPAT Top 1,000' }
     ];
     const ENGINEERING_STREAMS = ['Civil', 'Mechanical', 'IT', 'Computer Science', 'Electrical', 'Electronics'];
+    const ALL_INDIA_STATES_UTS = [
+      'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
+      'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand',
+      'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur',
+      'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab',
+      'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura',
+      'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
+      'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu',
+      'Delhi', 'Jammu and Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry'
+    ];
+
+    const COLLEGE_TYPES = [
+      'Government', 'Govt-Aided', 'State University', 'Private Autonomous', 'Private Unaided', 'Deemed / Central'
+    ];
+
+    const COLLEGE_STREAMS = [
+      'Engineering', 'Pharmacy / GPAT', 'Medical / NEET', 'Management / CAT', 'CET / State Quota'
+    ];
+
+    const defaultStateColleges = [
+      // Maharashtra
+      { id: 'sc-coep', state: 'Maharashtra', city: 'Pune', name: 'COEP Technological University', type: 'State University', stream: 'Engineering', route: 'MHT-CET / JEE Main (CAP Rounds)' },
+      { id: 'sc-vjti', state: 'Maharashtra', city: 'Mumbai', name: 'Veermata Jijabai Technological Institute (VJTI)', type: 'Govt-Aided', stream: 'Engineering', route: 'MHT-CET State Counselling' },
+      { id: 'sc-bcp', state: 'Maharashtra', city: 'Mumbai', name: 'Bombay College of Pharmacy', type: 'Govt-Aided', stream: 'Pharmacy / GPAT', route: 'GPAT / MAH-MPH-CET (CAP)' },
+      { id: 'sc-poonacop', state: 'Maharashtra', city: 'Pune', name: 'Poona College of Pharmacy (BVDU)', type: 'Deemed / Central', stream: 'Pharmacy / GPAT', route: 'GPAT / BVDU Entrance' },
+      { id: 'sc-gcop-aur', state: 'Maharashtra', city: 'Chhatrapati Sambhajinagar', name: 'Government College of Pharmacy, Chhatrapati Sambhajinagar', type: 'Government', stream: 'Pharmacy / GPAT', route: 'GPAT / MHT-CET State CAP' },
+      { id: 'sc-geca', state: 'Maharashtra', city: 'Chhatrapati Sambhajinagar', name: 'Government College of Engineering, Chhatrapati Sambhajinagar', type: 'Government', stream: 'Engineering', route: 'MHT-CET State CAP' },
+      { id: 'sc-rcpit', state: 'Maharashtra', city: 'Shirpur', name: 'R. C. Patel Institute of Pharmaceutical Education and Research', type: 'Private Autonomous', stream: 'Pharmacy / GPAT', route: 'GPAT / MAH-MPH-CET' },
+      { id: 'sc-pict', state: 'Maharashtra', city: 'Pune', name: 'Pune Institute of Computer Technology (PICT)', type: 'Private Unaided', stream: 'Engineering', route: 'MHT-CET / JEE Main' },
+      { id: 'sc-jbims', state: 'Maharashtra', city: 'Mumbai', name: 'Jamnalal Bajaj Institute of Management Studies (JBIMS)', type: 'State University', stream: 'Management / CAT', route: 'MAH-MBA-CET / CAT' },
+      // Karnataka
+      { id: 'sc-rvce', state: 'Karnataka', city: 'Bengaluru', name: 'R. V. College of Engineering', type: 'Private Autonomous', stream: 'Engineering', route: 'KCET / COMEDK UGET' },
+      { id: 'sc-bmsce', state: 'Karnataka', city: 'Bengaluru', name: 'B.M.S. College of Engineering', type: 'Govt-Aided', stream: 'Engineering', route: 'KCET / COMEDK UGET' },
+      { id: 'sc-gcop-blr', state: 'Karnataka', city: 'Bengaluru', name: 'Government College of Pharmacy, Bengaluru', type: 'Government', stream: 'Pharmacy / GPAT', route: 'GPAT / PGCET / KCET' },
+      { id: 'sc-jss-mys', state: 'Karnataka', city: 'Mysuru', name: 'JSS College of Pharmacy, Mysuru', type: 'Deemed / Central', stream: 'Pharmacy / GPAT', route: 'GPAT / JSS AHER Admission' },
+      // Tamil Nadu
+      { id: 'sc-ceg', state: 'Tamil Nadu', city: 'Chennai', name: 'College of Engineering, Guindy (Anna University)', type: 'State University', stream: 'Engineering', route: 'TNEA / TANCET' },
+      { id: 'sc-psg', state: 'Tamil Nadu', city: 'Coimbatore', name: 'PSG College of Technology', type: 'Govt-Aided', stream: 'Engineering', route: 'TNEA / GATE / TANCET' },
+      { id: 'sc-mmc-pharm', state: 'Tamil Nadu', city: 'Chennai', name: 'Madras Medical College - College of Pharmacy', type: 'Government', stream: 'Pharmacy / GPAT', route: 'GPAT / TN State PG Pharmacy' },
+      { id: 'sc-jss-ooty', state: 'Tamil Nadu', city: 'Ooty', name: 'JSS College of Pharmacy, Ooty', type: 'Deemed / Central', stream: 'Pharmacy / GPAT', route: 'GPAT / JSS AHER Admission' },
+      // Telangana & Andhra Pradesh
+      { id: 'sc-ouce', state: 'Telangana', city: 'Hyderabad', name: 'University College of Engineering, Osmania University', type: 'State University', stream: 'Engineering', route: 'TS EAPCET / TS PGECET / GATE' },
+      { id: 'sc-cbit', state: 'Telangana', city: 'Hyderabad', name: 'Chaitanya Bharathi Institute of Technology (CBIT)', type: 'Private Autonomous', stream: 'Engineering', route: 'TS EAPCET / TS PGECET' },
+      { id: 'sc-ucps-ku', state: 'Telangana', city: 'Warangal', name: 'University College of Pharmaceutical Sciences, Kakatiya University', type: 'State University', stream: 'Pharmacy / GPAT', route: 'GPAT / TS PGECET' },
+      { id: 'sc-au-vsp', state: 'Andhra Pradesh', city: 'Visakhapatnam', name: 'Andhra University College of Pharmaceutical Sciences', type: 'State University', stream: 'Pharmacy / GPAT', route: 'GPAT / AP PGECET' },
+      { id: 'sc-jntuk', state: 'Andhra Pradesh', city: 'Kakinada', name: 'JNTUK University College of Engineering', type: 'State University', stream: 'Engineering', route: 'AP EAPCET / AP PGECET' },
+      // Gujarat
+      { id: 'sc-ldce', state: 'Gujarat', city: 'Ahmedabad', name: 'L. D. College of Engineering', type: 'Government', stream: 'Engineering', route: 'GUJCET / ACPC Counselling' },
+      { id: 'sc-lmcp', state: 'Gujarat', city: 'Ahmedabad', name: 'L. M. College of Pharmacy', type: 'Govt-Aided', stream: 'Pharmacy / GPAT', route: 'GPAT / ACPC M.Pharm' },
+      { id: 'sc-msu-bar', state: 'Gujarat', city: 'Vadodara', name: 'Faculty of Pharmacy, Maharaja Sayajirao University of Baroda', type: 'State University', stream: 'Pharmacy / GPAT', route: 'GPAT / ACPC Counselling' },
+      // Uttar Pradesh & Uttarakhand
+      { id: 'sc-iet-lko', state: 'Uttar Pradesh', city: 'Lucknow', name: 'Institute of Engineering and Technology (IET Lucknow)', type: 'Government', stream: 'Engineering', route: 'JEE Main / UPTAC (AKTU)' },
+      { id: 'sc-hbtu', state: 'Uttar Pradesh', city: 'Kanpur', name: 'Harcourt Butler Technical University (HBTU)', type: 'State University', stream: 'Engineering', route: 'JEE Main / HBTU Counselling' },
+      { id: 'sc-bhu-pharm', state: 'Uttar Pradesh', city: 'Varanasi', name: 'Department of Pharmaceutical Engineering & Technology, IIT (BHU)', type: 'Deemed / Central', stream: 'Pharmacy / GPAT', route: 'GPAT / GATE' },
+      { id: 'sc-aktu-pharm', state: 'Uttar Pradesh', city: 'Greater Noida', name: 'NIET Pharmacy Institute / AKTU Affiliated Colleges', type: 'Private Autonomous', stream: 'Pharmacy / GPAT', route: 'GPAT / CUET-PG / UPTAC' },
+      { id: 'sc-gbpuat', state: 'Uttarakhand', city: 'Pantnagar', name: 'College of Technology, G.B. Pant University', type: 'State University', stream: 'Engineering', route: 'JEE Main / UKSEE Counselling' },
+      // Rajasthan & Madhya Pradesh
+      { id: 'sc-mbm', state: 'Rajasthan', city: 'Jodhpur', name: 'MBM University, Jodhpur', type: 'State University', stream: 'Engineering', route: 'REAP / JEE Main' },
+      { id: 'sc-ruhs-pharm', state: 'Rajasthan', city: 'Jaipur', name: 'RUHS College of Pharmaceutical Sciences', type: 'Government', stream: 'Pharmacy / GPAT', route: 'GPAT / RUHS Entrance' },
+      { id: 'sc-sgsits', state: 'Madhya Pradesh', city: 'Indore', name: 'Shri Govindram Seksaria Institute of Technology and Science (SGSITS)', type: 'Govt-Aided', stream: 'Pharmacy / GPAT', route: 'GPAT / MP DTE Counselling' },
+      { id: 'sc-iet-davv', state: 'Madhya Pradesh', city: 'Indore', name: 'Institute of Engineering & Technology, DAVV', type: 'State University', stream: 'Engineering', route: 'JEE Main / MP DTE Counselling' },
+      // West Bengal, Odisha, Bihar, Jharkhand, Chhattisgarh
+      { id: 'sc-kgec', state: 'West Bengal', city: 'Kalyani', name: 'Kalyani Government Engineering College', type: 'Government', stream: 'Engineering', route: 'WBJEE / JELET' },
+      { id: 'sc-bcroy-pharm', state: 'West Bengal', city: 'Durgapur', name: 'Dr. B. C. Roy College of Pharmacy & Allied Health Sciences', type: 'Private Unaided', stream: 'Pharmacy / GPAT', route: 'GPAT / WBJEE / PGET' },
+      { id: 'sc-outr', state: 'Odisha', city: 'Bhubaneswar', name: 'Odisha University of Technology and Research (OUTR)', type: 'State University', stream: 'Engineering', route: 'JEE Main / OJEE' },
+      { id: 'sc-udps-utkal', state: 'Odisha', city: 'Bhubaneswar', name: 'University Department of Pharmaceutical Sciences, Utkal University', type: 'State University', stream: 'Pharmacy / GPAT', route: 'GPAT / OJEE PGAT' },
+      { id: 'sc-mit-muz', state: 'Bihar', city: 'Muzaffarpur', name: 'Muzaffarpur Institute of Technology (MIT)', type: 'Government', stream: 'Engineering', route: 'JEE Main / BCECEB UGEAC' },
+      { id: 'sc-bit-sindri', state: 'Jharkhand', city: 'Dhanbad', name: 'BIT Sindri', type: 'Government', stream: 'Engineering', route: 'JEE Main / JCECEB Counselling' },
+      { id: 'sc-gec-raipur', state: 'Chhattisgarh', city: 'Raipur', name: 'Government Engineering College, Raipur', type: 'Government', stream: 'Engineering', route: 'CG PET / JEE Main (CG DTE)' },
+      // Delhi, Punjab, Haryana, Himachal, Chandigarh, J&K, Goa
+      { id: 'sc-dtu', state: 'Delhi', city: 'New Delhi', name: 'Delhi Technological University (DTU)', type: 'State University', stream: 'Engineering', route: 'JEE Main / JAC Delhi' },
+      { id: 'sc-nsut', state: 'Delhi', city: 'New Delhi', name: 'Netaji Subhas University of Technology (NSUT)', type: 'State University', stream: 'Engineering', route: 'JEE Main / JAC Delhi' },
+      { id: 'sc-pec', state: 'Chandigarh', city: 'Chandigarh', name: 'Punjab Engineering College (PEC)', type: 'Deemed / Central', stream: 'Engineering', route: 'JEE Main / JoSAA / JAC Chandigarh' },
+      { id: 'sc-gndu-pharm', state: 'Punjab', city: 'Amritsar', name: 'Department of Pharmaceutical Sciences, Guru Nanak Dev University', type: 'State University', stream: 'Pharmacy / GPAT', route: 'GPAT / GNDU Counselling' },
+      { id: 'sc-ymca', state: 'Haryana', city: 'Faridabad', name: 'J.C. Bose University of Science and Technology, YMCA', type: 'State University', stream: 'Engineering', route: 'JEE Main / HSTES Counselling' },
+      { id: 'sc-hpu-pharm', state: 'Himachal Pradesh', city: 'Shimla', name: 'University Institute of Pharmaceutical Sciences, HPU', type: 'State University', stream: 'Pharmacy / GPAT', route: 'GPAT / HPU Entrance' },
+      { id: 'sc-gec-goa', state: 'Goa', city: 'Farmagudi', name: 'Goa College of Engineering & Goa College of Pharmacy', type: 'Government', stream: 'CET / State Quota', route: 'JEE Main / GCET / GPAT (DTE Goa)' },
+      { id: 'sc-kashmir-pharm', state: 'Jammu and Kashmir', city: 'Srinagar', name: 'Department of Pharmaceutical Sciences, University of Kashmir', type: 'State University', stream: 'Pharmacy / GPAT', route: 'GPAT / JKBOPEE / KU Entrance' },
+      // Kerala & Puducherry
+      { id: 'sc-cet-tvm', state: 'Kerala', city: 'Thiruvananthapuram', name: 'College of Engineering Trivandrum (CET)', type: 'Government', stream: 'Engineering', route: 'KEAM / GATE' },
+      { id: 'sc-gmc-tvm-pharm', state: 'Kerala', city: 'Thiruvananthapuram', name: 'College of Pharmaceutical Sciences, Govt. Medical College', type: 'Government', stream: 'Pharmacy / GPAT', route: 'GPAT / Kerala DME Allotment' },
+      { id: 'sc-ptu-py', state: 'Puducherry', city: 'Puducherry', name: 'Puducherry Technological University (PTU)', type: 'State University', stream: 'Engineering', route: 'JEE Main / CENTAC Counselling' },
+      // North-East & Island UTs
+      { id: 'sc-dibrugarh-pharm', state: 'Assam', city: 'Dibrugarh', name: 'Department of Pharmaceutical Sciences, Dibrugarh University', type: 'State University', stream: 'Pharmacy / GPAT', route: 'GPAT / Dibrugarh Univ Entrance' },
+      { id: 'sc-nerist', state: 'Arunachal Pradesh', city: 'Nirjuli', name: 'NERIST (North Eastern Regional Institute of Science & Technology)', type: 'Deemed / Central', stream: 'Engineering', route: 'JEE Main / NEE Counselling' },
+      { id: 'sc-mits-imphal', state: 'Manipur', city: 'Imphal', name: 'Manipur Institute of Technology (MIT)', type: 'State University', stream: 'Engineering', route: 'JEE Main / Manipur DTE' },
+      { id: 'sc-nehu', state: 'Meghalaya', city: 'Shillong', name: 'School of Technology, NEHU Shillong', type: 'Deemed / Central', stream: 'Engineering', route: 'JEE Main / CUET / NEHU Counselling' },
+      { id: 'sc-mzu', state: 'Mizoram', city: 'Aizawl', name: 'Mizoram University - School of Engineering & Technology', type: 'Deemed / Central', stream: 'Engineering', route: 'JEE Main / CSAB / MZU Entrance' },
+      { id: 'sc-nielit-kma', state: 'Nagaland', city: 'Kohima', name: 'School of Engineering & Technology, Nagaland University', type: 'Deemed / Central', stream: 'Engineering', route: 'JEE Main / Nagaland DTE' },
+      { id: 'sc-smu', state: 'Sikkim', city: 'Majitar', name: 'Sikkim Manipal Institute of Technology (SMIT) & HPI', type: 'Private Unaided', stream: 'CET / State Quota', route: 'JEE Main / MET / GPAT' },
+      { id: 'sc-tit-agartala', state: 'Tripura', city: 'Agartala', name: 'Tripura Institute of Technology & RIPSAT Agartala', type: 'Government', stream: 'Pharmacy / GPAT', route: 'TJEE / GPAT / Tripura DHE' },
+      { id: 'sc-dbrait', state: 'Andaman and Nicobar Islands', city: 'Sri Vijaya Puram', name: 'Dr. B. R. Ambedkar Institute of Technology (DBRAIT)', type: 'Government', stream: 'Engineering', route: 'JEE Main / A&N UT Counselling' },
+      { id: 'sc-dnhdd-gec', state: 'Dadra and Nagar Haveli and Daman and Diu', city: 'Daman', name: 'Government Engineering College, Daman', type: 'Government', stream: 'Engineering', route: 'GUJCET / JEE Main (UT Quota)' },
+      { id: 'sc-ladakh-univ', state: 'Ladakh', city: 'Leh / Kargil', name: 'University of Ladakh & Govt. Degree/Medical/Technical Quota', type: 'State University', stream: 'CET / State Quota', route: 'CUET / NEET / JEE UT Supernumerary Quota' },
+      { id: 'sc-lakshadweep-quota', state: 'Lakshadweep', city: 'Kavaratti', name: 'Lakshadweep UT Higher Education & Medical/Engg Quota', type: 'Government', stream: 'CET / State Quota', route: 'NEET / JEE Main / UT Reserved Seats' }
+    ];
 
     const defaultTests = [
       {
@@ -577,6 +736,12 @@
       meritStateFilter: 'All',
       meritExamFilter: 'All',
       meritCutoffs: [...defaultMeritCutoffs],
+      meritSubTab: 'cutoffs',
+      stateCollegeStateFilter: 'All',
+      stateCollegeTypeFilter: 'All',
+      stateCollegeStreamFilter: 'All',
+      stateCollegeSearch: '',
+      stateColleges: [...defaultStateColleges],
       streamFilter: 'All',
       testSearch: '',
       authMode: 'login',
@@ -620,7 +785,7 @@
       testEdits: {},
       deletedTestIds: [],
       editingTestId: null,
-      draftMeta: { title: '', category: 'Engineering', stream: 'Computer Science', subject: '', price: '99', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' },
+      draftMeta: { title: '', category: 'Engineering', stream: 'Computer Science', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' },
       draftQuestions: [createEmptyDraftQuestion()],
       formError: '',
       toastMessage: '',
@@ -628,6 +793,13 @@
       personalAlerts: [], // { id, title, body, createdAt, read }
       lastKnownRank: null,
       knownTestIds: [],
+      soundEnabled: true,
+      notificationsMuted: false,
+      activeChallenge: null,
+      teacherAlerts: [],
+      benefitIndex: 0,
+      lectureSlideIndex: {},
+      tempLecturePhotos: [],
       editingPaymentKey: null
     };
 
@@ -712,8 +884,72 @@
       return Number((valid.reduce((s, a) => s + a.avgCorrectTimeSec, 0) / valid.length).toFixed(2));
     }
 
+    // Educational Sound Effects (Web Audio API — zero external audio files)
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!state.soundEnabled) return null;
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+      } catch (err) { return null; }
+    }
+
+    function playTone(freq, duration, type = 'sine', gainVal = 0.06, delay = 0) {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      try {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+        gain.gain.setValueAtTime(gainVal, ctx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + delay);
+        osc.stop(ctx.currentTime + delay + duration);
+      } catch (err) {}
+    }
+
+    function playEduSound(kind) {
+      if (!state.soundEnabled) return;
+      if (kind === 'tick') {
+        playTone(920, 0.045, 'triangle', 0.045, 0);
+      } else if (kind === 'tick-urgent') {
+        playTone(1180, 0.055, 'triangle', 0.065, 0);
+      } else if (kind === 'notif') {
+        playTone(523.25, 0.22, 'sine', 0.07, 0);
+        playTone(659.25, 0.22, 'sine', 0.07, 0.11);
+        playTone(783.99, 0.32, 'sine', 0.07, 0.22);
+      } else if (kind === 'complete') {
+        playTone(523.25, 0.18, 'triangle', 0.06, 0);
+        playTone(659.25, 0.18, 'triangle', 0.06, 0.09);
+        playTone(783.99, 0.22, 'triangle', 0.06, 0.18);
+        playTone(1046.5, 0.35, 'sine', 0.07, 0.28);
+      } else if (kind === 'select') {
+        playTone(640, 0.04, 'sine', 0.03, 0);
+      }
+    }
+
+    function openPhotoLightbox(src, name, college) {
+      if (!src) return;
+      document.getElementById('pl-img').src = src;
+      document.getElementById('pl-name').textContent = name || 'Student';
+      document.getElementById('pl-college').textContent = college || 'Galati Se Professor';
+      const m = document.getElementById('photo-lightbox-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
     function updateHeaderUI() {
       userPointsPillEl.textContent = `${getUserPoints()} pts`;
+      const soundBtn = document.getElementById('sound-toggle-btn');
+      if (soundBtn) soundBtn.textContent = state.soundEnabled ? '🔊 Sound' : '🔇 Muted';
+
       if (state.currentUser) {
         headerSigninLabelEl.textContent = state.currentUser.name;
         if (state.currentUser.photo) {
@@ -726,7 +962,6 @@
         headerSigninLabelEl.textContent = 'Student Login';
         headerAvatarWrapEl.classList.add('hidden');
       }
-
     }
 
     async function hashPassword(password) {
@@ -845,6 +1080,7 @@
         if (Array.isArray(saved.notifications)) state.notifications = saved.notifications;
         if (Array.isArray(saved.suggestions)) state.suggestions = saved.suggestions;
         if (Array.isArray(saved.meritCutoffs)) state.meritCutoffs = saved.meritCutoffs;
+        if (Array.isArray(saved.stateColleges)) state.stateColleges = saved.stateColleges;
         if (saved.gpatCategory && GPAT_CATEGORY_CUTOFFS_2026[saved.gpatCategory]) state.gpatCategory = saved.gpatCategory;
         if (saved.testEdits && typeof saved.testEdits === 'object') state.testEdits = saved.testEdits;
         if (Array.isArray(saved.deletedTestIds)) state.deletedTestIds = saved.deletedTestIds;
@@ -886,6 +1122,7 @@
           notifications: state.notifications,
           suggestions: state.suggestions,
           meritCutoffs: state.meritCutoffs,
+          stateColleges: state.stateColleges,
           gpatCategory: state.gpatCategory
         }));
       } catch (err) {}
@@ -966,11 +1203,16 @@
       state.timerId = setInterval(() => {
         state.timeLeft -= 1;
         saveActiveQuizSession();
+        if (state.timeLeft > 0 && state.timeLeft <= 10) {
+          playEduSound('tick-urgent');
+        } else if (state.timeLeft > 10) {
+          playEduSound('tick');
+        }
         const timerBadge = document.getElementById('quiz-timer');
         if (timerBadge) {
           timerBadge.textContent = formatTime(Math.max(0, state.timeLeft));
           if (state.timeLeft <= 20) {
-            timerBadge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-rose-100 text-rose-700';
+            timerBadge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-rose-100 text-rose-700 slow-blink';
           }
         }
         if (state.timeLeft <= 0) {
@@ -1182,14 +1424,15 @@
         : tests.find(t => t.id === itemId);
       if (!item) return;
 
+      const payablePrice = kind === 'event' ? item.price : getDiscountedPrice(item);
       modalTitleEl.textContent = item.title;
-      modalPriceEl.textContent = `₹${item.price}`;
-      modalPriceInlineEl.textContent = `₹${item.price}`;
+      modalPriceEl.textContent = `₹${payablePrice}`;
+      modalPriceInlineEl.textContent = `₹${payablePrice}`;
       modalTeacherEmailLabelEl.textContent = state.teacherEmail;
       unlockStudentEmailEl.value = state.currentUser ? state.currentUser.email : '';
       paymentErrorEl.classList.add('hidden');
       modalConfirmBtnEl.disabled = false;
-      modalConfirmBtnEl.textContent = `Pay ₹${item.price} & Unlock`;
+      modalConfirmBtnEl.textContent = `Pay ₹${payablePrice} & Unlock`;
       modalEl.classList.remove('hidden');
       modalEl.classList.add('flex');
     }
@@ -1218,14 +1461,16 @@
         if (kind === 'test' && !rec.unlockedTestIds.includes(item.id)) {
           rec.unlockedTestIds.push(item.id);
         }
+        const paidAmt = kind === 'event' ? item.price : getDiscountedPrice(item);
         rec.paymentHistory.unshift({
           testId: item.id,
           testTitle: kind === 'event' ? `[Event] ${item.title}` : item.title,
-          amount: item.price,
+          amount: paidAmt,
           codeUsed: paymentId || 'RAZORPAY-VERIFIED',
           unlockedAt: new Date().toISOString()
         });
       }
+      pushTeacherAlert('New Paid Unlock', `${studentName} (${studentEmail}) unlocked "${item.title}" via Razorpay.`);
       saveProgress();
       state.toastMessage = `Payment verified (${paymentId})! "${item.title}" is now unlocked.`;
       closePaymentModal();
@@ -1261,7 +1506,7 @@
         const orderRes = await fetch(`${SUPABASE_URL}/functions/v1/create-order`, {
           method: 'POST',
           headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ testId: item.id, testTitle: item.title, amountInr: item.price, studentEmail })
+          body: JSON.stringify({ testId: item.id, testTitle: item.title, amountInr: kind === 'event' ? item.price : getDiscountedPrice(item), studentEmail })
         });
         const orderData = await orderRes.json();
         if (!orderRes.ok || !orderData.order_id) {
@@ -1356,6 +1601,7 @@
 
     function selectOption(optionIndex) {
       state.selectedOptionIndex = optionIndex;
+      playEduSound('select');
       saveActiveQuizSession();
       render();
     }
@@ -1422,6 +1668,14 @@
         state.bestScores[test.id] = { score: netScore, total: test.questions.length, avgCorrectTimeSec: avgCorrectSec };
       }
 
+      const reviewItems = test.questions.map((q, idx) => ({
+        prompt: q.prompt,
+        options: [...q.options],
+        chosenIndex: state.answers[idx],
+        correctIndex: q.correctIndex,
+        explanation: q.explanation || ''
+      }));
+
       const attemptRecord = {
         testId: test.id,
         testTitle: test.title,
@@ -1435,8 +1689,10 @@
         skippedCount,
         avgCorrectTimeSec: avgCorrectSec,
         tabSwitchCount: state.tabSwitchCount,
+        reviewItems,
         attemptedAt: new Date().toISOString()
       };
+      playEduSound('complete');
 
       if (state.currentUser && state.currentUser.email) {
         const rec = ensureStudentRecord(state.currentUser);
@@ -1447,6 +1703,8 @@
           rec.avgCorrectTimeSec = getStudentAvgCorrectSpeed();
         }
       }
+      const actorName = state.currentUser ? state.currentUser.name : 'A student';
+      pushTeacherAlert('Test Completed', `${actorName} scored ${formatScoreNum(netScore)}/${test.questions.length} (${attemptRecord.pct}%) in "${test.title}".`);
       saveProgress();
       render();
     }
@@ -1488,8 +1746,8 @@
 
     async function downloadCertificate(testTitle, category, scoreNum, totalNum, pct) {
       const canvas = document.createElement('canvas');
-      canvas.width = 1280;
-      canvas.height = 900;
+      canvas.width = 1400;
+      canvas.height = 980;
       const ctx = canvas.getContext('2d');
 
       const studentName = state.currentUser ? state.currentUser.name : 'Student';
@@ -1504,164 +1762,190 @@
       ]);
 
       const readiness = computeExamReadiness();
+      const league = getLeagueInfo(getUserPoints());
+      const certId = `GSP-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
 
-      // 1. Midnight Navy Gradient Outer Frame
-      const bgGrad = ctx.createLinearGradient(0, 0, 1280, 900);
-      bgGrad.addColorStop(0, '#0B192C');
-      bgGrad.addColorStop(0.5, '#13294B');
-      bgGrad.addColorStop(1, '#1E3A5F');
+      // International Standard Midnight Navy & Champagne Gold Frame
+      const bgGrad = ctx.createLinearGradient(0, 0, 1400, 980);
+      bgGrad.addColorStop(0, '#071120');
+      bgGrad.addColorStop(0.5, '#0F223D');
+      bgGrad.addColorStop(1, '#1A365D');
       ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, 1280, 900);
+      ctx.fillRect(0, 0, 1400, 980);
 
-      // Gold outer accent border
-      ctx.strokeStyle = '#F59E0B';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(24, 24, 1232, 852);
-
-      // Crisp off-white certificate card
-      ctx.fillStyle = '#FFFDF7';
-      ctx.fillRect(46, 46, 1188, 808);
-
-      // Double navy & gold inner frame
-      ctx.strokeStyle = '#D97706';
+      // Gold metallic trim
+      const goldGrad = ctx.createLinearGradient(0, 0, 1400, 980);
+      goldGrad.addColorStop(0, '#F59E0B');
+      goldGrad.addColorStop(0.5, '#FDE68A');
+      goldGrad.addColorStop(1, '#D97706');
+      ctx.strokeStyle = goldGrad;
       ctx.lineWidth = 5;
-      ctx.strokeRect(62, 62, 1156, 776);
-      ctx.strokeStyle = '#0B192C';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(74, 74, 1132, 752);
+      ctx.strokeRect(26, 26, 1348, 928);
 
-      // Top Navy Header Ribbon
-      const hdrGrad = ctx.createLinearGradient(74, 74, 1206, 220);
+      // Ivory parchment certificate body
+      ctx.fillStyle = '#FFFEFA';
+      ctx.fillRect(50, 50, 1300, 880);
+
+      // Subtle diagonal watermark pattern
+      ctx.save();
+      ctx.fillStyle = 'rgba(11, 25, 44, 0.025)';
+      ctx.font = 'bold 64px Cinzel, Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.translate(700, 520);
+      ctx.rotate(-0.22);
+      ctx.fillText('GALATI SE PROFESSOR', 0, 0);
+      ctx.restore();
+
+      // Inner luxury double borders
+      ctx.strokeStyle = '#B45309';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(68, 68, 1264, 844);
+      ctx.strokeStyle = '#0B192C';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(78, 78, 1244, 824);
+
+      // Corner gold accent diamonds
+      [[68, 68], [1332, 68], [68, 912], [1332, 912]].forEach(([cx, cy]) => {
+        ctx.fillStyle = '#D97706';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Top Header Banner
+      const hdrGrad = ctx.createLinearGradient(78, 78, 1322, 238);
       hdrGrad.addColorStop(0, '#0B192C');
       hdrGrad.addColorStop(1, '#1E3A5F');
       ctx.fillStyle = hdrGrad;
-      ctx.fillRect(74, 74, 1132, 148);
+      ctx.fillRect(78, 78, 1244, 158);
 
-      // App Logo on Top-Left of Ribbon
-      if (logoImg) {
-        drawCircularImage(ctx, logoImg, 165, 148, 48, '#FBBF24');
-      }
+      if (logoImg) drawCircularImage(ctx, logoImg, 180, 157, 52, '#FCD34D');
 
-      // Header Text
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FCD34D';
-      ctx.font = 'bold 40px Inter, Arial, sans-serif';
-      ctx.fillText('GALATI SE PROFESSOR', 640, 140);
+      ctx.font = '700 42px Cinzel, Georgia, serif';
+      ctx.fillText('GALATI SE PROFESSOR', 700, 146);
 
       ctx.fillStyle = '#E2E8F0';
-      ctx.font = 'bold 18px Inter, Arial, sans-serif';
-      ctx.fillText('CERTIFICATE OF ACHIEVEMENT', 640, 182);
+      ctx.font = '600 18px Inter, Arial, sans-serif';
+      ctx.fillText('INTERNATIONAL STANDARD CERTIFICATE OF EXCELLENCE', 700, 192);
 
-      // Student Profile Photo (top-right of ribbon or centered)
       if (studentImg) {
-        drawCircularImage(ctx, studentImg, 1115, 148, 48, '#FBBF24');
+        drawCircularImage(ctx, studentImg, 1220, 157, 52, '#FCD34D');
       } else {
         ctx.beginPath();
-        ctx.arc(1115, 148, 48, 0, Math.PI * 2);
+        ctx.arc(1220, 157, 52, 0, Math.PI * 2);
         ctx.fillStyle = '#1E3A5F';
         ctx.fill();
         ctx.lineWidth = 4;
-        ctx.strokeStyle = '#FBBF24';
+        ctx.strokeStyle = '#FCD34D';
         ctx.stroke();
         ctx.fillStyle = '#FCD34D';
-        ctx.font = 'bold 34px Inter, Arial, sans-serif';
-        ctx.fillText((studentName[0] || 'S').toUpperCase(), 1115, 160);
+        ctx.font = 'bold 34px Cinzel, serif';
+        ctx.fillText((studentName[0] || 'S').toUpperCase(), 1220, 169);
       }
 
-      // Weekly League Badge on Certificate
-      const league = getLeagueInfo(getUserPoints());
+      // League Ribbon
       ctx.fillStyle = '#FEF3C7';
-      ctx.fillRect(490, 232, 300, 34);
+      ctx.fillRect(520, 256, 360, 34);
       ctx.strokeStyle = '#D97706';
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(490, 232, 300, 34);
+      ctx.strokeRect(520, 256, 360, 34);
       ctx.fillStyle = '#92400E';
-      ctx.font = 'bold 15px Inter, Arial, sans-serif';
-      ctx.fillText(`LEAGUE: ${league.name.toUpperCase()}`, 640, 254);
+      ctx.font = 'bold 14px Inter, Arial, sans-serif';
+      ctx.fillText(`WEEKLY STANDING · ${league.name.toUpperCase()}`, 700, 278);
 
-      // Main Body
-      ctx.fillStyle = '#475569';
-      ctx.font = '22px Inter, Arial, sans-serif';
-      ctx.fillText('This certificate is proudly awarded to', 640, 290);
+      // Recipient
+      ctx.fillStyle = '#64748B';
+      ctx.font = 'italic 24px "Playfair Display", Georgia, serif';
+      ctx.fillText('This credential is proudly conferred upon', 700, 336);
 
       ctx.fillStyle = '#0B192C';
-      ctx.font = 'bold 52px Georgia, serif';
-      ctx.fillText(studentName, 640, 355);
+      ctx.font = 'bold 58px "Playfair Display", Georgia, serif';
+      ctx.fillText(studentName, 700, 405);
+
+      // Underline flourish under name
+      ctx.strokeStyle = '#D97706';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(420, 422);
+      ctx.lineTo(980, 422);
+      ctx.stroke();
 
       if (studentCollege) {
-        ctx.fillStyle = '#64748B';
+        ctx.fillStyle = '#475569';
         ctx.font = '600 22px Inter, Arial, sans-serif';
-        ctx.fillText(studentCollege, 640, 396);
+        ctx.fillText(studentCollege, 700, 456);
       }
 
       ctx.fillStyle = '#334155';
       ctx.font = '21px Inter, Arial, sans-serif';
-      ctx.fillText('for successfully completing the assessment', 640, 452);
+      ctx.fillText('for demonstrating verified mastery in the assessment', 700, 506);
 
-      ctx.fillStyle = '#4338CA';
-      ctx.font = 'bold 30px Inter, Arial, sans-serif';
-      ctx.fillText(`${testTitle} · ${category}`, 640, 498);
+      ctx.fillStyle = '#3730A3';
+      ctx.font = 'bold 32px "Playfair Display", Georgia, serif';
+      ctx.fillText(`${testTitle}  (${category})`, 700, 550);
 
-      // Score & Exam Cracking Probability Cards
+      // Score Card + Cracking Possibility Card
       ctx.fillStyle = '#F8FAFC';
-      ctx.fillRect(210, 540, 390, 128);
+      ctx.fillRect(220, 588, 430, 136);
       ctx.strokeStyle = '#CBD5E1';
       ctx.lineWidth = 2;
-      ctx.strokeRect(210, 540, 390, 128);
+      ctx.strokeRect(220, 588, 430, 136);
 
       ctx.fillStyle = '#64748B';
-      ctx.font = 'bold 15px Inter, Arial, sans-serif';
-      ctx.fillText('ASSESSMENT SCORE', 405, 575);
+      ctx.font = 'bold 14px Inter, Arial, sans-serif';
+      ctx.fillText('ASSESSMENT SCORE', 435, 622);
       ctx.fillStyle = '#0B192C';
-      ctx.font = 'bold 34px Inter, Arial, sans-serif';
-      ctx.fillText(`${formatScoreNum(scoreNum)} / ${totalNum} (${pct}%)`, 405, 625);
+      ctx.font = 'bold 36px Inter, Arial, sans-serif';
+      ctx.fillText(`${formatScoreNum(scoreNum)} / ${totalNum} (${pct}%)`, 435, 675);
 
-      // Probability Indicator Card
       ctx.fillStyle = '#FFFBEB';
-      ctx.fillRect(680, 540, 390, 128);
+      ctx.fillRect(750, 588, 430, 136);
       ctx.strokeStyle = '#F59E0B';
       ctx.lineWidth = 2;
-      ctx.strokeRect(680, 540, 390, 128);
+      ctx.strokeRect(750, 588, 430, 136);
 
       ctx.fillStyle = '#92400E';
-      ctx.font = 'bold 15px Inter, Arial, sans-serif';
-      ctx.fillText('EXAM CRACKING POSSIBILITY', 875, 575);
+      ctx.font = 'bold 14px Inter, Arial, sans-serif';
+      ctx.fillText('EXAM CRACKING POSSIBILITY', 965, 622);
       ctx.fillStyle = '#B45309';
       ctx.font = 'bold 26px Inter, Arial, sans-serif';
-      ctx.fillText(`${readiness.pct}% · ${readiness.label}`, 875, 616);
+      ctx.fillText(`${readiness.pct}% · ${readiness.label}`, 965, 662);
 
-      // Progress bar inside probability card
       ctx.fillStyle = '#FDE68A';
-      ctx.fillRect(725, 636, 300, 12);
+      ctx.fillRect(805, 684, 320, 12);
       ctx.fillStyle = readiness.pct >= 75 ? '#059669' : readiness.pct >= 50 ? '#D97706' : '#E11D48';
-      ctx.fillRect(725, 636, Math.round(300 * (readiness.pct / 100)), 12);
+      ctx.fillRect(805, 684, Math.round(320 * (readiness.pct / 100)), 12);
 
-      // Footer Date & Gold Seal & Signature
+      // Footer
       ctx.textAlign = 'left';
       ctx.fillStyle = '#475569';
-      ctx.font = '18px Inter, Arial, sans-serif';
-      ctx.fillText(`Issued on: ${new Date().toLocaleDateString()}`, 130, 760);
+      ctx.font = '16px Inter, Arial, sans-serif';
+      ctx.fillText(`Issued: ${new Date().toLocaleDateString()}`, 140, 815);
+      ctx.fillText(`Credential ID: ${certId}`, 140, 842);
 
-      // Center Gold Seal
+      // Gold Embossed Seal
       ctx.beginPath();
-      ctx.arc(640, 748, 38, 0, Math.PI * 2);
-      ctx.fillStyle = '#F59E0B';
+      ctx.arc(700, 816, 46, 0, Math.PI * 2);
+      ctx.fillStyle = goldGrad;
       ctx.fill();
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#0B192C';
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#0B192C';
-      ctx.font = 'bold 13px Inter, Arial, sans-serif';
-      ctx.fillText('VERIFIED', 640, 753);
+      ctx.font = 'bold 13px Cinzel, serif';
+      ctx.fillText('OFFICIAL', 700, 812);
+      ctx.fillText('SEAL', 700, 830);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = '#0B192C';
-      ctx.font = 'bold 22px Inter, Arial, sans-serif';
-      ctx.fillText('Galati Se Professor', 1150, 746);
-      ctx.font = '16px Inter, Arial, sans-serif';
+      ctx.font = 'italic bold 26px "Playfair Display", Georgia, serif';
+      ctx.fillText('Galati Se Professor', 1260, 812);
+      ctx.font = '15px Inter, Arial, sans-serif';
       ctx.fillStyle = '#64748B';
-      ctx.fillText('Authorized Mentor', 1150, 772);
+      ctx.fillText('Founder & Chief Educator', 1260, 840);
 
       const link = document.createElement('a');
       link.download = `Certificate_${studentName.replace(/\s+/g, '_')}.png`;
@@ -1755,6 +2039,7 @@
       const streamEl = document.getElementById('draft-stream');
       const subjectEl = document.getElementById('draft-subject');
       const priceEl = document.getElementById('draft-price');
+      const discEl = document.getElementById('draft-discount');
       const codeEl = document.getElementById('draft-unlock-code');
       const durEl = document.getElementById('draft-duration');
       const negEl = document.getElementById('draft-negative');
@@ -1763,6 +2048,7 @@
       if (streamEl) state.draftMeta.stream = streamEl.value;
       if (subjectEl) state.draftMeta.subject = subjectEl.value;
       if (priceEl) state.draftMeta.price = priceEl.value;
+      if (discEl) state.draftMeta.discountPct = discEl.value;
       if (codeEl) state.draftMeta.unlockCode = codeEl.value;
       if (durEl) state.draftMeta.durationSeconds = durEl.value;
       if (negEl) state.draftMeta.negativeMark = negEl.value;
@@ -1788,6 +2074,7 @@
       const stream = category === 'Engineering' ? (state.draftMeta.stream || 'Computer Science') : '';
       const subject = state.draftMeta.subject.trim();
       const price = Math.max(0, Number(state.draftMeta.price) || 0);
+      const discountPct = Math.min(90, Math.max(0, Number(state.draftMeta.discountPct) || 0));
       const durationSeconds = Math.max(30, Number(state.draftMeta.durationSeconds) || 90);
       const negativeMark = Math.max(0, Number(state.draftMeta.negativeMark) || 0);
       const unlockCode = (state.draftMeta.unlockCode || `TEST${price}`).trim().toUpperCase();
@@ -1820,7 +2107,7 @@
         const idx = tests.findIndex(t => t.id === state.editingTestId);
         if (idx !== -1) {
           const prev = tests[idx];
-          const updated = { ...prev, title, category, stream, subject, price, unlockCode, durationSeconds, negativeMark, unlocked: price === 0 ? true : prev.unlocked, questions: cleanedQuestions };
+          const updated = { ...prev, title, category, stream, subject, price, discountPct, unlockCode, durationSeconds, negativeMark, unlocked: price === 0 ? true : prev.unlocked, questions: cleanedQuestions };
           tests[idx] = updated;
           const cIdx = state.customTests.findIndex(t => t.id === state.editingTestId);
           if (cIdx !== -1) state.customTests[cIdx] = updated;
@@ -1831,7 +2118,7 @@
       } else {
         const newTest = {
           id: `custom-${Date.now()}`,
-          title, category, stream, subject, price, unlockCode, durationSeconds, negativeMark,
+          title, category, stream, subject, price, discountPct, unlockCode, durationSeconds, negativeMark,
           unlocked: price === 0,
           questions: cleanedQuestions
         };
@@ -1856,7 +2143,7 @@
       }
 
       saveProgress();
-      state.draftMeta = { title: '', category: 'Engineering', stream: 'Computer Science', subject: '', price: '99', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' };
+      state.draftMeta = { title: '', category: 'Engineering', stream: 'Computer Science', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' };
       state.draftQuestions = [createEmptyDraftQuestion()];
       state.formError = '';
       state.dashboardTab = 'tests';
@@ -1952,10 +2239,17 @@
       return allStudents;
     }
 
+    function pushTeacherAlert(title, body) {
+      state.teacherAlerts.unshift({ id: `ta-${Date.now()}`, title, body, createdAt: new Date().toISOString(), read: false });
+      state.teacherAlerts = state.teacherAlerts.slice(0, 30);
+    }
+
     function pushNotification(title, body) {
+      if (state.notificationsMuted) return;
       const item = { id: `pa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title, body, createdAt: new Date().toISOString(), read: false };
       state.personalAlerts.unshift(item);
       state.personalAlerts = state.personalAlerts.slice(0, 20);
+      playEduSound('notif');
       updateNotifUI();
       if (typeof Notification === 'function' && Notification.permission === 'granted') {
         try { new Notification(title, { body }); } catch (err) {}
@@ -1965,7 +2259,9 @@
     function updateNotifUI() {
       const badge = document.getElementById('notif-badge');
       const listEl = document.getElementById('notif-list');
-      const unread = state.personalAlerts.filter(a => !a.read).length;
+      const muteBtn = document.getElementById('mute-notif-btn');
+      if (muteBtn) muteBtn.textContent = state.notificationsMuted ? 'Turn On' : 'Turn Off';
+      const unread = state.notificationsMuted ? 0 : state.personalAlerts.filter(a => !a.read).length;
       if (badge) {
         if (unread > 0) {
           badge.textContent = String(Math.min(9, unread));
@@ -2122,6 +2418,113 @@
     }
 
     function renderMeritInfoTab() {
+      const subTabNav = `
+        <div class="flex flex-wrap gap-2 mb-5">
+          <button data-action="merit-subtab" data-subtab="cutoffs" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition ${state.meritSubTab === 'cutoffs' ? 'bg-[#0B192C] text-amber-300 border-[#0B192C] shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">
+            Top & National Cutoffs
+          </button>
+          <button data-action="merit-subtab" data-subtab="colleges" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition flex items-center gap-2 ${state.meritSubTab === 'colleges' ? 'bg-[#0B192C] text-amber-300 border-[#0B192C] shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">
+            <span>All States & Colleges Directory</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded-md ${state.meritSubTab === 'colleges' ? 'bg-amber-400/20 text-amber-200' : 'bg-indigo-50 text-indigo-700'}">36 States/UTs</span>
+          </button>
+        </div>
+      `;
+
+      if (state.meritSubTab === 'colleges') {
+        const q = (state.stateCollegeSearch || '').trim().toLowerCase();
+        const filteredColleges = state.stateColleges.filter(c => {
+          if (state.stateCollegeStateFilter !== 'All' && c.state !== state.stateCollegeStateFilter) return false;
+          if (state.stateCollegeTypeFilter !== 'All' && c.type !== state.stateCollegeTypeFilter) return false;
+          if (state.stateCollegeStreamFilter !== 'All' && c.stream !== state.stateCollegeStreamFilter) return false;
+          if (q && !(`${c.name} ${c.city} ${c.state} ${c.route} ${c.type}`.toLowerCase().includes(q))) return false;
+          return true;
+        });
+
+        const addCollegeForm = state.isTeacherMode ? `
+          <div class="bg-white rounded-2xl border border-amber-200 p-5 shadow-sm mb-6">
+            <h3 class="text-base font-bold text-slate-900 mb-3">Teacher: Add College to State Directory</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-2.5">
+              <select id="sc-add-state" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                ${ALL_INDIA_STATES_UTS.map(st => `<option value="${escapeAttr(st)}">${escapeAttr(st)}</option>`).join('')}
+              </select>
+              <input id="sc-add-city" type="text" placeholder="City / District" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <select id="sc-add-type" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                ${COLLEGE_TYPES.map(tp => `<option value="${escapeAttr(tp)}">${escapeAttr(tp)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2.5">
+              <input id="sc-add-name" type="text" placeholder="Full College / University Name" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <select id="sc-add-stream" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                ${COLLEGE_STREAMS.map(sr => `<option value="${escapeAttr(sr)}">${escapeAttr(sr)}</option>`).join('')}
+              </select>
+            </div>
+            <input id="sc-add-route" type="text" placeholder="Admission Route (e.g. MHT-CET CAP / GPAT / State Counselling)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm mb-3" />
+            <button data-action="add-state-college" class="px-4 py-2 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold">Add College to Directory</button>
+          </div>
+        ` : '';
+
+        const typeBadgeColors = {
+          'Government': 'bg-emerald-50 text-emerald-800 border-emerald-200',
+          'Govt-Aided': 'bg-teal-50 text-teal-800 border-teal-200',
+          'State University': 'bg-indigo-50 text-indigo-800 border-indigo-200',
+          'Private Autonomous': 'bg-amber-50 text-amber-800 border-amber-200',
+          'Private Unaided': 'bg-slate-100 text-slate-700 border-slate-200',
+          'Deemed / Central': 'bg-purple-50 text-purple-800 border-purple-200'
+        };
+
+        const cardsHtml = filteredColleges.length === 0
+          ? '<div class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-500">No colleges match these filters. Try clearing your search or selecting "All States & UTs".</div>'
+          : filteredColleges.map(c => `
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                    <span class="text-[11px] font-bold bg-[#0B192C] text-amber-300 px-2 py-0.5 rounded-md">${escapeAttr(c.state)}</span>
+                    <span class="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md">${escapeAttr(c.city)}</span>
+                    <span class="text-[11px] font-bold border px-2 py-0.5 rounded-md ${typeBadgeColors[c.type] || 'bg-slate-100 text-slate-700 border-slate-200'}">${escapeAttr(c.type)}</span>
+                    <span class="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">${escapeAttr(c.stream)}</span>
+                  </div>
+                  <h3 class="text-sm sm:text-base font-bold text-slate-900">${escapeAttr(c.name)}</h3>
+                  <p class="text-xs text-slate-600 mt-0.5"><span class="font-semibold text-slate-700">Admission Route:</span> ${escapeAttr(c.route)}</p>
+                </div>
+                ${state.isTeacherMode ? `<button data-action="delete-state-college" data-id="${c.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-semibold">Delete</button>` : ''}
+              </div>
+            `).join('');
+
+        return `
+          ${subTabNav}
+          ${addCollegeForm}
+          <div class="bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-white rounded-2xl p-4 sm:p-5 mb-5 shadow-sm">
+            <h2 class="text-base sm:text-lg font-bold text-amber-300">All-India State & UT College Options (Beyond Top Institutes)</h2>
+            <p class="text-xs text-slate-200 mt-1">Explore Government, Govt-Aided, State University, Private Autonomous, Private Unaided, and Deemed colleges across all 28 States & 8 UTs where you can apply with your qualifying entrance score.</p>
+            <div class="flex flex-wrap gap-2 mt-3">
+              <a href="https://www.aicte.gov.in/directory" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-amber-200 px-2.5 py-1 rounded-lg border border-white/15">AICTE Approved Colleges Directory ↗</a>
+              <a href="https://pci.gov.in/" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-amber-200 px-2.5 py-1 rounded-lg border border-white/15">PCI Approved Pharmacy Colleges ↗</a>
+              <a href="https://cetcell.mahacet.org/" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-amber-200 px-2.5 py-1 rounded-lg border border-white/15">Maharashtra CET Cell CAP ↗</a>
+              <a href="https://jeemain.nta.nic.in/" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-amber-200 px-2.5 py-1 rounded-lg border border-white/15">NTA JEE Main Portal ↗</a>
+              <a href="https://neet.nta.nic.in/" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-amber-200 px-2.5 py-1 rounded-lg border border-white/15">NTA NEET (UG) Portal ↗</a>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mb-4">
+            <select id="sc-state-filter" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold">
+              <option value="All" ${state.stateCollegeStateFilter === 'All' ? 'selected' : ''}>All 36 States & UTs</option>
+              ${ALL_INDIA_STATES_UTS.map(st => `<option value="${escapeAttr(st)}" ${state.stateCollegeStateFilter === st ? 'selected' : ''}>${escapeAttr(st)}</option>`).join('')}
+            </select>
+            <select id="sc-type-filter" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold">
+              <option value="All" ${state.stateCollegeTypeFilter === 'All' ? 'selected' : ''}>All College Types</option>
+              ${COLLEGE_TYPES.map(tp => `<option value="${escapeAttr(tp)}" ${state.stateCollegeTypeFilter === tp ? 'selected' : ''}>${escapeAttr(tp)}</option>`).join('')}
+            </select>
+            <select id="sc-stream-filter" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold">
+              <option value="All" ${state.stateCollegeStreamFilter === 'All' ? 'selected' : ''}>All Streams / Exams</option>
+              ${COLLEGE_STREAMS.map(sr => `<option value="${escapeAttr(sr)}" ${state.stateCollegeStreamFilter === sr ? 'selected' : ''}>${escapeAttr(sr)}</option>`).join('')}
+            </select>
+            <input id="sc-search-input" type="text" value="${escapeAttr(state.stateCollegeSearch)}" placeholder="Search college, city, or exam..." class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm" />
+          </div>
+          <p class="text-xs text-slate-500 mb-3">Showing <strong>${filteredColleges.length}</strong> college option(s)${state.stateCollegeStateFilter !== 'All' ? ` in <strong>${escapeAttr(state.stateCollegeStateFilter)}</strong>` : ' across India'}.</p>
+          <div class="space-y-3">${cardsHtml}</div>
+        `;
+      }
+
       const years = ['All', ...new Set(state.meritCutoffs.map(m => m.year))].sort((a, b) => (a === 'All' ? -1 : b.localeCompare(a)));
       const statesList = ['All', ...new Set(state.meritCutoffs.map(m => m.state))].sort((a, b) => (a === 'All' ? -1 : a.localeCompare(b)));
       const examsList = ['All', ...new Set(state.meritCutoffs.map(m => m.exam))];
@@ -2178,6 +2581,7 @@
           `).join('');
 
       return `
+        ${subTabNav}
         ${addMeritForm}
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
           <div class="p-4 border-b border-slate-200 bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-white">
@@ -2217,13 +2621,141 @@
       `;
     }
 
+    function renderAnalyticsTab() {
+      const records = Object.values(state.studentRecords);
+      const totalStudents = records.length;
+      let totalRevenue = 0;
+      let totalUnlocks = 0;
+      let totalAttempts = 0;
+      let pctSum = 0;
+      const locationCounts = {};
+      const collegeCounts = {};
+      const interestCounts = {};
+
+      records.forEach(r => {
+        const loc = (r.location || 'Unspecified').trim();
+        locationCounts[loc] = (locationCounts[loc] || 0) + 1;
+        const col = (r.college || 'Unspecified').trim();
+        collegeCounts[col] = (collegeCounts[col] || 0) + 1;
+        (r.interests || []).forEach(ex => {
+          interestCounts[ex] = (interestCounts[ex] || 0) + 1;
+        });
+        (r.paymentHistory || []).forEach(p => {
+          totalUnlocks += 1;
+          totalRevenue += Number(p.amount) || 0;
+        });
+        (r.attempts || []).forEach(a => {
+          totalAttempts += 1;
+          pctSum += Number(a.pct) || 0;
+        });
+      });
+
+      const avgScorePct = totalAttempts > 0 ? Math.round(pctSum / totalAttempts) : 0;
+      const alertsHtml = state.teacherAlerts.length === 0
+        ? '<p class="text-xs text-slate-400">No recent student activity alerts yet.</p>'
+        : state.teacherAlerts.slice(0, 8).map(a => `
+            <div class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+              <span><strong>${escapeAttr(a.title)}:</strong> ${escapeAttr(a.body)}</span>
+              <span class="text-[10px] text-slate-400 shrink-0">${new Date(a.createdAt).toLocaleTimeString()}</span>
+            </div>
+          `).join('');
+
+      const locRows = Object.entries(locationCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
+        `<span class="text-xs bg-indigo-50 text-indigo-800 px-2.5 py-1 rounded-full font-semibold">${escapeAttr(k)}: ${v}</span>`
+      ).join('');
+      const colRows = Object.entries(collegeCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
+        `<span class="text-xs bg-amber-50 text-amber-900 px-2.5 py-1 rounded-full font-semibold">${escapeAttr(k)}: ${v}</span>`
+      ).join('');
+
+      return `
+        <div class="space-y-6">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+              <p class="text-[11px] font-bold uppercase text-slate-500">Registered Students</p>
+              <p class="text-2xl font-bold text-slate-900 mt-1">${totalStudents}</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+              <p class="text-[11px] font-bold uppercase text-slate-500">Paid Unlocks & Revenue</p>
+              <p class="text-2xl font-bold text-emerald-700 mt-1">₹${totalRevenue}</p>
+              <p class="text-[11px] text-slate-500">${totalUnlocks} paid unlocks</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+              <p class="text-[11px] font-bold uppercase text-slate-500">Total Test Attempts</p>
+              <p class="text-2xl font-bold text-indigo-600 mt-1">${totalAttempts}</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+              <p class="text-[11px] font-bold uppercase text-slate-500">Avg Student Score</p>
+              <p class="text-2xl font-bold text-amber-600 mt-1">${avgScorePct}%</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <h3 class="text-sm font-bold text-slate-900 mb-3">Students by Location</h3>
+              <div class="relative h-52 mb-3"><canvas id="chart-locations"></canvas></div>
+              <div class="flex flex-wrap gap-1.5">${locRows || '<span class="text-xs text-slate-400">No location data yet</span>'}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <h3 class="text-sm font-bold text-slate-900 mb-3">Students by Exam Interest</h3>
+              <div class="relative h-52 mb-3"><canvas id="chart-interests"></canvas></div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-900 mb-2">Enrolled Students by College</h3>
+            <div class="flex flex-wrap gap-1.5 mb-4">${colRows || '<span class="text-xs text-slate-400">No college data yet</span>'}</div>
+            <h3 class="text-sm font-bold text-slate-900 mb-2 pt-3 border-t border-slate-100">Teacher Activity Notifications</h3>
+            <div class="space-y-1.5">${alertsHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    let locChartInst = null, intChartInst = null;
+    function renderAnalyticsCharts() {
+      if (typeof Chart === 'undefined') return;
+      const records = Object.values(state.studentRecords);
+      const locMap = {}, intMap = {};
+      records.forEach(r => {
+        const l = (r.location || 'Unspecified').trim();
+        locMap[l] = (locMap[l] || 0) + 1;
+        (r.interests || []).forEach(i => { intMap[i] = (intMap[i] || 0) + 1; });
+      });
+
+      const locCanvas = document.getElementById('chart-locations');
+      if (locCanvas) {
+        if (locChartInst) locChartInst.destroy();
+        locChartInst = new Chart(locCanvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: Object.keys(locMap).length ? Object.keys(locMap) : ['No Data'],
+            datasets: [{ label: 'Students', data: Object.values(locMap).length ? Object.values(locMap) : [0], backgroundColor: '#1E3A5F' }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        });
+      }
+
+      const intCanvas = document.getElementById('chart-interests');
+      if (intCanvas) {
+        if (intChartInst) intChartInst.destroy();
+        intChartInst = new Chart(intCanvas.getContext('2d'), {
+          type: 'doughnut',
+          data: {
+            labels: Object.keys(intMap).length ? Object.keys(intMap) : ['No Data'],
+            datasets: [{ data: Object.values(intMap).length ? Object.values(intMap) : [1], backgroundColor: ['#4F46E5', '#F59E0B', '#10B981', '#EC4899', '#0B192C', '#8B5CF6', '#06B6D4'] }]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+      }
+    }
+
     function renderLecturesTab() {
       const addLectureForm = state.isTeacherMode ? `
         <div class="bg-white rounded-2xl border border-amber-200 p-5 shadow-sm mb-6">
-          <h3 class="text-base font-bold text-slate-900 mb-3">Teacher: Schedule Live Guest Lecture</h3>
+          <h3 class="text-base font-bold text-slate-900 mb-3">Teacher: Schedule Live Guest Lecture & Flyers</h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
             <input id="lec-title" type="text" placeholder="Lecture Topic" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-            <input id="lec-speaker" type="text" placeholder="Guest Speaker Name" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="lec-speaker" type="text" placeholder="Guest Speaker Name & Bio" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
             <select id="lec-freq" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
               <option value="Weekly">Weekly</option>
               <option value="Monthly">Monthly</option>
@@ -2234,35 +2766,56 @@
             </select>
             <input id="lec-url" type="url" placeholder="Live Link (Google Meet / Zoom / YouTube)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
           </div>
-          <input id="lec-desc" type="text" placeholder="Short description of session" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm mb-3" />
+          <input id="lec-desc" type="text" placeholder="Guest information & session highlights" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm mb-3" />
+          <div class="mb-3">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Upload Guest Lecture Flyer / Photos (Multiple allowed for slideshow)</label>
+            <input id="lec-photos-input" type="file" accept="image/*" multiple class="block w-full text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700" />
+            <p class="text-[11px] text-emerald-700 mt-1">${state.tempLecturePhotos.length > 0 ? `${state.tempLecturePhotos.length} flyer/photo(s) ready` : ''}</p>
+          </div>
           <button data-action="add-lecture" class="px-4 py-2 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold">Add Live Lecture</button>
         </div>
       ` : '';
 
-      const listHtml = state.lectures.map(l => `
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div class="flex flex-wrap items-center gap-2 mb-1">
-              <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${l.frequency === 'Weekly' ? 'bg-emerald-100 text-emerald-800' : 'bg-violet-100 text-violet-800'}">${escapeAttr(l.frequency)} Guest Lecture</span>
-              <span class="text-xs font-semibold text-indigo-700">${escapeAttr(l.category)}</span>
+      const listHtml = state.lectures.map(l => {
+        const photos = Array.isArray(l.photos) ? l.photos : [];
+        const slideIdx = (state.lectureSlideIndex[l.id] || 0) % Math.max(1, photos.length);
+        const flyerHtml = photos.length > 0
+          ? `<div class="relative mb-3 rounded-xl overflow-hidden border border-slate-200 bg-slate-900">
+               <img src="${photos[slideIdx]}" alt="${escapeAttr(l.title)}" class="w-full h-48 sm:h-56 object-cover smooth-fade" />
+               ${photos.length > 1 ? `
+                 <button data-action="lec-slide" data-id="${l.id}" data-dir="1" class="absolute right-2 top-1/2 -translate-y-1/2 bg-black/60 text-white text-xs px-2.5 py-1 rounded-full">Next ›</button>
+               ` : ''}
+             </div>`
+          : '';
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            ${flyerHtml}
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                  <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${l.frequency === 'Weekly' ? 'bg-emerald-100 text-emerald-800' : 'bg-violet-100 text-violet-800'}">${escapeAttr(l.frequency)} Guest Lecture</span>
+                  <span class="text-xs font-semibold text-indigo-700">${escapeAttr(l.category)}</span>
+                </div>
+                <h3 class="text-base font-bold text-slate-900">${escapeAttr(l.title)}</h3>
+                <p class="text-xs font-semibold text-slate-700 mt-0.5">${escapeAttr(l.speaker)} · ${escapeAttr(l.dateText)}</p>
+                <p class="text-xs text-slate-500 mt-1">${escapeAttr(l.description)}</p>
+              </div>
+              <div class="shrink-0 flex items-center gap-2">
+                ${state.isTeacherMode ? `<button data-action="delete-lecture" data-id="${l.id}" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold">Delete</button>` : ''}
+                <a href="${escapeAttr(l.meetingUrl || '#')}" target="_blank" rel="noopener noreferrer" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs sm:text-sm font-semibold">
+                  Join Live ↗
+                </a>
+              </div>
             </div>
-            <h3 class="text-base font-bold text-slate-900">${escapeAttr(l.title)}</h3>
-            <p class="text-xs font-semibold text-slate-700 mt-0.5">${escapeAttr(l.speaker)} · ${escapeAttr(l.dateText)}</p>
-            <p class="text-xs text-slate-500 mt-1">${escapeAttr(l.description)}</p>
           </div>
-          <div class="shrink-0 flex items-center gap-2">
-            ${state.isTeacherMode ? `<button data-action="delete-lecture" data-id="${l.id}" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold">Delete</button>` : ''}
-            <a href="${escapeAttr(l.meetingUrl || '#')}" target="_blank" rel="noopener noreferrer" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs sm:text-sm font-semibold">
-              Join Live ↗
-            </a>
-          </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
 
       return `
         ${addLectureForm}
         <h2 class="text-lg font-bold text-slate-900 mb-3">Weekly & Monthly Live Guest Lectures</h2>
-        <div class="space-y-3">${listHtml || '<p class="text-sm text-slate-500">No lectures scheduled yet.</p>'}</div>
+        <div class="space-y-4">${listHtml || '<p class="text-sm text-slate-500">No lectures scheduled yet.</p>'}</div>
       `;
     }
 
@@ -2351,8 +2904,11 @@
               </div>
               <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
                 <span class="bg-indigo-600 text-white px-2.5 py-0.5 rounded-full">${formatScoreNum(a.score)}/${a.total} (${a.pct}%)</span>
+                <button data-action="view-answer-sheet" data-index="${idx}" class="px-3 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold">
+                  Answer Sheet
+                </button>
                 <button data-action="cert-attempt" data-index="${idx}" class="px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold">
-                  Download Certificate
+                  Certificate
                 </button>
               </div>
             </div>
@@ -2448,7 +3004,7 @@
         const rank = index + 1;
         const speedLabel = student.avgCorrectTimeSec && student.avgCorrectTimeSec < 99 ? `${student.avgCorrectTimeSec}s` : '—';
         const avatarHtml = student.photo
-          ? `<img src="${student.photo}" alt="" class="w-8 h-8 rounded-full object-cover shrink-0 border border-slate-200" />`
+          ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(student.photo)}" data-name="${escapeAttr(student.name)}" data-college="${escapeAttr(student.college || '')}" class="w-8 h-8 rounded-full overflow-hidden shrink-0 border-2 border-amber-300 hover:scale-110 transition cursor-pointer" title="Tap to view profile photo"><img src="${student.photo}" alt="${escapeAttr(student.name)}" class="w-full h-full object-cover" /></button>`
           : `<div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold shrink-0">${escapeAttr((student.name || 'S')[0].toUpperCase())}</div>`;
 
         const studentLeague = getLeagueInfo(student.points);
@@ -2679,8 +3235,17 @@
             <select id="draft-stream" ${state.draftMeta.category === 'Engineering' ? '' : 'disabled'} class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm ${state.draftMeta.category === 'Engineering' ? '' : 'opacity-50'}">
               ${ENGINEERING_STREAMS.map(st => `<option value="${st}" ${state.draftMeta.stream === st ? 'selected' : ''}>Stream: ${st}</option>`).join('')}
             </select>
-            <div class="grid grid-cols-2 gap-2">
-              <input id="draft-price" type="number" min="0" value="${escapeAttr(state.draftMeta.price)}" placeholder="Price ₹ (0 = Free)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <div class="grid grid-cols-3 gap-2">
+              <input id="draft-price" type="number" min="0" value="${escapeAttr(state.draftMeta.price)}" placeholder="Price ₹" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <select id="draft-discount" class="px-2 py-2 rounded-xl border border-slate-300 bg-white text-sm">
+                <option value="0" ${state.draftMeta.discountPct === '0' ? 'selected' : ''}>0% Off</option>
+                <option value="5" ${state.draftMeta.discountPct === '5' ? 'selected' : ''}>5% Off</option>
+                <option value="10" ${state.draftMeta.discountPct === '10' ? 'selected' : ''}>10% Off</option>
+                <option value="15" ${state.draftMeta.discountPct === '15' ? 'selected' : ''}>15% Off</option>
+                <option value="20" ${state.draftMeta.discountPct === '20' ? 'selected' : ''}>20% Off</option>
+                <option value="25" ${state.draftMeta.discountPct === '25' ? 'selected' : ''}>25% Off</option>
+                <option value="50" ${state.draftMeta.discountPct === '50' ? 'selected' : ''}>50% Off</option>
+              </select>
               <input id="draft-unlock-code" type="text" value="${escapeAttr(state.draftMeta.unlockCode)}" placeholder="Ref Code" class="px-3 py-2 rounded-xl border border-slate-300 text-sm uppercase" />
             </div>
             <div class="grid grid-cols-2 gap-2">
@@ -2725,6 +3290,7 @@
         { id: 'suggestions', label: 'Suggestions' }
       ];
       if (state.isTeacherMode) {
+        tabs.push({ id: 'analytics', label: 'Analytics' });
         tabs.push({ id: 'create', label: state.editingTestId ? 'Edit Test' : '+ Create Test' });
         tabs.push({ id: 'records', label: 'Student Records' });
       }
@@ -2750,6 +3316,11 @@
       if (state.dashboardTab === 'rankings') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderRankingsTab()}`; return; }
       if (state.dashboardTab === 'suggestions') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderSuggestionsTab()}`; return; }
       if (state.dashboardTab === 'create' && state.isTeacherMode) { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderCreateTab()}`; return; }
+      if (state.dashboardTab === 'analytics' && state.isTeacherMode) {
+        appEl.innerHTML = `${toastHtml}${tabsHtml}${renderAnalyticsTab()}`;
+        renderAnalyticsCharts();
+        return;
+      }
       if (state.dashboardTab === 'records' && state.isTeacherMode) { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderStudentRecordsTab()}`; return; }
 
       // Teacher-Only Quiz Mode Switch
@@ -2789,13 +3360,23 @@
               : `Same College: You are <strong>#1</strong> in ${escapeAttr(state.currentUser.college)}!`)
           : '';
 
+        const rivalPicHtml = (person) => {
+          if (!person) return '';
+          return person.photo
+            ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(person.photo)}" data-name="${escapeAttr(person.name)}" data-college="${escapeAttr(person.college || '')}" class="w-8 h-8 rounded-full overflow-hidden border-2 border-amber-400 shrink-0"><img src="${person.photo}" class="w-full h-full object-cover" /></button>`
+            : `<div class="w-8 h-8 rounded-full bg-[#0B192C] text-amber-300 flex items-center justify-center text-xs font-bold shrink-0">${escapeAttr((person.name || 'R')[0].toUpperCase())}</div>`;
+        };
+
         beatRivalHtml = `
           <div class="mb-5 grid grid-cols-1 md:grid-cols-3 gap-3">
             <div class="md:col-span-2 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-300 p-4 flex items-center justify-between gap-3">
-              <div class="space-y-1">
-                <span class="text-[11px] font-bold uppercase tracking-wide bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full">Beat Your Rival</span>
-                <p class="text-xs sm:text-sm text-slate-800">${rivalMsg}</p>
-                ${collegeMsg ? `<p class="text-xs text-indigo-800 font-medium">${collegeMsg}</p>` : ''}
+              <div class="space-y-1.5">
+                <span class="inline-block text-[11px] font-bold uppercase tracking-wide bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full slow-blink">Beat Your Rival</span>
+                <div class="flex items-center gap-2">
+                  ${rivalPicHtml(rival)}
+                  <p class="text-xs sm:text-sm text-slate-800">${rivalMsg}</p>
+                </div>
+                ${collegeMsg ? `<div class="flex items-center gap-2">${rivalPicHtml(collegeRival)}<p class="text-xs text-indigo-800 font-medium">${collegeMsg}</p></div>` : ''}
               </div>
               <button data-action="tab" data-tab="rankings" class="px-3 py-1.5 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold shrink-0">Rankings</button>
             </div>
@@ -2816,7 +3397,7 @@
       const newsStripHtml = topExam ? `
         <div class="bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-white rounded-2xl p-4 mb-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
           <div>
-            <span class="text-[11px] font-bold uppercase tracking-wide bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full">Latest Exam Update</span>
+            <span class="inline-block text-[11px] font-bold uppercase tracking-wide bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full slow-blink">Latest Exam Update</span>
             <p class="text-sm font-bold text-amber-300 mt-1">${escapeAttr(topExam.exam)} — ${escapeAttr(topExam.dateText)}</p>
           </div>
           <button data-action="tab" data-tab="updates" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold shrink-0">
@@ -2857,11 +3438,15 @@
 
       const cardsHtml = filteredTests.map(test => {
         const isUnlocked = isTestUnlockedForCurrentUser(test);
+        const finalPrice = getDiscountedPrice(test);
+        const hasDisc = test.price > 0 && (Number(test.discountPct) || 0) > 0;
         const badge = test.price === 0
           ? '<span class="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">Free</span>'
           : isUnlocked
             ? '<span class="text-xs font-semibold bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full">Unlocked Forever</span>'
-            : `<span class="text-xs font-semibold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full">₹${test.price}</span>`;
+            : hasDisc
+              ? `<span class="text-xs font-semibold bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full"><s class="text-slate-400 mr-1">₹${test.price}</s>₹${finalPrice} · ${test.discountPct}% OFF</span>`
+              : `<span class="text-xs font-semibold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full">₹${test.price}</span>`;
 
         const effectivePenalty = getEffectiveNegativeMark(test);
         const negBadge = effectivePenalty > 0
@@ -2871,9 +3456,12 @@
         const best = state.bestScores[test.id];
         const bestBadge = best ? `<span class="text-xs font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">Best: ${formatScoreNum(best.score)}/${best.total}</span>` : '';
 
+        const challengeBtn = best
+          ? `<button data-action="share-challenge" data-id="${test.id}" class="w-full sm:w-auto px-3 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">Share Challenge</button>`
+          : '';
         const actionBtn = isUnlocked
           ? `<button data-action="start" data-id="${test.id}" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-semibold">${best ? 'Retake Test' : 'Start Test'}</button>`
-          : `<button data-action="unlock" data-id="${test.id}" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-amber-300 text-sm font-semibold">Unlock for ₹${test.price}</button>`;
+          : `<button data-action="unlock" data-id="${test.id}" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-amber-300 text-sm font-semibold">Unlock for ₹${finalPrice}</button>`;
 
         return `
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -2891,6 +3479,7 @@
                 <button data-action="edit-test" data-id="${test.id}" class="px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-semibold">Edit</button>
                 <button data-action="delete-test" data-id="${test.id}" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold">Delete</button>
               ` : ''}
+              ${challengeBtn}
               ${actionBtn}
             </div>
           </div>
@@ -2900,8 +3489,31 @@
       appEl.innerHTML = `
         ${toastHtml}
         ${tabsHtml}
+        ${state.activeChallenge ? `
+          <div class="mb-5 rounded-2xl bg-gradient-to-r from-rose-600 to-indigo-700 text-white p-4 shadow-md flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span class="text-[11px] font-bold uppercase bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full">Incoming Test Challenge</span>
+              <p class="text-sm font-bold mt-1">${escapeAttr(state.activeChallenge.challenger)} (${escapeAttr(state.activeChallenge.college || 'Student')}) scored ${escapeAttr(state.activeChallenge.score)} (${escapeAttr(state.activeChallenge.pct)}%)!</p>
+              <p class="text-xs text-slate-100">Unlock and beat their score on "${escapeAttr(state.activeChallenge.testTitle)}"</p>
+            </div>
+            <button data-action="accept-challenge" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold shrink-0">Accept Challenge</button>
+          </div>
+        ` : ''}
         ${renderNotificationsBanner()}
         ${beatRivalHtml}
+        ${(() => {
+          const b = EXAM_BENEFITS[state.benefitIndex % EXAM_BENEFITS.length];
+          return `
+            <div id="benefits-spotlight" class="mb-5 rounded-2xl bg-white border border-indigo-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 smooth-fade">
+              <div>
+                <span class="text-[11px] font-bold uppercase tracking-wide bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full">Why Crack ${escapeAttr(b.exam)}?</span>
+                <p class="text-sm font-bold text-slate-900 mt-1">${escapeAttr(b.headline)}</p>
+                <p class="text-xs text-slate-600">${escapeAttr(b.detail)}</p>
+              </div>
+              <button data-action="next-benefit" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold shrink-0">Next Opportunity →</button>
+            </div>
+          `;
+        })()}
         ${newsStripHtml}
         ${modeSwitchHtml}
         <div class="mb-4 space-y-2.5">
@@ -3008,6 +3620,7 @@
 
           <div class="flex flex-wrap justify-center gap-2.5">
             <button data-action="download-cert" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-sm font-bold">Download Certificate</button>
+            <button data-action="share-challenge" data-id="${test.id}" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Share Challenge</button>
             <button data-action="start" data-id="${test.id}" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm font-semibold">Retake Test</button>
             <button data-action="back" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold">Back to Dashboard</button>
           </div>
@@ -3060,6 +3673,7 @@
               notifications: state.notifications,
               suggestions: state.suggestions,
               meritCutoffs: state.meritCutoffs,
+              stateColleges: state.stateColleges,
               teacherEmail: state.teacherEmail
             }
           })
@@ -3131,6 +3745,7 @@
           if (Array.isArray(catalogData.notifications)) state.notifications = catalogData.notifications;
           if (Array.isArray(catalogData.suggestions)) state.suggestions = catalogData.suggestions;
           if (Array.isArray(catalogData.meritCutoffs)) state.meritCutoffs = catalogData.meritCutoffs;
+          if (Array.isArray(catalogData.stateColleges)) state.stateColleges = catalogData.stateColleges;
         }
         if (rankingsData && Array.isArray(rankingsData.leaderboard)) {
           state.cloudRankings = rankingsData.leaderboard;
@@ -3320,6 +3935,7 @@
           createdAt: new Date().toISOString(),
           reply: ''
         });
+        pushTeacherAlert('New Student Suggestion', `${state.currentUser.name}: "${inp.value.trim().slice(0, 60)}"`);
         saveProgress();
         state.toastMessage = 'Suggestion sent to your teacher!';
         render();
@@ -3368,6 +3984,31 @@
         render();
       }
       if (action === 'delete-merit') { state.meritCutoffs = state.meritCutoffs.filter(m => m.id !== btn.dataset.id); saveProgress(); render(); }
+      if (action === 'merit-subtab') {
+        state.meritSubTab = btn.dataset.subtab === 'colleges' ? 'colleges' : 'cutoffs';
+        render();
+      }
+      if (action === 'add-state-college') {
+        const name = document.getElementById('sc-add-name').value.trim();
+        const route = document.getElementById('sc-add-route').value.trim();
+        if (!name || !route) return;
+        state.stateColleges.unshift({
+          id: `sc-${Date.now()}`,
+          state: document.getElementById('sc-add-state').value,
+          city: document.getElementById('sc-add-city').value.trim() || 'Statewide',
+          name,
+          type: document.getElementById('sc-add-type').value,
+          stream: document.getElementById('sc-add-stream').value,
+          route
+        });
+        saveProgress();
+        render();
+      }
+      if (action === 'delete-state-college') {
+        state.stateColleges = state.stateColleges.filter(c => c.id !== btn.dataset.id);
+        saveProgress();
+        render();
+      }
       if (action === 'add-lecture') {
         const title = document.getElementById('lec-title').value.trim();
         if (!title) return;
@@ -3379,8 +4020,10 @@
           dateText: document.getElementById('lec-date').value.trim(),
           category: document.getElementById('lec-cat').value,
           meetingUrl: document.getElementById('lec-url').value.trim() || '#',
-          description: document.getElementById('lec-desc').value.trim()
+          description: document.getElementById('lec-desc').value.trim(),
+          photos: [...state.tempLecturePhotos]
         });
+        state.tempLecturePhotos = [];
         saveProgress();
         render();
       }
@@ -3390,6 +4033,49 @@
         if (!test) return;
         const pct = Math.max(0, Math.round((state.score / test.questions.length) * 100));
         downloadCertificate(test.title, test.category || 'MCQ Assessment', state.score, test.questions.length, pct);
+      }
+      if (action === 'view-photo') {
+        openPhotoLightbox(btn.dataset.src, btn.dataset.name, btn.dataset.college);
+      }
+      if (action === 'view-answer-sheet') {
+        const rec = state.currentUser ? state.studentRecords[state.currentUser.email.toLowerCase()] : null;
+        const a = rec && rec.attempts ? rec.attempts[Number(btn.dataset.index)] : null;
+        if (a) openAnswerSheetModal(a);
+      }
+      if (action === 'next-benefit') {
+        state.benefitIndex = (state.benefitIndex + 1) % EXAM_BENEFITS.length;
+        render();
+      }
+      if (action === 'lec-slide') {
+        const lid = btn.dataset.id;
+        state.lectureSlideIndex[lid] = (state.lectureSlideIndex[lid] || 0) + 1;
+        render();
+      }
+      if (action === 'share-challenge') {
+        const test = tests.find(t => t.id === btn.dataset.id);
+        const best = state.bestScores[btn.dataset.id];
+        if (test && best) {
+          const pct = Math.max(0, Math.round((best.score / best.total) * 100));
+          const challenger = state.currentUser ? state.currentUser.name : 'A Student';
+          const college = state.currentUser && state.currentUser.college ? state.currentUser.college : '';
+          const base = window.location.href.split('?')[0].split('#')[0];
+          const url = `${base}?challenge=${encodeURIComponent(test.id)}&challenger=${encodeURIComponent(challenger)}&college=${encodeURIComponent(college)}&score=${encodeURIComponent(`${formatScoreNum(best.score)}/${best.total}`)}&pct=${pct}`;
+          const text = `I scored ${formatScoreNum(best.score)}/${best.total} (${pct}%) on "${test.title}" on Galati Se Professor! Can you beat me? ${url}`;
+          if (navigator.share) {
+            navigator.share({ title: 'Galati Se Professor Challenge', text, url }).catch(() => {});
+          } else if (navigator.clipboard) {
+            navigator.clipboard.writeText(text).catch(() => {});
+          }
+          state.toastMessage = 'Challenge link copied! Share it with friends (they must unlock/pay to compete).';
+          render();
+        }
+      }
+      if (action === 'accept-challenge' && state.activeChallenge) {
+        const t = tests.find(item => item.id === state.activeChallenge.testId);
+        if (t) {
+          if (isTestUnlockedForCurrentUser(t)) startTest(t.id);
+          else openPaymentModal(t.id, 'test');
+        }
       }
       if (action === 'cert-attempt') {
         const rec = state.currentUser ? state.studentRecords[state.currentUser.email.toLowerCase()] : null;
@@ -3403,13 +4089,32 @@
       if (e.target && e.target.id === 'merit-year-filter') { state.meritYearFilter = e.target.value; render(); }
       if (e.target && e.target.id === 'merit-state-filter') { state.meritStateFilter = e.target.value; render(); }
       if (e.target && e.target.id === 'merit-exam-filter') { state.meritExamFilter = e.target.value; render(); }
+      if (e.target && e.target.id === 'sc-state-filter') { state.stateCollegeStateFilter = e.target.value; render(); }
+      if (e.target && e.target.id === 'sc-type-filter') { state.stateCollegeTypeFilter = e.target.value; render(); }
+      if (e.target && e.target.id === 'sc-stream-filter') { state.stateCollegeStreamFilter = e.target.value; render(); }
       if (e.target && e.target.id === 'draft-category') { syncDraftFromDom(); render(); }
       if (e.target && e.target.id === 'excel-upload-input' && e.target.files[0]) {
         handleExcelUpload(e.target.files[0]);
       }
+      if (e.target && e.target.id === 'lec-photos-input' && e.target.files.length > 0) {
+        state.tempLecturePhotos = [];
+        Array.from(e.target.files).slice(0, 4).forEach(f => {
+          compressImageFile(f, (dataUrl) => {
+            state.tempLecturePhotos.push(dataUrl);
+            render();
+          });
+        });
+      }
     });
 
     appEl.addEventListener('input', (e) => {
+      if (e.target && e.target.id === 'sc-search-input') {
+        state.stateCollegeSearch = e.target.value;
+        const caret = e.target.selectionStart;
+        render();
+        const el = document.getElementById('sc-search-input');
+        if (el) { el.focus(); el.setSelectionRange(caret, caret); }
+      }
       if (e.target && e.target.id === 'teacher-results-search') {
         state.teacherResultsSearch = e.target.value;
         render();
@@ -3480,6 +4185,86 @@
 
     document.getElementById('sd-close-btn').addEventListener('click', () => { sdModalEl.classList.add('hidden'); sdModalEl.classList.remove('flex'); });
     document.getElementById('sd-done-btn').addEventListener('click', () => { sdModalEl.classList.add('hidden'); sdModalEl.classList.remove('flex'); });
+
+    function openAnswerSheetModal(attempt) {
+      const modal = document.getElementById('answer-sheet-modal');
+      document.getElementById('as-title').textContent = attempt.testTitle || 'Answer Sheet';
+      document.getElementById('as-meta').textContent = `Score: ${formatScoreNum(attempt.score)}/${attempt.total} (${attempt.pct}%) · Correct: ${attempt.correctCount} · Wrong: ${attempt.wrongCount} · Skipped: ${attempt.skippedCount}`;
+      const body = document.getElementById('as-body');
+
+      if (!Array.isArray(attempt.reviewItems) || attempt.reviewItems.length === 0) {
+        body.innerHTML = '<p class="text-sm text-slate-500 text-center py-6">Detailed question-by-question sheet is saved for all tests taken from Version 30 onward.</p>';
+      } else {
+        body.innerHTML = attempt.reviewItems.map((item, idx) => {
+          const isSkipped = item.chosenIndex === null || item.chosenIndex === undefined;
+          const isCorrect = item.chosenIndex === item.correctIndex;
+          const optsHtml = (item.options || []).map((opt, oIdx) => {
+            const letter = String.fromCharCode(65 + oIdx);
+            const isThisCorrect = oIdx === item.correctIndex;
+            const isThisChosen = oIdx === item.chosenIndex;
+            let cls = 'border-slate-200 bg-white text-slate-700';
+            let tag = '';
+            if (isThisCorrect) {
+              cls = 'border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold';
+              tag = '<span class="ml-auto text-[11px] font-bold text-emerald-700">Correct ✓</span>';
+            } else if (isThisChosen && !isThisCorrect) {
+              cls = 'border-rose-400 bg-rose-50 text-rose-900 font-semibold';
+              tag = '<span class="ml-auto text-[11px] font-bold text-rose-700">Your Choice ✕</span>';
+            }
+            return `
+              <div class="px-3 py-2 rounded-lg border text-xs flex items-center gap-2 ${cls}">
+                <span class="font-bold">${letter}.</span>
+                <span>${escapeAttr(opt)}</span>
+                ${tag}
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="rounded-xl border p-4 ${isCorrect ? 'border-emerald-200 bg-emerald-50/30' : isSkipped ? 'border-slate-200 bg-slate-50' : 'border-rose-200 bg-rose-50/30'}">
+              <div class="flex items-start justify-between gap-2 mb-2">
+                <p class="text-sm font-semibold text-slate-900">${idx + 1}. ${escapeAttr(item.prompt)}</p>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0 ${isCorrect ? 'bg-emerald-100 text-emerald-800' : isSkipped ? 'bg-slate-200 text-slate-700' : 'bg-rose-100 text-rose-800'}">
+                  ${isCorrect ? 'Correct' : isSkipped ? 'Skipped' : 'Wrong'}
+                </span>
+              </div>
+              <div class="space-y-1.5 mb-2">${optsHtml}</div>
+              ${item.explanation ? `<p class="text-xs text-slate-600"><strong>Explanation:</strong> ${escapeAttr(item.explanation)}</p>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    document.getElementById('as-close-btn').addEventListener('click', () => {
+      const m = document.getElementById('answer-sheet-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    });
+    document.getElementById('as-done-btn').addEventListener('click', () => {
+      const m = document.getElementById('answer-sheet-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    });
+
+    const plModalEl = document.getElementById('photo-lightbox-modal');
+    document.getElementById('pl-close-btn').addEventListener('click', () => { plModalEl.classList.add('hidden'); plModalEl.classList.remove('flex'); });
+    plModalEl.addEventListener('click', (e) => { if (e.target === plModalEl) { plModalEl.classList.add('hidden'); plModalEl.classList.remove('flex'); } });
+
+    document.getElementById('sound-toggle-btn').addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      updateHeaderUI();
+      if (state.soundEnabled) playEduSound('select');
+    });
+
+    headerAvatarWrapEl.addEventListener('click', (e) => {
+      if (state.currentUser && state.currentUser.photo) {
+        e.stopPropagation();
+        openPhotoLightbox(state.currentUser.photo, state.currentUser.name, state.currentUser.college || '');
+      }
+    });
 
     // Student Answer-Only Help Bot
     const helpbotPanelEl = document.getElementById('helpbot-panel');
@@ -3639,6 +4424,10 @@
       state.personalAlerts.forEach(a => { a.read = true; });
       updateNotifUI();
     });
+    document.getElementById('mute-notif-btn').addEventListener('click', () => {
+      state.notificationsMuted = !state.notificationsMuted;
+      updateNotifUI();
+    });
     document.getElementById('enable-push-btn').addEventListener('click', async () => {
       if (typeof Notification === 'function') {
         const perm = await Notification.requestPermission();
@@ -3647,6 +4436,39 @@
         }
       }
     });
+
+    // Parse incoming ?challenge=... link
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('challenge')) {
+        const chTest = tests.find(t => t.id === params.get('challenge'));
+        state.activeChallenge = {
+          testId: params.get('challenge'),
+          testTitle: chTest ? chTest.title : params.get('challenge'),
+          challenger: params.get('challenger') || 'A Student',
+          college: params.get('college') || '',
+          score: params.get('score') || '',
+          pct: params.get('pct') || '0'
+        };
+      }
+    } catch (err) {}
+
+    // Smooth auto-transition for Benefits Spotlight & Lecture Flyers
+    setInterval(() => {
+      if (state.screen === 'catalog' && state.dashboardTab === 'tests') {
+        state.benefitIndex = (state.benefitIndex + 1) % EXAM_BENEFITS.length;
+        render();
+      } else if (state.screen === 'catalog' && state.dashboardTab === 'lectures') {
+        let changed = false;
+        state.lectures.forEach(l => {
+          if (Array.isArray(l.photos) && l.photos.length > 1) {
+            state.lectureSlideIndex[l.id] = (state.lectureSlideIndex[l.id] || 0) + 1;
+            changed = true;
+          }
+        });
+        if (changed) render();
+      }
+    }, 4500);
 
     loadProgress();
     restoreActiveQuizSession();
