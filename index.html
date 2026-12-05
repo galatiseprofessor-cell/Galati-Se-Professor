@@ -12,6 +12,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -46,13 +47,26 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 27 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 29 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <button id="pwa-install-btn" type="button" class="hidden text-xs font-semibold text-amber-300 bg-white/10 hover:bg-white/20 border border-amber-400/40 px-2.5 py-1.5 rounded-full transition">
           Install App
         </button>
+        <div class="relative">
+          <button id="notif-bell-btn" type="button" class="relative text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-1.5 rounded-full transition" aria-label="Notifications">
+            🔔
+            <span id="notif-badge" class="hidden -top-1 -right-1 absolute w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+          </button>
+          <div id="notif-dropdown" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-2xl z-40 overflow-hidden text-left">
+            <div class="bg-[#0B192C] text-white px-4 py-2.5 flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-amber-300">Notifications</span>
+              <button id="enable-push-btn" type="button" class="text-[11px] bg-white/10 hover:bg-white/20 text-white px-2 py-0.5 rounded-md">Enable Phone Alerts</button>
+            </div>
+            <div id="notif-list" class="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs"></div>
+          </div>
+        </div>
         <button id="student-signin-btn" type="button" class="inline-flex items-center gap-2 text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 px-3 py-1.5 rounded-full transition max-w-[165px]">
           <span id="header-avatar-wrap" class="hidden w-5 h-5 rounded-full overflow-hidden shrink-0 border border-amber-300"></span>
           <span id="header-signin-label" class="truncate">Student Login</span>
@@ -312,6 +326,45 @@
     const RAZORPAY_KEY_ID = 'rzp_live_U7U4hKB9iN5lui';
 
     const EXAM_CATEGORIES = ['Engineering', 'GPAT', 'CET', 'NEET', 'JEE', 'GATE', 'CAT'];
+    const GPAT_CATEGORY_CUTOFFS_2026 = {
+      'General (UR)': { cutoff: 213, percentile: '96.26 %ile', airAtCutoff: 2059 },
+      'EWS': { cutoff: 180, percentile: '90.82 %ile', airAtCutoff: 4979 },
+      'OBC-NCL': { cutoff: 177, percentile: '90.09 %ile', airAtCutoff: 5431 },
+      'SC': { cutoff: 142, percentile: '76.47 %ile', airAtCutoff: 12820 },
+      'ST': { cutoff: 116, percentile: '59.19 %ile', airAtCutoff: 22213 },
+      'PwBD': { cutoff: 104, percentile: '48.98 %ile', airAtCutoff: 27489 }
+    };
+
+    const defaultMeritCutoffs = [
+      // Maharashtra
+      { id: 'm-iitb-26', year: '2026', state: 'Maharashtra', institute: 'IIT Bombay (Mumbai)', type: 'National (IIT)', exam: 'JEE / JoSAA', cutoff: 'CSE Closing Rank: 67 · Last Seat: 7,838 (GEN)' },
+      { id: 'm-vnit-26', year: '2026', state: 'Maharashtra', institute: 'VNIT Nagpur', type: 'National (NIT)', exam: 'JEE / JoSAA', cutoff: 'CSE Closing: 7,419 (OS) / 8,632 (HS) · Last Seat: 45,437' },
+      { id: 'm-iiitp-26', year: '2026', state: 'Maharashtra', institute: 'IIIT Pune', type: 'National (IIIT)', exam: 'JEE / JoSAA', cutoff: 'CSE Closing Rank: 21,116 · Last Seat: 30,683' },
+      { id: 'm-iiitn-26', year: '2026', state: 'Maharashtra', institute: 'IIIT Nagpur', type: 'National (IIIT)', exam: 'JEE / JoSAA', cutoff: 'CSE Closing Rank: 29,369 · Last Seat: 37,995' },
+      { id: 'm-ict-26', year: '2026', state: 'Maharashtra', institute: 'ICT Mumbai', type: 'Top State / Autonomous', exam: 'GPAT', cutoff: 'GPAT Rank: 200 – 900 (M.Pharm) · Stipend Eligible' },
+      { id: 'm-ict-25', year: '2025', state: 'Maharashtra', institute: 'ICT Mumbai', type: 'Top State / Autonomous', exam: 'GPAT', cutoff: 'GPAT Rank: 200 – 950 (GEN Cutoff 216/500)' },
+      // Punjab & Chandigarh
+      { id: 'm-niperm-26', year: '2026', state: 'Punjab & Chandigarh', institute: 'NIPER Mohali', type: 'National (NIPER)', exam: 'GPAT', cutoff: 'GPAT Top 300 (Qualifies for JEE-NIPER)' },
+      { id: 'm-pu-26', year: '2026', state: 'Punjab & Chandigarh', institute: 'Panjab University (Chandigarh)', type: 'Top Central / State', exam: 'GPAT', cutoff: 'GPAT Rank: 500 – 2,000' },
+      { id: 'm-niperm-25', year: '2025', state: 'Punjab & Chandigarh', institute: 'NIPER Mohali', type: 'National (NIPER)', exam: 'GPAT', cutoff: 'GPAT Rank: Top 300 – 500' },
+      // Delhi
+      { id: 'm-jh-26', year: '2026', state: 'Delhi', institute: 'Jamia Hamdard (New Delhi)', type: 'Top Deemed / National', exam: 'GPAT', cutoff: 'GPAT Rank: 1 – 600' },
+      { id: 'm-dpsru-26', year: '2026', state: 'Delhi', institute: 'DPSRU (New Delhi)', type: 'Top State Govt', exam: 'GPAT', cutoff: 'GPAT Rank: 400 – 1,800' },
+      // Telangana
+      { id: 'm-niperh-26', year: '2026', state: 'Telangana', institute: 'NIPER Hyderabad', type: 'National (NIPER)', exam: 'GPAT', cutoff: 'GPAT Top 500 (Qualifies for JEE-NIPER)' },
+      { id: 'm-niperh-25', year: '2025', state: 'Telangana', institute: 'NIPER Hyderabad', type: 'National (NIPER)', exam: 'GPAT', cutoff: 'GPAT Rank: Top 500 – 1,000' },
+      // Gujarat
+      { id: 'm-nipera-26', year: '2026', state: 'Gujarat', institute: 'NIPER Ahmedabad', type: 'National (NIPER)', exam: 'GPAT', cutoff: 'GPAT Top 600 (Pharmaceutics / Regulatory Affairs)' },
+      // West Bengal
+      { id: 'm-niperk-26', year: '2026', state: 'West Bengal', institute: 'NIPER Kolkata', type: 'National (NIPER)', exam: 'GPAT', cutoff: 'GPAT Top 700' },
+      { id: 'm-jadavpur-26', year: '2026', state: 'West Bengal', institute: 'Jadavpur University (Kolkata)', type: 'Top State Univ', exam: 'GPAT', cutoff: 'GPAT Rank: 600 – 2,500' },
+      // Karnataka
+      { id: 'm-mcops-26', year: '2026', state: 'Karnataka', institute: 'Manipal College of Pharmaceutical Sciences', type: 'Top Deemed Univ', exam: 'GPAT', cutoff: 'GPAT Rank: 800 – 2,500' },
+      // Uttar Pradesh
+      { id: 'm-niperr-26', year: '2026', state: 'Uttar Pradesh', institute: 'NIPER Raebareli / Lucknow', type: 'National (NIPER)', exam: 'GPAT', cutoff: 'GPAT Top 1,500' },
+      // Assam
+      { id: 'm-niperg-26', year: '2026', state: 'Assam', institute: 'NIPER Guwahati', type: 'National (NIPER)', exam: 'GPAT', cutoff: 'GPAT Top 1,000' }
+    ];
     const ENGINEERING_STREAMS = ['Civil', 'Mechanical', 'IT', 'Computer Science', 'Electrical', 'Electronics'];
 
     const defaultTests = [
@@ -519,6 +572,11 @@
       screen: 'catalog', // 'catalog' | 'quiz' | 'result'
       dashboardTab: 'tests', // 'tests' | 'updates' | 'lectures' | 'results' | 'rankings' | 'suggestions' | 'create' | 'records'
       categoryFilter: 'All',
+      gpatCategory: 'General (UR)',
+      meritYearFilter: '2026',
+      meritStateFilter: 'All',
+      meritExamFilter: 'All',
+      meritCutoffs: [...defaultMeritCutoffs],
       streamFilter: 'All',
       testSearch: '',
       authMode: 'login',
@@ -567,6 +625,9 @@
       formError: '',
       toastMessage: '',
       cloudStatus: 'connecting',
+      personalAlerts: [], // { id, title, body, createdAt, read }
+      lastKnownRank: null,
+      knownTestIds: [],
       editingPaymentKey: null
     };
 
@@ -783,6 +844,8 @@
         if (Array.isArray(saved.lectures)) state.lectures = saved.lectures;
         if (Array.isArray(saved.notifications)) state.notifications = saved.notifications;
         if (Array.isArray(saved.suggestions)) state.suggestions = saved.suggestions;
+        if (Array.isArray(saved.meritCutoffs)) state.meritCutoffs = saved.meritCutoffs;
+        if (saved.gpatCategory && GPAT_CATEGORY_CUTOFFS_2026[saved.gpatCategory]) state.gpatCategory = saved.gpatCategory;
         if (saved.testEdits && typeof saved.testEdits === 'object') state.testEdits = saved.testEdits;
         if (Array.isArray(saved.deletedTestIds)) state.deletedTestIds = saved.deletedTestIds;
         if (Array.isArray(saved.customTests)) state.customTests = saved.customTests;
@@ -821,7 +884,9 @@
           paidEvents: state.paidEvents,
           lectures: state.lectures,
           notifications: state.notifications,
-          suggestions: state.suggestions
+          suggestions: state.suggestions,
+          meritCutoffs: state.meritCutoffs,
+          gpatCategory: state.gpatCategory
         }));
       } catch (err) {}
     }
@@ -1503,6 +1568,17 @@
         ctx.fillText((studentName[0] || 'S').toUpperCase(), 1115, 160);
       }
 
+      // Weekly League Badge on Certificate
+      const league = getLeagueInfo(getUserPoints());
+      ctx.fillStyle = '#FEF3C7';
+      ctx.fillRect(490, 232, 300, 34);
+      ctx.strokeStyle = '#D97706';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(490, 232, 300, 34);
+      ctx.fillStyle = '#92400E';
+      ctx.font = 'bold 15px Inter, Arial, sans-serif';
+      ctx.fillText(`LEAGUE: ${league.name.toUpperCase()}`, 640, 254);
+
       // Main Body
       ctx.fillStyle = '#475569';
       ctx.font = '22px Inter, Arial, sans-serif';
@@ -1788,21 +1864,170 @@
     }
 
     // Exam Cracking Possibility Calculator
+    function getLeagueInfo(points) {
+      const p = Number(points) || 0;
+      if (p >= 250) return { name: "Professor's Elite", badgeClass: 'bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-amber-300 border border-amber-400', nextName: null, ptsToNext: 0 };
+      if (p >= 120) return { name: 'Gold League', badgeClass: 'bg-amber-100 text-amber-900 border border-amber-300', nextName: "Professor's Elite", ptsToNext: 250 - p };
+      if (p >= 50) return { name: 'Silver League', badgeClass: 'bg-slate-200 text-slate-800 border border-slate-300', nextName: 'Gold League', ptsToNext: 120 - p };
+      return { name: 'Bronze League', badgeClass: 'bg-orange-100 text-orange-900 border border-orange-300', nextName: 'Silver League', ptsToNext: 50 - p };
+    }
+
+    function computeGpatAirEstimate(avgPct, categoryKey = state.gpatCategory || 'General (UR)') {
+      const estMarks = Math.round((Math.max(0, avgPct) / 100) * 500);
+      const catInfo = GPAT_CATEGORY_CUTOFFS_2026[categoryKey] || GPAT_CATEGORY_CUTOFFS_2026['General (UR)'];
+      const clearsCutoff = estMarks >= catInfo.cutoff;
+      const gap = Math.max(0, catInfo.cutoff - estMarks);
+
+      let air = 'AIR 22,000+';
+      if (estMarks >= 300) air = 'AIR 1 – 50';
+      else if (estMarks >= 250) air = 'AIR 51 – 500';
+      else if (estMarks >= 213) air = 'AIR 501 – 2,059';
+      else if (estMarks >= 180) air = 'AIR 2,060 – 4,979';
+      else if (estMarks >= 177) air = 'AIR 4,980 – 5,431';
+      else if (estMarks >= 142) air = 'AIR 5,432 – 12,820';
+      else if (estMarks >= 116) air = 'AIR 12,821 – 22,213';
+
+      const status = clearsCutoff
+        ? `Clears ${categoryKey} GPAT 2026 Cutoff (${catInfo.cutoff}/500) ✓`
+        : `Need +${gap} marks for ${categoryKey} Cutoff (${catInfo.cutoff}/500)`;
+
+      return { estMarks, air, status, categoryKey, catCutoff: catInfo.cutoff, catPercentile: catInfo.percentile, clearsCutoff };
+    }
+
     function computeExamReadiness() {
       const entries = Object.values(state.bestScores || {});
-      if (entries.length === 0) return { pct: 0, label: 'Not Tested Yet', color: 'bg-slate-400', tip: 'Complete at least 1 test to estimate your exam readiness.' };
+      if (entries.length === 0) {
+        return {
+          pct: 0,
+          avgPct: 0,
+          label: 'Not Tested Yet',
+          color: 'bg-slate-400',
+          tip: 'Complete at least 1 test to estimate your exam readiness.',
+          testsNeededText: 'Take 10–12 mock tests to build your GPAT baseline.',
+          gpat: computeGpatAirEstimate(0)
+        };
+      }
       const avgPct = entries.reduce((sum, item) => sum + Math.max(0, (item.score / item.total) * 100), 0) / entries.length;
       const speed = getStudentAvgCorrectSpeed();
       const speedBonus = speed > 0 && speed <= 6 ? 8 : speed > 0 && speed <= 10 ? 4 : 0;
       const readiness = Math.min(98, Math.round(avgPct * 0.92 + speedBonus));
-      if (readiness >= 75) return { pct: readiness, label: 'High Possibility', color: 'bg-emerald-600', tip: 'Strong accuracy and fast response time. Keep practicing timed mocks!' };
-      if (readiness >= 50) return { pct: readiness, label: 'Moderate Possibility', color: 'bg-amber-500', tip: 'Good foundation—focus on reducing negative marks and improving speed.' };
-      return { pct: readiness, label: 'Needs More Practice', color: 'bg-rose-500', tip: 'Review answer explanations and attempt topic tests regularly.' };
+      const gpat = computeGpatAirEstimate(avgPct);
+
+      let testsNeededText = 'Take 2–3 timed revision mocks per week to stay in the Top 500 AIR zone.';
+      if (gpat.estMarks < 150) testsNeededText = 'Recommended: Attempt 10–12 more full & topic tests to cross the 213/500 GPAT cutoff.';
+      else if (gpat.estMarks < 213) testsNeededText = 'Recommended: Attempt 5–7 more timed tests to clear the 213/500 GPAT cutoff comfortably.';
+      else if (gpat.estMarks < 260) testsNeededText = 'Recommended: Attempt 3–4 more high-accuracy mocks to push into Top 500 AIR.';
+
+      if (readiness >= 75) return { pct: readiness, avgPct: Math.round(avgPct), label: 'High Possibility', color: 'bg-emerald-600', tip: 'Strong accuracy and fast response time. Keep practicing timed mocks!', testsNeededText, gpat };
+      if (readiness >= 50) return { pct: readiness, avgPct: Math.round(avgPct), label: 'Moderate Possibility', color: 'bg-amber-500', tip: 'Good foundation—focus on reducing negative marks and improving speed.', testsNeededText, gpat };
+      return { pct: readiness, avgPct: Math.round(avgPct), label: 'Needs More Practice', color: 'bg-rose-500', tip: 'Review answer explanations and attempt topic tests regularly.', testsNeededText, gpat };
+    }
+
+    function getSortedLeaderboard() {
+      const cloudList = Array.isArray(state.cloudRankings) && state.cloudRankings.length > 0 ? state.cloudRankings : enrolledPeers;
+      const myEmailLower = state.currentUser && state.currentUser.email ? state.currentUser.email.toLowerCase() : '';
+      const filteredPeers = cloudList.filter(p => {
+        if (myEmailLower && p.email && p.email.toLowerCase() === myEmailLower) return false;
+        return p.id !== 'you';
+      });
+      const allStudents = [...filteredPeers.map(p => ({ ...p, isUser: false }))];
+      if (state.currentUser) {
+        allStudents.push({
+          id: myEmailLower || 'you',
+          name: state.currentUser.name,
+          email: state.currentUser.email,
+          college: state.currentUser.college || '',
+          photo: state.currentUser.photo || '',
+          testsCompleted: Object.keys(state.bestScores).length,
+          points: getUserPoints(),
+          avgCorrectTimeSec: getStudentAvgCorrectSpeed() || 99.9,
+          isUser: true
+        });
+      }
+      allStudents.sort((a, b) => {
+        if (b.points !== a.points) return b.points - a.points;
+        if ((b.testsCompleted || 0) !== (a.testsCompleted || 0)) return (b.testsCompleted || 0) - (a.testsCompleted || 0);
+        return (a.avgCorrectTimeSec || 99.9) - (b.avgCorrectTimeSec || 99.9);
+      });
+      return allStudents;
+    }
+
+    function pushNotification(title, body) {
+      const item = { id: `pa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title, body, createdAt: new Date().toISOString(), read: false };
+      state.personalAlerts.unshift(item);
+      state.personalAlerts = state.personalAlerts.slice(0, 20);
+      updateNotifUI();
+      if (typeof Notification === 'function' && Notification.permission === 'granted') {
+        try { new Notification(title, { body }); } catch (err) {}
+      }
+    }
+
+    function updateNotifUI() {
+      const badge = document.getElementById('notif-badge');
+      const listEl = document.getElementById('notif-list');
+      const unread = state.personalAlerts.filter(a => !a.read).length;
+      if (badge) {
+        if (unread > 0) {
+          badge.textContent = String(Math.min(9, unread));
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+      if (listEl) {
+        listEl.innerHTML = state.personalAlerts.length === 0
+          ? '<p class="p-4 text-center text-slate-400">No notifications yet. You will be alerted when a student passes your score or a new test is added.</p>'
+          : state.personalAlerts.map(a => `
+              <div class="p-3 ${a.read ? 'bg-white' : 'bg-indigo-50/60'}">
+                <p class="font-bold text-slate-900">${escapeAttr(a.title)}</p>
+                <p class="text-slate-600 mt-0.5">${escapeAttr(a.body)}</p>
+                <p class="text-[10px] text-slate-400 mt-1">${new Date(a.createdAt).toLocaleString()}</p>
+              </div>
+            `).join('');
+      }
     }
 
     // RENDERERS
+    let perfChartInstance = null;
+    function renderPerformanceChart() {
+      if (state.isTeacherMode || !state.currentUser || typeof Chart === 'undefined') return;
+      const canvas = document.getElementById('student-perf-chart');
+      if (!canvas) return;
+      const rec = state.studentRecords[state.currentUser.email.toLowerCase()];
+      const attempts = (rec && Array.isArray(rec.attempts)) ? [...rec.attempts].reverse() : [];
+      if (attempts.length === 0) return;
+
+      if (perfChartInstance) {
+        perfChartInstance.destroy();
+        perfChartInstance = null;
+      }
+      perfChartInstance = new Chart(canvas.getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: attempts.map((a, i) => `T${i + 1}: ${a.testTitle.slice(0, 12)}`),
+          datasets: [{
+            label: 'Score %',
+            data: attempts.map(a => a.pct),
+            borderColor: '#4F46E5',
+            backgroundColor: 'rgba(79, 70, 229, 0.12)',
+            borderWidth: 2.5,
+            tension: 0.3,
+            fill: true,
+            pointBackgroundColor: '#F59E0B'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { min: 0, max: 100 } },
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
     function render() {
       updateHeaderUI();
+      updateNotifUI();
       if (state.screen === 'catalog') renderCatalog();
       else if (state.screen === 'quiz') renderQuiz();
       else if (state.screen === 'result') renderResult();
@@ -1893,6 +2118,102 @@
           <h2 class="text-lg font-bold text-slate-900 mb-3">Official Entrance Exam Dates & News</h2>
           <div class="space-y-3">${examsHtml}</div>
         </div>
+      `;
+    }
+
+    function renderMeritInfoTab() {
+      const years = ['All', ...new Set(state.meritCutoffs.map(m => m.year))].sort((a, b) => (a === 'All' ? -1 : b.localeCompare(a)));
+      const statesList = ['All', ...new Set(state.meritCutoffs.map(m => m.state))].sort((a, b) => (a === 'All' ? -1 : a.localeCompare(b)));
+      const examsList = ['All', ...new Set(state.meritCutoffs.map(m => m.exam))];
+
+      const filtered = state.meritCutoffs.filter(m => {
+        if (state.meritYearFilter !== 'All' && m.year !== state.meritYearFilter) return false;
+        if (state.meritStateFilter !== 'All' && m.state !== state.meritStateFilter) return false;
+        if (state.meritExamFilter !== 'All' && m.exam !== state.meritExamFilter) return false;
+        return true;
+      });
+
+      const addMeritForm = state.isTeacherMode ? `
+        <div class="bg-white rounded-2xl border border-amber-200 p-5 shadow-sm mb-6">
+          <h3 class="text-base font-bold text-slate-900 mb-3">Teacher: Add State / National Institute Cutoff</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-2.5">
+            <input id="merit-year" type="text" value="2026" placeholder="Year (e.g. 2026)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="merit-state" type="text" placeholder="State (e.g. Maharashtra)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="merit-exam" type="text" placeholder="Exam (e.g. GPAT / JEE / GATE)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3">
+            <input id="merit-inst" type="text" placeholder="Institute Name" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="merit-type" type="text" placeholder="Type (e.g. National (NIT) / Top Govt)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <input id="merit-cutoff" type="text" placeholder="Cutoff Score / Closing Rank" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm mb-3" />
+          <button data-action="add-merit" class="px-4 py-2 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold">Add Cutoff Entry</button>
+        </div>
+      ` : '';
+
+      const gpatTableRows = Object.entries(GPAT_CATEGORY_CUTOFFS_2026).map(([cat, info]) => `
+        <tr class="border-b border-slate-100 last:border-0">
+          <td class="py-2.5 px-4 text-xs font-bold text-slate-900">${escapeAttr(cat)}</td>
+          <td class="py-2.5 px-4 text-xs font-semibold text-indigo-700">${info.cutoff} / 500</td>
+          <td class="py-2.5 px-4 text-xs text-slate-600">${info.percentile}</td>
+          <td class="py-2.5 px-4 text-xs text-slate-600">AIR ${info.airAtCutoff.toLocaleString()}</td>
+        </tr>
+      `).join('');
+
+      const collegeCardsHtml = filtered.length === 0
+        ? '<div class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-500">No cutoff entries match the selected filters.</div>'
+        : filtered.map(m => `
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  <span class="text-[11px] font-bold bg-[#0B192C] text-amber-300 px-2 py-0.5 rounded-md">${escapeAttr(m.year)}</span>
+                  <span class="text-[11px] font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-md">${escapeAttr(m.state)}</span>
+                  <span class="text-[11px] font-semibold bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded-md">${escapeAttr(m.type)}</span>
+                  <span class="text-[11px] font-semibold text-slate-500">${escapeAttr(m.exam)}</span>
+                </div>
+                <h3 class="text-sm sm:text-base font-bold text-slate-900">${escapeAttr(m.institute)}</h3>
+                <p class="text-xs text-slate-700 mt-0.5">${escapeAttr(m.cutoff)}</p>
+              </div>
+              ${state.isTeacherMode ? `<button data-action="delete-merit" data-id="${m.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-semibold">Delete</button>` : ''}
+            </div>
+          `).join('');
+
+      return `
+        ${addMeritForm}
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+          <div class="p-4 border-b border-slate-200 bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-white">
+            <h2 class="text-base font-bold text-amber-300">GPAT 2026 Official Category-Wise Cutoffs (NBEMS)</h2>
+            <p class="text-xs text-slate-300">53,617 candidates appeared · Top 10% (5,362) qualified · Scores out of 500</p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                  <th class="py-2 px-4">Category</th>
+                  <th class="py-2 px-4">Cutoff Marks</th>
+                  <th class="py-2 px-4">Percentile</th>
+                  <th class="py-2 px-4">Qualifying AIR</th>
+                </tr>
+              </thead>
+              <tbody>${gpatTableRows}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <h2 class="text-lg font-bold text-slate-900 mb-2">State-Wise National & Top Institute Cutoffs</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <select id="merit-year-filter" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold">
+              ${years.map(y => `<option value="${escapeAttr(y)}" ${state.meritYearFilter === y ? 'selected' : ''}>Year: ${y}</option>`).join('')}
+            </select>
+            <select id="merit-state-filter" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold">
+              ${statesList.map(st => `<option value="${escapeAttr(st)}" ${state.meritStateFilter === st ? 'selected' : ''}>State: ${st}</option>`).join('')}
+            </select>
+            <select id="merit-exam-filter" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold">
+              ${examsList.map(ex => `<option value="${escapeAttr(ex)}" ${state.meritExamFilter === ex ? 'selected' : ''}>Exam: ${ex}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="space-y-3">${collegeCardsHtml}</div>
       `;
     }
 
@@ -2037,17 +2358,46 @@
             </div>
           `).join('');
 
+      const allStudents = getSortedLeaderboard();
+      const myIdx = allStudents.findIndex(s => s.isUser);
+      const belowPeers = myIdx >= 0 ? allStudents.slice(myIdx + 1, myIdx + 6) : [];
+      const belowMsg = belowPeers.length > 0
+        ? `You are doing better than ${belowPeers.length} student(s) below you (${belowPeers.map(p => `${escapeAttr(p.name)}${p.college ? ` - ${escapeAttr(p.college)}` : ''}`).join(', ')})!`
+        : 'Keep taking tests to climb ahead of students from other colleges!';
+
       return `
         <div class="space-y-6">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h2 class="text-sm font-bold text-slate-900">Exam Cracking Possibility</h2>
+                <span class="text-sm font-bold text-indigo-700">${readiness.pct}% · ${readiness.label}</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden mb-2">
+                <div class="h-full ${readiness.color} transition-all" style="width: ${readiness.pct}%"></div>
+              </div>
+              <p class="text-xs text-slate-700 font-medium">${readiness.testsNeededText}</p>
+              <p class="text-xs text-emerald-700 font-semibold mt-2">${belowMsg}</p>
+            </div>
+
+            <div class="bg-gradient-to-br from-[#0B192C] to-[#1E3A5F] text-white rounded-2xl p-5 shadow-sm">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[11px] font-bold uppercase tracking-wide text-amber-300">Expected GPAT All India Rank (AIR)</p>
+                <select id="gpat-category-select" class="bg-white/10 border border-white/20 text-amber-200 text-[11px] font-semibold rounded-lg px-2 py-1 focus:outline-none">
+                  ${Object.keys(GPAT_CATEGORY_CUTOFFS_2026).map(cat => `<option value="${escapeAttr(cat)}" class="text-slate-900" ${state.gpatCategory === cat ? 'selected' : ''}>${escapeAttr(cat)}</option>`).join('')}
+                </select>
+              </div>
+              <p class="text-2xl font-bold text-white mt-1">${readiness.gpat.air}</p>
+              <p class="text-xs text-amber-200 mt-1">Projected Score: <strong>${readiness.gpat.estMarks} / 500</strong></p>
+              <p class="text-xs ${readiness.gpat.clearsCutoff ? 'text-emerald-300 font-semibold' : 'text-slate-300'} mt-1">${readiness.gpat.status}</p>
+            </div>
+          </div>
+
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <h2 class="text-base font-bold text-slate-900">Entrance Exam Cracking Possibility Indicator</h2>
-              <span class="text-sm font-bold text-indigo-700">${readiness.pct}% · ${readiness.label}</span>
-            </div>
-            <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden mb-2">
-              <div class="h-full ${readiness.color} transition-all" style="width: ${readiness.pct}%"></div>
-            </div>
-            <p class="text-xs text-slate-600">${readiness.tip}</p>
+            <h3 class="text-base font-bold text-slate-900 mb-3">My Performance Graph (%)</h3>
+            ${attempts.length === 0
+              ? '<p class="text-xs text-slate-500">Complete a test to see your score trend chart.</p>'
+              : '<div class="relative h-56"><canvas id="student-perf-chart"></canvas></div>'}
           </div>
 
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
@@ -2070,34 +2420,17 @@
         `;
       }
 
-      const cloudList = Array.isArray(state.cloudRankings) && state.cloudRankings.length > 0 ? state.cloudRankings : enrolledPeers;
-      const myEmailLower = state.currentUser && state.currentUser.email ? state.currentUser.email.toLowerCase() : '';
-      const filteredPeers = cloudList.filter(p => {
-        if (myEmailLower && p.email && p.email.toLowerCase() === myEmailLower) return false;
-        return p.id !== 'you';
-      });
-
-      const allStudents = [...filteredPeers.map(p => ({ ...p, isUser: false }))];
-      if (state.currentUser) {
-        allStudents.push({
-          id: myEmailLower || 'you',
-          name: state.currentUser.name,
-          email: state.currentUser.email,
-          college: state.currentUser.college || '',
-          photo: state.currentUser.photo || '',
-          testsCompleted: Object.keys(state.bestScores).length,
-          points: getUserPoints(),
-          avgCorrectTimeSec: getStudentAvgCorrectSpeed() || 99.9,
-          isUser: true
-        });
-      }
-
-      // Tie-breaker: Points DESC, Tests DESC, Fastest Avg Correct Response Time ASC
-      allStudents.sort((a, b) => {
-        if (b.points !== a.points) return b.points - a.points;
-        if ((b.testsCompleted || 0) !== (a.testsCompleted || 0)) return (b.testsCompleted || 0) - (a.testsCompleted || 0);
-        return (a.avgCorrectTimeSec || 99.9) - (b.avgCorrectTimeSec || 99.9);
-      });
+      const allStudents = getSortedLeaderboard();
+      const myLeague = getLeagueInfo(getUserPoints());
+      const leagueBannerHtml = state.currentUser ? `
+        <div class="mb-5 bg-white rounded-2xl border border-amber-200 p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+          <div class="flex items-center gap-2.5">
+            <span class="text-xs font-bold px-3 py-1 rounded-full ${myLeague.badgeClass}">${myLeague.name}</span>
+            <span class="text-xs text-slate-600">${myLeague.nextName ? `${myLeague.ptsToNext} pts needed to promote to ${myLeague.nextName}` : 'Highest Weekly League Tier!'}</span>
+          </div>
+          <span class="text-xs font-semibold text-indigo-700">Top performers promote every week</span>
+        </div>
+      ` : '';
 
       const myCollege = state.currentUser && state.currentUser.college ? state.currentUser.college.trim().toLowerCase() : '';
       const collegePeers = myCollege
@@ -2118,6 +2451,7 @@
           ? `<img src="${student.photo}" alt="" class="w-8 h-8 rounded-full object-cover shrink-0 border border-slate-200" />`
           : `<div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold shrink-0">${escapeAttr((student.name || 'S')[0].toUpperCase())}</div>`;
 
+        const studentLeague = getLeagueInfo(student.points);
         const nameBtn = state.isTeacherMode && student.email
           ? `<button data-action="view-student-detail" data-email="${escapeAttr(student.email.toLowerCase())}" class="text-left hover:underline font-semibold text-indigo-800">${escapeAttr(student.name)}</button>`
           : `<span class="font-semibold text-slate-900">${escapeAttr(student.name)}</span>`;
@@ -2130,8 +2464,9 @@
               <div class="flex items-center gap-2.5">
                 ${avatarHtml}
                 <div>
-                  <div class="text-sm flex items-center gap-1.5">
+                  <div class="text-sm flex flex-wrap items-center gap-1.5">
                     ${nameBtn}
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${studentLeague.badgeClass}">${studentLeague.name}</span>
                     ${student.isUser ? '<span class="text-[11px] bg-indigo-600 text-white px-2 py-0.5 rounded-full">You</span>' : ''}
                   </div>
                   <p class="text-xs text-slate-500">${escapeAttr(student.college || 'Enrolled Student')}</p>
@@ -2145,6 +2480,7 @@
       }).join('');
 
       return `
+        ${leagueBannerHtml}
         ${collegeBoxHtml}
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="p-5 border-b border-slate-200">
@@ -2382,6 +2718,7 @@
       const tabs = [
         { id: 'tests', label: 'Tests' },
         { id: 'updates', label: 'News & Exam Dates' },
+        { id: 'merit', label: 'Merit Info' },
         { id: 'lectures', label: 'Live Lectures' },
         { id: 'results', label: state.isTeacherMode ? 'Student Results' : 'My Results' },
         { id: 'rankings', label: 'Rankings' },
@@ -2403,8 +2740,13 @@
       `;
 
       if (state.dashboardTab === 'updates') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderUpdatesAndEventsTab()}`; return; }
+      if (state.dashboardTab === 'merit') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderMeritInfoTab()}`; return; }
       if (state.dashboardTab === 'lectures') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderLecturesTab()}`; return; }
-      if (state.dashboardTab === 'results') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderStudentResultsTab()}`; return; }
+      if (state.dashboardTab === 'results') {
+        appEl.innerHTML = `${toastHtml}${tabsHtml}${renderStudentResultsTab()}`;
+        renderPerformanceChart();
+        return;
+      }
       if (state.dashboardTab === 'rankings') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderRankingsTab()}`; return; }
       if (state.dashboardTab === 'suggestions') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderSuggestionsTab()}`; return; }
       if (state.dashboardTab === 'create' && state.isTeacherMode) { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderCreateTab()}`; return; }
@@ -2423,6 +2765,51 @@
           </div>
         </div>
       ` : '';
+
+      // "Beat Your Rival" (Overall + Same-College Live Chase) + GPAT Category AIR
+      let beatRivalHtml = '';
+      if (state.currentUser) {
+        const lb = getSortedLeaderboard();
+        const myIdx = lb.findIndex(s => s.isUser);
+        const rival = myIdx > 0 ? lb[myIdx - 1] : null;
+
+        const myCol = (state.currentUser.college || '').trim().toLowerCase();
+        const sameCollegeList = myCol ? lb.filter(s => (s.college || '').trim().toLowerCase() === myCol) : [];
+        const myColIdx = sameCollegeList.findIndex(s => s.isUser);
+        const collegeRival = myColIdx > 0 ? sameCollegeList[myColIdx - 1] : null;
+
+        const readiness = computeExamReadiness();
+        const rivalMsg = rival
+          ? `Overall: <strong>${Math.max(1, rival.points - getUserPoints())} pts</strong> behind <strong>${escapeAttr(rival.name)}</strong>${rival.college ? ` (${escapeAttr(rival.college)})` : ''} — pass them now!`
+          : `Overall: You are currently <strong>#1</strong> on the leaderboard!`;
+
+        const collegeMsg = myCol
+          ? (collegeRival
+              ? `Same College (${escapeAttr(state.currentUser.college)}): <strong>${Math.max(1, collegeRival.points - getUserPoints())} pts</strong> behind <strong>${escapeAttr(collegeRival.name)}</strong>!`
+              : `Same College: You are <strong>#1</strong> in ${escapeAttr(state.currentUser.college)}!`)
+          : '';
+
+        beatRivalHtml = `
+          <div class="mb-5 grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="md:col-span-2 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-300 p-4 flex items-center justify-between gap-3">
+              <div class="space-y-1">
+                <span class="text-[11px] font-bold uppercase tracking-wide bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full">Beat Your Rival</span>
+                <p class="text-xs sm:text-sm text-slate-800">${rivalMsg}</p>
+                ${collegeMsg ? `<p class="text-xs text-indigo-800 font-medium">${collegeMsg}</p>` : ''}
+              </div>
+              <button data-action="tab" data-tab="rankings" class="px-3 py-1.5 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold shrink-0">Rankings</button>
+            </div>
+            <div class="rounded-2xl bg-white border border-slate-200 p-4 flex flex-col justify-center">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[11px] font-bold uppercase text-indigo-700">Expected GPAT AIR</span>
+                <span class="text-[10px] font-semibold text-slate-500">${escapeAttr(state.gpatCategory)}</span>
+              </div>
+              <p class="text-base font-bold text-slate-900 mt-0.5">${readiness.gpat.air}</p>
+              <p class="text-[11px] ${readiness.gpat.clearsCutoff ? 'text-emerald-700 font-semibold' : 'text-slate-500'}">${readiness.gpat.estMarks}/500 · Cutoff ${readiness.gpat.catCutoff}</p>
+            </div>
+          </div>
+        `;
+      }
 
       // Top Exam News Strip on Dashboard
       const topExam = state.examUpdates[0];
@@ -2514,6 +2901,7 @@
         ${toastHtml}
         ${tabsHtml}
         ${renderNotificationsBanner()}
+        ${beatRivalHtml}
         ${newsStripHtml}
         ${modeSwitchHtml}
         <div class="mb-4 space-y-2.5">
@@ -2671,6 +3059,7 @@
               lectures: state.lectures,
               notifications: state.notifications,
               suggestions: state.suggestions,
+              meritCutoffs: state.meritCutoffs,
               teacherEmail: state.teacherEmail
             }
           })
@@ -2724,9 +3113,16 @@
         const [catalogData, rankingsData] = await Promise.all([supabaseGet('catalog'), supabaseGet('rankings')]);
         if (catalogData) {
           if (Array.isArray(catalogData.tests)) {
+            const oldIds = new Set(tests.map(t => t.id));
             const unlockedSet = new Set(tests.filter(t => isTestUnlockedForCurrentUser(t)).map(t => t.id));
             tests = catalogData.tests.map(t => ({ ...t, unlocked: t.price === 0 || unlockedSet.has(t.id) }));
             applyCurrentUserUnlocks();
+            tests.forEach(t => {
+              if (!oldIds.has(t.id) && state.knownTestIds.length > 0 && !state.knownTestIds.includes(t.id)) {
+                pushNotification(`New Test Available: ${t.title}`, `${t.category || 'Exam'} · ${t.price === 0 ? 'Free' : `₹${t.price}`}`);
+              }
+            });
+            state.knownTestIds = tests.map(t => t.id);
           }
           if (catalogData.quizMode) state.quizMode = catalogData.quizMode;
           if (Array.isArray(catalogData.examUpdates)) state.examUpdates = catalogData.examUpdates;
@@ -2734,8 +3130,28 @@
           if (Array.isArray(catalogData.lectures)) state.lectures = catalogData.lectures;
           if (Array.isArray(catalogData.notifications)) state.notifications = catalogData.notifications;
           if (Array.isArray(catalogData.suggestions)) state.suggestions = catalogData.suggestions;
+          if (Array.isArray(catalogData.meritCutoffs)) state.meritCutoffs = catalogData.meritCutoffs;
         }
-        if (rankingsData && Array.isArray(rankingsData.leaderboard)) state.cloudRankings = rankingsData.leaderboard;
+        if (rankingsData && Array.isArray(rankingsData.leaderboard)) {
+          state.cloudRankings = rankingsData.leaderboard;
+          if (state.currentUser) {
+            const lb = getSortedLeaderboard();
+            const myIdx = lb.findIndex(s => s.isUser);
+            if (myIdx !== -1) {
+              const newRank = myIdx + 1;
+              if (state.lastKnownRank !== null && newRank > state.lastKnownRank && myIdx > 0) {
+                const passer = lb[myIdx - 1];
+                if (passer && passer.college !== state.currentUser.college) {
+                  pushNotification(
+                    `${passer.name} passed your score!`,
+                    `${passer.name} (${passer.college || 'another college'}) is now ahead of you with ${passer.points} pts.`
+                  );
+                }
+              }
+              state.lastKnownRank = newRank;
+            }
+          }
+        }
         updateCloudBadge('connected', 'Cloud Synced');
         render();
       } catch (err) {
@@ -2935,6 +3351,23 @@
       }
       if (action === 'delete-event') { state.paidEvents = state.paidEvents.filter(e => e.id !== btn.dataset.id); saveProgress(); render(); }
       if (action === 'delete-exam-update') { state.examUpdates = state.examUpdates.filter(e => e.id !== btn.dataset.id); saveProgress(); render(); }
+      if (action === 'add-merit') {
+        const inst = document.getElementById('merit-inst').value.trim();
+        const cutoff = document.getElementById('merit-cutoff').value.trim();
+        if (!inst || !cutoff) return;
+        state.meritCutoffs.unshift({
+          id: `m-${Date.now()}`,
+          year: document.getElementById('merit-year').value.trim() || '2026',
+          state: document.getElementById('merit-state').value.trim() || 'National',
+          exam: document.getElementById('merit-exam').value.trim() || 'GPAT',
+          institute: inst,
+          type: document.getElementById('merit-type').value.trim() || 'Top Institute',
+          cutoff
+        });
+        saveProgress();
+        render();
+      }
+      if (action === 'delete-merit') { state.meritCutoffs = state.meritCutoffs.filter(m => m.id !== btn.dataset.id); saveProgress(); render(); }
       if (action === 'add-lecture') {
         const title = document.getElementById('lec-title').value.trim();
         if (!title) return;
@@ -2966,6 +3399,10 @@
     });
 
     appEl.addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'gpat-category-select') { state.gpatCategory = e.target.value; saveProgress(); render(); }
+      if (e.target && e.target.id === 'merit-year-filter') { state.meritYearFilter = e.target.value; render(); }
+      if (e.target && e.target.id === 'merit-state-filter') { state.meritStateFilter = e.target.value; render(); }
+      if (e.target && e.target.id === 'merit-exam-filter') { state.meritExamFilter = e.target.value; render(); }
       if (e.target && e.target.id === 'draft-category') { syncDraftFromDom(); render(); }
       if (e.target && e.target.id === 'excel-upload-input' && e.target.files[0]) {
         handleExcelUpload(e.target.files[0]);
@@ -3195,6 +3632,21 @@
     }
 
     setupPwaManifest();
+
+    const notifDropdownEl = document.getElementById('notif-dropdown');
+    document.getElementById('notif-bell-btn').addEventListener('click', () => {
+      notifDropdownEl.classList.toggle('hidden');
+      state.personalAlerts.forEach(a => { a.read = true; });
+      updateNotifUI();
+    });
+    document.getElementById('enable-push-btn').addEventListener('click', async () => {
+      if (typeof Notification === 'function') {
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          pushNotification('Alerts Enabled!', 'You will receive phone/browser alerts for new tests and ranking updates.');
+        }
+      }
+    });
 
     loadProgress();
     restoreActiveQuizSession();
