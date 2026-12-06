@@ -61,7 +61,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 37 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 38 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -362,6 +362,22 @@
         <p><strong class="text-indigo-700">Target Strategy:</strong> <span id="bd-roadmap" class="text-slate-700"></span></p>
       </div>
       <button id="bd-done-btn" type="button" class="w-full py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Got It</button>
+    </div>
+  </div>
+
+
+  <!-- Cloud Diagnostic Modal -->
+  <div id="cloud-diag-modal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Supabase Cloud Diagnostic</h3>
+          <p class="text-xs text-slate-500">Live check of your database tables and 4 Edge Functions.</p>
+        </div>
+        <button id="cd-close-btn" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">✕</button>
+      </div>
+      <div id="cd-results" class="space-y-2 text-xs"></div>
+      <button id="cd-done-btn" type="button" class="w-full py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Close</button>
     </div>
   </div>
 
@@ -3454,6 +3470,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <input id="student-records-search" type="text" value="${escapeAttr(state.studentSearch)}" placeholder="Search any student detail..." class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm flex-1 sm:w-56 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button data-action="run-cloud-diag" class="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold shrink-0">Test Supabase</button>
               <button data-action="refresh-teacher-cloud" class="px-3.5 py-2 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold shrink-0">Refresh Cloud</button>
               <button data-action="export-student-records" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0">Export Excel (.xlsx)</button>
             </div>
@@ -3620,9 +3637,12 @@
             <p class="text-xs font-bold uppercase tracking-wide text-amber-800">Teacher Control · Quiz Mode</p>
             <p class="text-xs text-slate-600">${state.quizMode === 'negative' ? 'Negative marking active' : 'Normal quiz active (no negative marks)'}</p>
           </div>
-          <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
-            <button data-action="mode" data-mode="normal" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${state.quizMode === 'normal' ? 'bg-emerald-600 text-white' : 'text-slate-600'}">Normal Quiz</button>
-            <button data-action="mode" data-mode="negative" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${state.quizMode === 'negative' ? 'bg-rose-600 text-white' : 'text-slate-600'}">Negative Marking</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button data-action="run-cloud-diag" class="px-3 py-1.5 rounded-lg bg-[#0B192C] text-amber-300 text-xs font-semibold">Test Supabase</button>
+            <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+              <button data-action="mode" data-mode="normal" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${state.quizMode === 'normal' ? 'bg-emerald-600 text-white' : 'text-slate-600'}">Normal Quiz</button>
+              <button data-action="mode" data-mode="negative" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${state.quizMode === 'negative' ? 'bg-rose-600 text-white' : 'text-slate-600'}">Negative Marking</button>
+            </div>
           </div>
         </div>
       ` : '';
@@ -4199,6 +4219,88 @@
       });
     }
 
+
+    async function runCloudDiagnostic() {
+      const modal = document.getElementById('cloud-diag-modal');
+      const box = document.getElementById('cd-results');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      box.innerHTML = '<p class="text-slate-500 py-4 text-center">Running live Supabase checks...</p>';
+
+      const checks = [];
+      const addResult = (name, ok, detail, fix = '') => {
+        checks.push({ name, ok, detail, fix });
+      };
+
+      // 1. Read catalog
+      try {
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/app_state?id=eq.catalog&select=data`, { headers: { 'apikey': SUPABASE_KEY } });
+        const d = await r.json().catch(() => null);
+        if (r.ok && Array.isArray(d)) addResult('Database: app_state (catalog)', true, `HTTP ${r.status} · ${d.length} row(s)`);
+        else addResult('Database: app_state (catalog)', false, `HTTP ${r.status}`, 'Enable public SELECT policy on app_state in Supabase Table Editor.');
+      } catch (e) {
+        addResult('Database: app_state (catalog)', false, e.message || 'Network/CORS blocked', 'Run on live GitHub/GoDaddy HTTPS site (not local preview).');
+      }
+
+      // 2. Read rankings
+      try {
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/app_state?id=eq.rankings&select=data`, { headers: { 'apikey': SUPABASE_KEY } });
+        const d = await r.json().catch(() => null);
+        if (r.ok && Array.isArray(d)) addResult('Database: app_state (rankings)', true, `HTTP ${r.status} · ${d.length} row(s)`);
+        else addResult('Database: app_state (rankings)', false, `HTTP ${r.status}`, 'Enable public SELECT policy on app_state.');
+      } catch (e) {
+        addResult('Database: app_state (rankings)', false, e.message || 'Network/CORS blocked');
+      }
+
+      // 3. teacher-action
+      try {
+        const r = await fetch(`${SUPABASE_URL}/functions/v1/teacher-action`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'verify_pin', pin: state.teacherPinSession || '' })
+        });
+        if (r.ok) addResult('Edge Function: teacher-action', true, `HTTP ${r.status} · Authorized`);
+        else addResult('Edge Function: teacher-action', false, `HTTP ${r.status}`, r.status === 401 ? 'Turn OFF "Verify JWT with legacy secret" on teacher-action.' : 'Check function name "teacher-action" and TEACHER_PIN secret.');
+      } catch (e) {
+        addResult('Edge Function: teacher-action', false, e.message || 'Fetch failed', 'Check if teacher-action is deployed with Verify JWT OFF.');
+      }
+
+      // 4. submit-score
+      try {
+        const r = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: '', email: '' })
+        });
+        if (r.ok) addResult('Edge Function: submit-score', true, `HTTP ${r.status} · Ready for student sync`);
+        else addResult('Edge Function: submit-score', false, `HTTP ${r.status}`, r.status === 401 ? 'Turn OFF "Verify JWT with legacy secret" on submit-score.' : 'Deploy the latest submit-score code in Supabase Edge Functions.');
+      } catch (e) {
+        addResult('Edge Function: submit-score', false, e.message || 'Fetch failed', 'Ensure submit-score is deployed with Verify JWT OFF.');
+      }
+
+      // 5. create-order & verify-payment preflight
+      for (const fn of ['create-order', 'verify-payment']) {
+        try {
+          const r = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, { method: 'OPTIONS', headers: { 'apikey': SUPABASE_KEY } });
+          if (r.ok) addResult(`Edge Function: ${fn}`, true, `HTTP ${r.status} · Deployed & reachable`);
+          else addResult(`Edge Function: ${fn}`, false, `HTTP ${r.status}`, `Check ${fn} deployment and turn OFF Verify JWT.`);
+        } catch (e) {
+          addResult(`Edge Function: ${fn}`, false, e.message || 'Fetch failed', `Ensure ${fn} is deployed with CORS headers.`);
+        }
+      }
+
+      box.innerHTML = checks.map(c => `
+        <div class="rounded-xl border p-3 ${c.ok ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold ${c.ok ? 'text-emerald-900' : 'text-rose-900'}">${c.name}</span>
+            <span class="font-bold px-2 py-0.5 rounded-full text-[10px] ${c.ok ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">${c.ok ? 'PASS' : 'FAIL'}</span>
+          </div>
+          <p class="text-[11px] ${c.ok ? 'text-emerald-800' : 'text-rose-800'} mt-0.5">${escapeAttr(c.detail)}</p>
+          ${c.fix && !c.ok ? `<p class="text-[11px] font-semibold text-rose-900 mt-1">Fix: ${escapeAttr(c.fix)}</p>` : ''}
+        </div>
+      `).join('');
+    }
+
     async function refreshTeacherCloudData() {
       await loadFromSupabase();
       if (state.isTeacherMode && state.teacherPinSession) {
@@ -4482,6 +4584,7 @@
         if (a) openAnswerSheetModal(a);
       }
       if (action === 'refresh-teacher-cloud') { refreshTeacherCloudData(); }
+      if (action === 'run-cloud-diag') { runCloudDiagnostic(); }
       if (action === 'export-student-records') {
         if (typeof XLSX === 'undefined') {
           state.toastMessage = 'Excel library is loading. Please try again in a moment.';
@@ -4753,6 +4856,9 @@
       m.classList.remove('flex');
     });
 
+    const cdModalEl = document.getElementById('cloud-diag-modal');
+    document.getElementById('cd-close-btn').addEventListener('click', () => { cdModalEl.classList.add('hidden'); cdModalEl.classList.remove('flex'); });
+    document.getElementById('cd-done-btn').addEventListener('click', () => { cdModalEl.classList.add('hidden'); cdModalEl.classList.remove('flex'); });
     const bdModalEl = document.getElementById('benefit-detail-modal');
     document.getElementById('bd-close-btn').addEventListener('click', () => { bdModalEl.classList.add('hidden'); bdModalEl.classList.remove('flex'); });
     document.getElementById('bd-done-btn').addEventListener('click', () => { bdModalEl.classList.add('hidden'); bdModalEl.classList.remove('flex'); });
