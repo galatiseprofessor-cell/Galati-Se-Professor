@@ -61,7 +61,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 38 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 39 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -1602,7 +1602,7 @@
       if (rec) {
         if (kind === 'test' && !rec.unlockedTestIds.includes(item.id)) {
           rec.unlockedTestIds.push(item.id);
-          logStudentActivity(state.currentUser.email, 'Test Opted / Unlocked', item.title || item.id);
+          logStudentActivity(studentEmail, 'Test Opted / Unlocked', item.title || item.id);
         }
         const paidAmt = kind === 'event' ? item.price : getDiscountedPrice(item);
         rec.paymentHistory.unshift({
@@ -1614,7 +1614,8 @@
         });
       }
       pushTeacherAlert('New Paid Unlock', `${studentName} (${studentEmail}) unlocked "${item.title}" via Razorpay.`);
-      saveProgress();
+      _localSaveProgress();
+      syncRankingToCloud({ name: studentName, email: studentEmail, college: rec ? rec.college : '', studentRecord: rec });
       state.toastMessage = `Payment verified (${paymentId})! "${item.title}" is now unlocked.`;
       closePaymentModal();
       render();
@@ -1676,6 +1677,8 @@
                   razorpay_payment_id: response.razorpay_payment_id,
                   razorpay_signature: response.razorpay_signature,
                   testId: item.id,
+                  testTitle: item.title,
+                  amountInr: kind === 'event' ? item.price : getDiscountedPrice(item),
                   studentEmail,
                   studentName
                 })
@@ -4079,20 +4082,24 @@
       }
     }
 
-    async function syncRankingToCloud() {
-      if (!state.currentUser || !state.currentUser.email) return;
+    async function syncRankingToCloud(override) {
+      const targetEmail = (override && override.email) || (state.currentUser && state.currentUser.email) || '';
+      if (!targetEmail) return;
+      const targetName = (override && override.name) || (state.currentUser && state.currentUser.name) || targetEmail.split('@')[0];
+      const targetCollege = (override && override.college) || (state.currentUser && state.currentUser.college) || '';
+      const targetRec = (override && override.studentRecord) || state.studentRecords[targetEmail.toLowerCase()] || null;
       try {
         const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
           method: 'POST',
           headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            name: state.currentUser.name,
-            email: state.currentUser.email,
-            college: state.currentUser.college || '',
+            name: targetName,
+            email: targetEmail,
+            college: targetCollege,
             testsCompleted: Object.keys(state.bestScores).length,
             points: getUserPoints(),
             avgCorrectTimeSec: getStudentAvgCorrectSpeed() || 99.9,
-            studentRecord: state.studentRecords[state.currentUser.email.toLowerCase()] || null,
+            studentRecord: targetRec,
             suggestions: state.suggestions.slice(0, 50)
           })
         });
