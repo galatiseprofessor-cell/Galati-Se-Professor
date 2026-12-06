@@ -61,7 +61,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 34 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 35 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -1057,6 +1057,16 @@
       }
     }
 
+
+    function logStudentActivity(email, type, detail) {
+      if (!email) return;
+      const rec = state.studentRecords[email.toLowerCase()];
+      if (!rec) return;
+      if (!Array.isArray(rec.activityLog)) rec.activityLog = [];
+      rec.activityLog.unshift({ type, detail, at: new Date().toISOString() });
+      rec.activityLog = rec.activityLog.slice(0, 60);
+    }
+
     function ensureStudentRecord(profile) {
       if (!profile || !profile.email) return null;
       const key = profile.email.toLowerCase();
@@ -1080,6 +1090,7 @@
           points: 0,
           avgCorrectTimeSec: 0,
           paymentHistory: [],
+          activityLog: [{ type: 'Registered', detail: `Registered (${profile.college || 'Student'})`, at: new Date().toISOString() }],
           enrolledAt: new Date().toISOString()
         };
       } else {
@@ -1098,6 +1109,7 @@
         if (!Array.isArray(r.attempts)) r.attempts = [];
         if (!Array.isArray(r.paymentHistory)) r.paymentHistory = [];
         if (!Array.isArray(r.unlockedTestIds)) r.unlockedTestIds = [];
+        if (!Array.isArray(r.activityLog)) r.activityLog = [];
       }
       return state.studentRecords[key];
     }
@@ -1471,6 +1483,7 @@
         state.accounts.push(newAcc);
         state.currentUser = { ...newAcc };
         ensureStudentRecord(newAcc);
+        pushTeacherAlert('New Student Registered', `${name} (${college}, ${location}) registered for ${interests.join(', ')}.`);
         applyCurrentUserUnlocks();
         saveProgress();
         closeSigninModal();
@@ -1489,6 +1502,7 @@
         const profile = match ? { ...match, passwordHash } : { ...recMatch, passwordHash };
         state.currentUser = profile;
         ensureStudentRecord(profile);
+        logStudentActivity(profile.email, 'Logged In', 'Signed into student account');
         applyCurrentUserUnlocks();
         saveProgress();
         closeSigninModal();
@@ -1551,6 +1565,7 @@
       if (rec) {
         if (kind === 'test' && !rec.unlockedTestIds.includes(item.id)) {
           rec.unlockedTestIds.push(item.id);
+          logStudentActivity(state.currentUser.email, 'Test Opted / Unlocked', item.title || item.id);
         }
         const paidAmt = kind === 'event' ? item.price : getDiscountedPrice(item);
         rec.paymentHistory.unshift({
@@ -1793,6 +1808,7 @@
         if (rec) {
           rec.bestScores = { ...state.bestScores };
           rec.attempts.unshift(attemptRecord);
+          logStudentActivity(state.currentUser.email, 'Test Completed', `${test.title}: ${formatScoreNum(netScore)}/${test.questions.length} (${attemptRecord.pct}%)`);
           if (state.activeChallenge && state.activeChallenge.testId === test.id) {
             const stake = Number(state.activeChallenge.stake) || 25;
             const theirPct = Number(state.activeChallenge.pct) || 0;
@@ -3199,7 +3215,7 @@
       const visibleSuggestions = state.isTeacherMode
         ? state.suggestions
         : state.currentUser
-          ? state.suggestions.filter(s => s.studentEmail.toLowerCase() === state.currentUser.email.toLowerCase())
+          ? state.suggestions.filter(s => (s.studentEmail || '').toLowerCase() === (state.currentUser.email || '').toLowerCase())
           : [];
 
       const listHtml = visibleSuggestions.length === 0
@@ -3229,7 +3245,29 @@
     }
 
     function renderStudentRecordsTab() {
-      const records = Object.values(state.studentRecords);
+      const mergedMap = { ...state.studentRecords };
+      (state.cloudRankings || []).forEach(cr => {
+        if (cr && cr.email) {
+          const k = cr.email.toLowerCase();
+          if (!mergedMap[k]) {
+            mergedMap[k] = {
+              name: cr.name || k.split('@')[0],
+              email: cr.email,
+              loginId: cr.email,
+              college: cr.college || '',
+              points: cr.points || 0,
+              avgCorrectTimeSec: cr.avgCorrectTimeSec || 0,
+              unlockedTestIds: [],
+              attempts: [],
+              paymentHistory: [],
+              activityLog: [],
+              interests: []
+            };
+          }
+        }
+      });
+
+      const records = Object.values(mergedMap).sort((a, b) => new Date(b.enrolledAt || b.lastLoginAt || 0) - new Date(a.enrolledAt || a.lastLoginAt || 0));
       const q = (state.studentSearch || '').trim().toLowerCase();
       const filtered = q
         ? records.filter(r =>
@@ -3244,13 +3282,34 @@
           )
         : records;
 
+      let totalAttemptsAll = 0;
+      let totalPaidUnlocksAll = 0;
+      let totalRevenueAll = 0;
+      records.forEach(r => {
+        totalAttemptsAll += (r.attempts || []).length;
+        totalPaidUnlocksAll += (r.paymentHistory || []).length;
+        (r.paymentHistory || []).forEach(p => { totalRevenueAll += Number(p.amount) || 0; });
+      });
+
       const recordsHtml = filtered.length === 0
-        ? '<div class="p-8 text-center text-sm text-slate-500">No matching student records found.</div>'
-        : filtered.map(rec => {
-            const emailKey = rec.email.toLowerCase();
-            const paymentsHtml = (rec.paymentHistory || []).length === 0
-              ? '<span class="text-xs text-slate-400">No payments yet</span>'
-              : rec.paymentHistory.map((p, pIdx) => {
+        ? '<div class="p-8 text-center text-sm text-slate-500">No registered student records found yet.</div>'
+        : filtered.map((rec, rIdx) => {
+            const emailKey = (rec.email || `stu-${rIdx}`).toLowerCase();
+            const optedTests = (rec.unlockedTestIds || []).map(tid => {
+              const tObj = tests.find(t => t.id === tid);
+              return tObj ? tObj.title : tid;
+            });
+            const attemptsList = rec.attempts || [];
+            const paymentsList = rec.paymentHistory || [];
+            const activityList = rec.activityLog || [];
+
+            const avatarHtml = rec.photo
+              ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(rec.photo)}" data-name="${escapeAttr(rec.name)}" data-college="${escapeAttr(rec.college || '')}" class="w-12 h-12 rounded-xl overflow-hidden border-2 border-amber-400 shrink-0 cursor-pointer"><img src="${rec.photo}" class="w-full h-full object-cover object-top" /></button>`
+              : `<div class="w-12 h-12 rounded-xl bg-[#0B192C] text-amber-300 flex items-center justify-center text-lg font-extrabold shrink-0">${escapeAttr((rec.name || 'S')[0].toUpperCase())}</div>`;
+
+            const paymentsHtml = paymentsList.length === 0
+              ? '<span class="text-xs text-slate-400">No paid unlocks yet</span>'
+              : paymentsList.map((p, pIdx) => {
                   const isEditingThis = state.editingPaymentKey === `${emailKey}::${pIdx}`;
                   return isEditingThis
                     ? `<div class="flex flex-wrap items-center gap-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
@@ -3260,7 +3319,7 @@
                          <button data-action="cancel-pay-code" class="px-2 py-1 rounded border border-slate-300 text-slate-600 font-semibold">Cancel</button>
                        </div>`
                     : `<div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                         <span><strong>${escapeAttr(p.testTitle)}</strong> · ₹${p.amount}</span>
+                         <span><strong>${escapeAttr(p.testTitle)}</strong> · ₹${p.amount} ${p.paidAt ? `· ${new Date(p.paidAt).toLocaleDateString()}` : ''}</span>
                          <div class="flex items-center gap-2">
                            <span class="font-mono font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">${escapeAttr(p.codeUsed)}</span>
                            <button data-action="edit-pay-code" data-email="${escapeAttr(emailKey)}" data-index="${pIdx}" class="text-indigo-600 underline font-semibold">Edit</button>
@@ -3268,33 +3327,107 @@
                        </div>`;
                 }).join('');
 
+            const attemptsHtml = attemptsList.length === 0
+              ? '<p class="text-xs text-slate-400">No tests attempted yet.</p>'
+              : attemptsList.map((a, aIdx) => `
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-indigo-50/50 border border-indigo-100 rounded-lg px-3 py-2">
+                    <div>
+                      <span class="font-bold text-slate-900">${escapeAttr(a.testTitle)}</span>
+                      <span class="text-slate-500 ml-1">(${escapeAttr(a.category || 'General')})</span>
+                      <p class="text-[11px] text-slate-500">Attempted: ${a.attemptedAt ? new Date(a.attemptedAt).toLocaleString() : '—'} · Speed: ${a.avgCorrectTimeSec || '-'}s · Warnings: ${a.tabSwitchCount || 0}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <span class="font-bold bg-indigo-600 text-white px-2 py-0.5 rounded-full">${formatScoreNum(a.score)}/${a.total} (${a.pct}%)</span>
+                      <button data-action="view-student-attempt-sheet" data-email="${escapeAttr(emailKey)}" data-index="${aIdx}" class="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-semibold hover:bg-indigo-50">Answer Sheet</button>
+                    </div>
+                  </div>
+                `).join('');
+
+            const activityHtml = activityList.length === 0
+              ? '<p class="text-[11px] text-slate-400">No activity log recorded yet.</p>'
+              : activityList.slice(0, 6).map(act => `
+                  <div class="text-[11px] flex items-center justify-between gap-2 text-slate-600 border-b border-slate-100 last:border-0 py-1">
+                    <span><strong class="text-slate-800">${escapeAttr(act.type)}:</strong> ${escapeAttr(act.detail)}</span>
+                    <span class="text-slate-400 shrink-0">${act.at ? new Date(act.at).toLocaleString() : ''}</span>
+                  </div>
+                `).join('');
+
             return `
-              <div class="border-b border-slate-200 last:border-0 p-5 space-y-2.5">
-                <div class="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h3 class="text-base font-bold text-slate-900">${escapeAttr(rec.name)}</h3>
-                    <p class="text-xs text-slate-500">Login ID: <strong>${escapeAttr(rec.loginId || rec.email)}</strong> · Password: <span class="font-semibold text-emerald-700">${rec.passwordHash ? 'Saved (SHA-256 Protected)' : 'Not set'}</span></p>
-                    <p class="text-xs text-slate-500">${escapeAttr(rec.phone || 'No phone')} · Aadhaar: ${escapeAttr(rec.aadhaar || '—')}${rec.lastLoginAt ? ` · Last login: ${new Date(rec.lastLoginAt).toLocaleString()}` : ''}</p>
-                    <p class="text-xs text-slate-600 mt-0.5">${escapeAttr(rec.college || '—')} (${escapeAttr(rec.university || '—')}) · ${escapeAttr(rec.location || '—')}</p>
+              <div class="border-b border-slate-200 last:border-0 p-5 space-y-3">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="flex items-start gap-3">
+                    ${avatarHtml}
+                    <div>
+                      <h3 class="text-base font-bold text-slate-900">${escapeAttr(rec.name)}</h3>
+                      <p class="text-xs text-slate-500">Login ID: <strong>${escapeAttr(rec.loginId || rec.email)}</strong> · Registered: ${rec.enrolledAt ? new Date(rec.enrolledAt).toLocaleString() : '—'}</p>
+                      <p class="text-xs text-slate-500">Phone: <strong>${escapeAttr(rec.phone || '—')}</strong> · Aadhaar: ${escapeAttr(rec.aadhaar || '—')} · Last login: ${rec.lastLoginAt ? new Date(rec.lastLoginAt).toLocaleString() : '—'}</p>
+                      <p class="text-xs text-slate-600 mt-0.5">${escapeAttr(rec.college || '—')} (${escapeAttr(rec.university || '—')}) · ${escapeAttr(rec.location || '—')}</p>
+                    </div>
                   </div>
                   <div class="flex flex-wrap gap-1.5">
-                    <span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-full">${rec.points || 0} pts</span>
-                    <span class="text-xs font-semibold bg-amber-50 text-amber-800 px-2.5 py-1 rounded-full">${escapeAttr((rec.interests || []).join(', ') || 'No interests')}</span>
+                    <span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-full">${rec.points || 0}/500 pts</span>
+                    <span class="text-xs font-bold bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-full">${attemptsList.length} Attempt(s)</span>
+                    <span class="text-xs font-bold bg-amber-50 text-amber-800 px-2.5 py-1 rounded-full">${optedTests.length} Opted</span>
+                    <span class="text-xs font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">${escapeAttr((rec.interests || []).join(', ') || 'No interests')}</span>
                   </div>
                 </div>
-                <div class="space-y-1">${paymentsHtml}</div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                  <div class="bg-slate-50/70 rounded-xl border border-slate-200 p-3">
+                    <p class="text-[11px] font-bold uppercase text-slate-500 mb-1.5">Tests Opted / Unlocked (${optedTests.length})</p>
+                    ${optedTests.length === 0
+                      ? '<p class="text-xs text-slate-400">Free tests only / none unlocked yet.</p>'
+                      : `<div class="flex flex-wrap gap-1.5">${optedTests.map(tn => `<span class="text-[11px] font-semibold bg-white border border-slate-200 px-2 py-0.5 rounded-md text-slate-700">${escapeAttr(tn)}</span>`).join('')}</div>`}
+                  </div>
+                  <div class="bg-slate-50/70 rounded-xl border border-slate-200 p-3">
+                    <p class="text-[11px] font-bold uppercase text-slate-500 mb-1.5">Payment History (${paymentsList.length})</p>
+                    <div class="space-y-1">${paymentsHtml}</div>
+                  </div>
+                </div>
+
+                <div>
+                  <p class="text-[11px] font-bold uppercase text-slate-500 mb-1.5">Individual Test Attempts (${attemptsList.length})</p>
+                  <div class="space-y-1.5">${attemptsHtml}</div>
+                </div>
+
+                <div class="bg-slate-50 rounded-xl border border-slate-200 p-3">
+                  <p class="text-[11px] font-bold uppercase text-slate-500 mb-1">Recent Activity Trail</p>
+                  ${activityHtml}
+                </div>
               </div>
             `;
           }).join('');
 
       return `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Total Registered</p>
+            <p class="text-2xl font-extrabold text-slate-900 mt-0.5">${records.length}</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Test Attempts</p>
+            <p class="text-2xl font-extrabold text-indigo-700 mt-0.5">${totalAttemptsAll}</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Paid Unlocks</p>
+            <p class="text-2xl font-extrabold text-amber-600 mt-0.5">${totalPaidUnlocksAll}</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Total Revenue</p>
+            <p class="text-2xl font-extrabold text-emerald-700 mt-0.5">₹${totalRevenueAll}</p>
+          </div>
+        </div>
+
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 class="text-lg font-bold text-slate-900">Enrolled Student Records (Teacher Only)</h2>
-              <p class="text-xs text-slate-500">Search by name, email, phone, Aadhaar, college, university, location, or exam interest.</p>
+              <h2 class="text-lg font-bold text-slate-900">Enrolled Student Records & Activity Audit (Teacher Only)</h2>
+              <p class="text-xs text-slate-500">Complete individual record: registration info, opted tests, attempts, payments & activity trail.</p>
             </div>
-            <input id="student-records-search" type="text" value="${escapeAttr(state.studentSearch)}" placeholder="Search any student detail..." class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <input id="student-records-search" type="text" value="${escapeAttr(state.studentSearch)}" placeholder="Search any student detail..." class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm flex-1 sm:w-56 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button data-action="export-student-records" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0">Export Excel (.xlsx)</button>
+            </div>
           </div>
           <div>${recordsHtml}</div>
         </div>
@@ -3909,7 +4042,9 @@
             college: state.currentUser.college || '',
             testsCompleted: Object.keys(state.bestScores).length,
             points: getUserPoints(),
-            avgCorrectTimeSec: getStudentAvgCorrectSpeed() || 99.9
+            avgCorrectTimeSec: getStudentAvgCorrectSpeed() || 99.9,
+            studentRecord: state.studentRecords[state.currentUser.email.toLowerCase()] || null,
+            suggestions: state.suggestions.slice(0, 50)
           })
         });
         const data = await res.json();
@@ -3941,7 +4076,16 @@
           if (Array.isArray(catalogData.paidEvents)) state.paidEvents = catalogData.paidEvents;
           if (Array.isArray(catalogData.lectures)) state.lectures = catalogData.lectures;
           if (Array.isArray(catalogData.notifications)) state.notifications = catalogData.notifications;
-          if (Array.isArray(catalogData.suggestions)) state.suggestions = catalogData.suggestions;
+          if (Array.isArray(catalogData.suggestions)) {
+            const byId = new Map();
+            [...catalogData.suggestions, ...state.suggestions].forEach(s => {
+              if (!s || !s.id) return;
+              const prev = byId.get(s.id);
+              if (!prev) byId.set(s.id, s);
+              else if (s.reply && !prev.reply) byId.set(s.id, s);
+            });
+            state.suggestions = Array.from(byId.values()).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+          }
           if (Array.isArray(catalogData.meritCutoffs)) state.meritCutoffs = catalogData.meritCutoffs;
           if (Array.isArray(catalogData.stateColleges)) state.stateColleges = catalogData.stateColleges;
         }
@@ -4150,6 +4294,7 @@
           createdAt: new Date().toISOString(),
           reply: ''
         });
+        logStudentActivity(state.currentUser.email, 'Suggestion Sent', inp.value.trim().slice(0, 80));
         pushTeacherAlert('New Student Suggestion', `${state.currentUser.name}: "${inp.value.trim().slice(0, 60)}"`);
         saveProgress();
         state.toastMessage = 'Suggestion sent to your teacher!';
@@ -4251,6 +4396,40 @@
       }
       if (action === 'view-photo') {
         openPhotoLightbox(btn.dataset.src, btn.dataset.name, btn.dataset.college);
+      }
+      if (action === 'view-student-attempt-sheet') {
+        const rec = state.studentRecords[btn.dataset.email];
+        const a = rec && rec.attempts ? rec.attempts[Number(btn.dataset.index)] : null;
+        if (a) openAnswerSheetModal(a);
+      }
+      if (action === 'export-student-records') {
+        if (typeof XLSX === 'undefined') {
+          state.toastMessage = 'Excel library is loading. Please try again in a moment.';
+          render();
+          return;
+        }
+        const rows = Object.values(state.studentRecords).map(r => ({
+          Name: r.name || '',
+          Email: r.email || '',
+          Phone: r.phone || '',
+          Aadhaar: r.aadhaar || '',
+          College: r.college || '',
+          University: r.university || '',
+          Location: r.location || '',
+          Exam_Interests: (r.interests || []).join(', '),
+          Registered_At: r.enrolledAt || '',
+          Last_Login: r.lastLoginAt || '',
+          GPAT_Score_500: r.points || 0,
+          Tests_Opted_Count: (r.unlockedTestIds || []).length,
+          Tests_Opted: (r.unlockedTestIds || []).map(id => (tests.find(t => t.id === id) || {}).title || id).join(' | '),
+          Attempts_Count: (r.attempts || []).length,
+          Attempt_Scores: (r.attempts || []).map(a => `${a.testTitle}: ${a.score}/${a.total} (${a.pct}%)`).join(' | '),
+          Paid_Amount_INR: (r.paymentHistory || []).reduce((s, p) => s + (Number(p.amount) || 0), 0)
+        }));
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Student_Records');
+        XLSX.writeFile(wb, 'Galati_Se_Professor_Student_Records.xlsx');
       }
       if (action === 'view-answer-sheet') {
         const rec = state.currentUser ? state.studentRecords[state.currentUser.email.toLowerCase()] : null;
