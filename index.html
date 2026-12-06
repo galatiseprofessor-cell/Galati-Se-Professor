@@ -1131,10 +1131,14 @@
       if (!file) return;
       const reader = new FileReader();
       reader.onload = function(ev) {
+        if (file.size <= 1200000) {
+          callback(ev.target.result);
+          return;
+        }
         const img = new Image();
         img.onload = function() {
           const canvas = document.createElement('canvas');
-          const maxDim = 720;
+          const maxDim = 1440;
           let w = img.width, h = img.height;
           if (w > h && w > maxDim) { h = Math.round((h * maxDim) / w); w = maxDim; }
           else if (h > maxDim) { w = Math.round((w * maxDim) / h); h = maxDim; }
@@ -1144,7 +1148,7 @@
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, 0, 0, w, h);
-          callback(canvas.toDataURL('image/jpeg', 0.90));
+          callback(canvas.toDataURL('image/jpeg', 0.95));
         };
         img.src = ev.target.result;
       };
@@ -3646,8 +3650,9 @@
               </label>
               ${u.photo
                 ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(u.photo)}" data-name="${escapeAttr(u.name)}" data-college="${escapeAttr(u.college || '')}" class="absolute inset-0 w-full h-full cursor-pointer" title="Tap to view full photo">
-                     <img src="${u.photo}" alt="${escapeAttr(u.name)}" class="w-full h-full object-cover object-top group-hover:scale-105 transition duration-300" style="image-rendering: high-quality;" />
-                   </button>`
+                     <img src="${u.photo}" alt="${escapeAttr(u.name)}" onload="if(this.naturalWidth && this.naturalWidth < 300){ const hint=document.getElementById('lowres-photo-hint'); if(hint) hint.classList.remove('hidden'); }" class="w-full h-full object-cover object-top" />
+                   </button>
+                   <span id="lowres-photo-hint" class="hidden absolute top-2.5 left-2.5 z-20 px-2 py-0.5 rounded-full bg-rose-600/90 text-white text-[10px] font-bold pointer-events-none">Old 160px cache · Tap HD Photo →</span>`
                 : `<div class="absolute inset-0 flex items-center justify-center pb-14">
                      <div class="w-24 h-24 rounded-full bg-amber-400/20 border-2 border-amber-300 text-amber-300 flex items-center justify-center text-4xl font-extrabold">${escapeAttr((u.name || 'S')[0].toUpperCase())}</div>
                    </div>`
