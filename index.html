@@ -1134,14 +1134,17 @@
         const img = new Image();
         img.onload = function() {
           const canvas = document.createElement('canvas');
-          const maxDim = 160;
+          const maxDim = 720;
           let w = img.width, h = img.height;
           if (w > h && w > maxDim) { h = Math.round((h * maxDim) / w); w = maxDim; }
           else if (h > maxDim) { w = Math.round((w * maxDim) / h); h = maxDim; }
           canvas.width = w;
           canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          callback(canvas.toDataURL('image/jpeg', 0.78));
+          const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, w, h);
+          callback(canvas.toDataURL('image/jpeg', 0.90));
         };
         img.src = ev.target.result;
       };
@@ -3636,37 +3639,41 @@
           const u = state.currentUser;
           const myLeague = u ? getLeagueInfo(getUserPoints()) : null;
           const profileCardHtml = u ? `
-            <div class="relative rounded-2xl overflow-hidden border-2 border-amber-400/80 shadow-md bg-gradient-to-br from-[#0B192C] to-[#1E3A5F] min-h-[195px] flex flex-col justify-end group">
+            <div class="relative rounded-2xl overflow-hidden border-2 border-amber-400/80 shadow-md bg-gradient-to-br from-[#0B192C] to-[#1E3A5F] w-full min-h-[300px] sm:min-h-[340px] flex flex-col justify-end group">
+              <label class="absolute top-2.5 right-2.5 z-20 px-2.5 py-1 rounded-full bg-[#0B192C]/80 hover:bg-[#0B192C] text-amber-300 text-[10px] font-bold border border-amber-400/50 cursor-pointer backdrop-blur-xs transition" title="Upload high-definition profile photo">
+                HD Photo
+                <input id="dash-hd-photo-input" type="file" accept="image/*" class="hidden" />
+              </label>
               ${u.photo
-                ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(u.photo)}" data-name="${escapeAttr(u.name)}" data-college="${escapeAttr(u.college || '')}" class="absolute inset-0 w-full h-full cursor-pointer" title="Tap to view profile photo">
-                     <img src="${u.photo}" alt="${escapeAttr(u.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+                ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(u.photo)}" data-name="${escapeAttr(u.name)}" data-college="${escapeAttr(u.college || '')}" class="absolute inset-0 w-full h-full cursor-pointer" title="Tap to view full photo">
+                     <img src="${u.photo}" alt="${escapeAttr(u.name)}" class="w-full h-full object-cover object-top group-hover:scale-105 transition duration-300" style="image-rendering: high-quality;" />
                    </button>`
-                : `<div class="absolute inset-0 flex items-center justify-center pb-10">
-                     <div class="w-20 h-20 rounded-full bg-amber-400/20 border-2 border-amber-300 text-amber-300 flex items-center justify-center text-3xl font-extrabold">${escapeAttr((u.name || 'S')[0].toUpperCase())}</div>
+                : `<div class="absolute inset-0 flex items-center justify-center pb-14">
+                     <div class="w-24 h-24 rounded-full bg-amber-400/20 border-2 border-amber-300 text-amber-300 flex items-center justify-center text-4xl font-extrabold">${escapeAttr((u.name || 'S')[0].toUpperCase())}</div>
                    </div>`
               }
-              <div class="relative z-10 pointer-events-none bg-gradient-to-t from-[#0B192C] via-[#0B192C]/85 to-transparent px-3.5 pt-10 pb-3">
-                <p class="text-sm sm:text-base font-extrabold text-white leading-tight truncate drop-shadow">${escapeAttr(u.name)}</p>
+              <div class="relative z-10 pointer-events-none bg-gradient-to-t from-[#0B192C] via-[#0B192C]/85 to-transparent px-4 pt-14 pb-3.5">
+                <p class="text-base sm:text-lg font-extrabold text-white leading-tight truncate drop-shadow">${escapeAttr(u.name)}</p>
                 <div class="flex items-center justify-between gap-2 mt-1">
-                  <span class="text-[10px] text-amber-200 truncate">${escapeAttr(u.college || 'Enrolled Student')}</span>
+                  <span class="text-[11px] text-amber-200 truncate">${escapeAttr(u.college || 'Enrolled Student')}</span>
                   ${myLeague ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 shrink-0">${getUserPoints()}/500</span>` : ''}
                 </div>
               </div>
             </div>
           ` : `
-            <div class="rounded-2xl border-2 border-dashed border-amber-300 bg-gradient-to-br from-[#0B192C] to-[#1E3A5F] text-white p-4 flex flex-col items-center justify-center text-center min-h-[180px]">
+            <div class="rounded-2xl border-2 border-dashed border-amber-300 bg-gradient-to-br from-[#0B192C] to-[#1E3A5F] text-white p-5 flex flex-col items-center justify-center text-center min-h-[280px] sm:min-h-[320px]">
               <p class="text-sm font-bold text-amber-300">Student Profile</p>
-              <p class="text-xs text-slate-300 mt-1 mb-3">Sign in to display your profile photo, GPAT AIR & live rival chase.</p>
+              <p class="text-xs text-slate-300 mt-1 mb-3">Sign in to display your HD profile photo, GPAT AIR & live rival chase.</p>
               <button data-action="open-signin" class="px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold">Student Login</button>
             </div>
           `;
           return `
-            <div class="mb-5 grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-              <div class="lg:col-span-2 flex flex-col justify-between gap-3">
+            <div class="mb-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div class="lg:col-span-8 flex flex-col justify-between gap-3">
                 ${notifHtml ? notifHtml.replace('class="mb-5 ', 'class="') : ''}
                 ${beatRivalHtml}
               </div>
-              <div class="lg:col-span-1 flex flex-col">
+              <div class="lg:col-span-4 flex flex-col">
                 ${profileCardHtml}
               </div>
             </div>
@@ -4296,6 +4303,21 @@
       if (e.target && e.target.id === 'sc-state-filter') { state.stateCollegeStateFilter = e.target.value; render(); }
       if (e.target && e.target.id === 'sc-type-filter') { state.stateCollegeTypeFilter = e.target.value; render(); }
       if (e.target && e.target.id === 'sc-stream-filter') { state.stateCollegeStreamFilter = e.target.value; render(); }
+      if (e.target && e.target.id === 'dash-hd-photo-input' && e.target.files[0]) {
+        compressImageFile(e.target.files[0], (dataUrl) => {
+          if (state.currentUser) {
+            state.currentUser.photo = dataUrl;
+            const emailLower = (state.currentUser.email || '').toLowerCase();
+            if (emailLower && state.studentRecords[emailLower]) state.studentRecords[emailLower].photo = dataUrl;
+            const acc = state.accounts.find(a => (a.email || '').toLowerCase() === emailLower);
+            if (acc) acc.photo = dataUrl;
+            state.toastMessage = 'HD profile photo updated!';
+            saveProgress();
+            updateHeaderUI();
+            render();
+          }
+        });
+      }
       if (e.target && e.target.id === 'draft-category') { syncDraftFromDom(); render(); }
       if (e.target && e.target.id === 'excel-upload-input' && e.target.files[0]) {
         handleExcelUpload(e.target.files[0]);
