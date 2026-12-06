@@ -61,7 +61,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 35 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 37 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -1143,14 +1143,10 @@
       if (!file) return;
       const reader = new FileReader();
       reader.onload = function(ev) {
-        if (file.size <= 1200000) {
-          callback(ev.target.result);
-          return;
-        }
         const img = new Image();
         img.onload = function() {
           const canvas = document.createElement('canvas');
-          const maxDim = 1440;
+          const maxDim = 600;
           let w = img.width, h = img.height;
           if (w > h && w > maxDim) { h = Math.round((h * maxDim) / w); w = maxDim; }
           else if (h > maxDim) { w = Math.round((w * maxDim) / h); h = maxDim; }
@@ -1160,7 +1156,7 @@
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, 0, 0, w, h);
-          callback(canvas.toDataURL('image/jpeg', 0.95));
+          callback(canvas.toDataURL('image/jpeg', 0.86));
         };
         img.src = ev.target.result;
       };
@@ -1206,40 +1202,64 @@
       } catch (err) {}
     }
 
-    function _localSaveProgress() {
-      try {
-        const unlockedIds = tests.filter(t => t.unlocked).map(t => t.id);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          accounts: state.accounts,
-          currentUser: state.currentUser,
-          studentRecords: state.studentRecords,
-          quizMode: state.quizMode,
-          unlockedIds,
-          bestScores: state.bestScores,
-          customTests: state.customTests,
-          testEdits: state.testEdits,
-          deletedTestIds: state.deletedTestIds,
-          examUpdates: state.examUpdates,
-          paidEvents: state.paidEvents,
-          lectures: state.lectures,
-          notifications: state.notifications,
-          suggestions: state.suggestions,
-          meritCutoffs: state.meritCutoffs,
-          stateColleges: state.stateColleges,
-          gpatCategory: state.gpatCategory
-        }));
-      } catch (err) {}
+    function _buildLocalPayload(stripExtraPhotos = false) {
+      const unlockedIds = tests.filter(t => t.unlocked).map(t => t.id);
+      const curEmail = state.currentUser && state.currentUser.email ? state.currentUser.email.toLowerCase() : '';
+      let studentRecordsToSave = state.studentRecords;
+      let accountsToSave = state.accounts;
+      if (stripExtraPhotos) {
+        studentRecordsToSave = {};
+        Object.entries(state.studentRecords || {}).forEach(([k, v]) => {
+          studentRecordsToSave[k] = k === curEmail ? v : { ...v, photo: '' };
+        });
+        accountsToSave = (state.accounts || []).map(a =>
+          (a.email || '').toLowerCase() === curEmail ? a : { ...a, photo: '' }
+        );
+      }
+      return JSON.stringify({
+        accounts: accountsToSave,
+        currentUser: state.currentUser,
+        studentRecords: studentRecordsToSave,
+        quizMode: state.quizMode,
+        unlockedIds,
+        bestScores: state.bestScores,
+        customTests: state.customTests,
+        testEdits: state.testEdits,
+        deletedTestIds: state.deletedTestIds,
+        examUpdates: state.examUpdates,
+        paidEvents: state.paidEvents,
+        lectures: state.lectures,
+        notifications: state.notifications,
+        suggestions: state.suggestions,
+        meritCutoffs: state.meritCutoffs,
+        stateColleges: state.stateColleges,
+        gpatCategory: state.gpatCategory
+      });
     }
 
+    function _localSaveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, _buildLocalPayload(false));
+      } catch (err) {
+        try {
+          localStorage.setItem(STORAGE_KEY, _buildLocalPayload(true));
+        } catch (err2) {}
+      }
+    }
+
+    let cloudSyncTimer = null;
     let saveProgress = function() {
       _localSaveProgress();
-      if (state.isTeacherMode) {
-        syncCatalogToCloud();
-        syncStudentsToCloud();
-      }
-      if (state.currentUser && state.currentUser.email) {
-        syncRankingToCloud();
-      }
+      clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = setTimeout(() => {
+        if (state.isTeacherMode) {
+          syncCatalogToCloud();
+          syncStudentsToCloud();
+        }
+        if (state.currentUser && state.currentUser.email) {
+          syncRankingToCloud();
+        }
+      }, 350);
     };
 
 
@@ -1275,7 +1295,8 @@
         const test = tests.find(t => t.id === sess.testId);
         if (!test || !isTestUnlockedForCurrentUser(test)) return false;
 
-        state.screen = 'quiz';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      state.screen = 'quiz';
         state.activeTestId = sess.testId;
         state.currentQuestionIndex = Number(sess.currentQuestionIndex) || 0;
         state.selectedOptionIndex = typeof sess.selectedOptionIndex === 'number' ? sess.selectedOptionIndex : null;
@@ -1767,6 +1788,7 @@
       state.skippedCount = skippedCount;
       state.avgCorrectTimeSec = avgCorrectSec;
       state.timedOut = timedOut;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       state.screen = 'result';
 
       const prevBest = state.bestScores[test.id];
@@ -3241,7 +3263,13 @@
             </div>
           `).join('');
 
-      return `${submitBox}<div class="space-y-3">${listHtml}</div>`;
+      const teacherRefreshBar = state.isTeacherMode ? `
+        <div class="mb-4 flex items-center justify-between gap-2 bg-white rounded-xl border border-amber-200 px-4 py-2.5">
+          <span class="text-xs font-semibold text-slate-700">Viewing all student suggestions (${visibleSuggestions.length})</span>
+          <button data-action="refresh-teacher-cloud" class="px-3 py-1.5 rounded-lg bg-[#0B192C] text-amber-300 text-xs font-semibold">Refresh Cloud</button>
+        </div>
+      ` : '';
+      return `${teacherRefreshBar}${submitBox}<div class="space-y-3">${listHtml}</div>`;
     }
 
     function renderStudentRecordsTab() {
@@ -3426,6 +3454,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <input id="student-records-search" type="text" value="${escapeAttr(state.studentSearch)}" placeholder="Search any student detail..." class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm flex-1 sm:w-56 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button data-action="refresh-teacher-cloud" class="px-3.5 py-2 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold shrink-0">Refresh Cloud</button>
               <button data-action="export-student-records" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0">Export Excel (.xlsx)</button>
             </div>
           </div>
@@ -4143,6 +4172,54 @@
       teacherPinInputEl.focus();
     }
 
+
+    function mergeCloudStudentRecords(incoming) {
+      if (!incoming || typeof incoming !== 'object') return;
+      Object.entries(incoming).forEach(([k, cloudRec]) => {
+        if (!cloudRec || typeof cloudRec !== 'object' || k === 'records') return;
+        const key = (cloudRec.email || k).toLowerCase();
+        const localRec = state.studentRecords[key];
+        if (!localRec) {
+          state.studentRecords[key] = cloudRec;
+        } else {
+          const unlocked = Array.from(new Set([...(localRec.unlockedTestIds || []), ...(cloudRec.unlockedTestIds || [])]));
+          const attempts = (cloudRec.attempts?.length || 0) >= (localRec.attempts?.length || 0) ? (cloudRec.attempts || []) : (localRec.attempts || []);
+          const payments = (cloudRec.paymentHistory?.length || 0) >= (localRec.paymentHistory?.length || 0) ? (cloudRec.paymentHistory || []) : (localRec.paymentHistory || []);
+          const activity = (cloudRec.activityLog?.length || 0) >= (localRec.activityLog?.length || 0) ? (cloudRec.activityLog || []) : (localRec.activityLog || []);
+          state.studentRecords[key] = {
+            ...localRec,
+            ...cloudRec,
+            photo: cloudRec.photo || localRec.photo || '',
+            unlockedTestIds: unlocked,
+            attempts,
+            paymentHistory: payments,
+            activityLog: activity
+          };
+        }
+      });
+    }
+
+    async function refreshTeacherCloudData() {
+      await loadFromSupabase();
+      if (state.isTeacherMode && state.teacherPinSession) {
+        try {
+          const res = await fetch(`${SUPABASE_URL}/functions/v1/teacher-action`, {
+            method: 'POST',
+            headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'verify_pin', pin: state.teacherPinSession })
+          });
+          const data = await res.json();
+          const incoming = (data.studentRecords && data.studentRecords.records) ? data.studentRecords.records : data.studentRecords;
+          if (res.ok && incoming) mergeCloudStudentRecords(incoming);
+          state.toastMessage = 'Refreshed live student records & suggestions from cloud!';
+          render();
+        } catch (err) {
+          state.toastMessage = 'Could not reach cloud. Check internet connection.';
+          render();
+        }
+      }
+    }
+
     async function verifyTeacherPin() {
       const enteredPin = teacherPinInputEl.value.trim();
       if (!enteredPin) {
@@ -4163,8 +4240,9 @@
         if (!res.ok || !data.authorized) throw new Error(data.error || 'Incorrect PIN.');
         state.isTeacherMode = true;
         state.teacherPinSession = enteredPin;
-        if (data.studentRecords && typeof data.studentRecords === 'object') {
-          state.studentRecords = { ...data.studentRecords, ...state.studentRecords };
+        const incoming = (data.studentRecords && data.studentRecords.records) ? data.studentRecords.records : data.studentRecords;
+        if (incoming && typeof incoming === 'object') {
+          mergeCloudStudentRecords(incoming);
         }
         state.dashboardTab = 'create';
         teacherModalEl.classList.add('hidden');
@@ -4190,6 +4268,7 @@
       if (action === 'tab') {
         if (state.dashboardTab === 'create' && btn.dataset.tab !== 'create') syncDraftFromDom();
         state.dashboardTab = btn.dataset.tab;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         render();
       }
       if (action === 'cat-filter') { state.categoryFilter = btn.dataset.category; if (state.categoryFilter !== 'Engineering') state.streamFilter = 'All'; if (state.categoryFilter !== 'GPAT') state.gpatSubFilter = 'All'; render(); }
@@ -4402,6 +4481,7 @@
         const a = rec && rec.attempts ? rec.attempts[Number(btn.dataset.index)] : null;
         if (a) openAnswerSheetModal(a);
       }
+      if (action === 'refresh-teacher-cloud') { refreshTeacherCloudData(); }
       if (action === 'export-student-records') {
         if (typeof XLSX === 'undefined') {
           state.toastMessage = 'Excel library is loading. Please try again in a moment.';
