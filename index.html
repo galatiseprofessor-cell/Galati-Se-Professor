@@ -61,7 +61,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 43 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 44 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -806,6 +806,7 @@
       streamFilter: 'All',
       gpatSubFilter: 'All',
       lastChallengeOutcome: null,
+      liveRazorpayPayments: [],
       testSearch: '',
       authMode: 'login',
       accounts: [...defaultAccounts],
@@ -3111,6 +3112,32 @@
             <h3 class="text-base font-bold text-slate-900 mb-3">My Test Results & Certificates</h3>
             <div class="space-y-2.5">${attemptsHtml}</div>
           </div>
+
+          ${(() => {
+            if (!state.currentUser || !state.currentUser.email) return '';
+            const rec = state.studentRecords[state.currentUser.email.toLowerCase()];
+            const payList = rec && Array.isArray(rec.paymentHistory) ? rec.paymentHistory : [];
+            const payRows = payList.length === 0
+              ? '<p class="text-xs text-slate-500">No paid unlocks recorded on this account yet.</p>'
+              : payList.map(p => `
+                  <div class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <p class="font-bold text-slate-900">${escapeAttr(p.testTitle || 'Test Unlock')}</p>
+                      <p class="text-[11px] text-slate-500">${p.unlockedAt ? new Date(p.unlockedAt).toLocaleString() : 'Verified Payment'}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <span class="font-bold text-emerald-700">₹${p.amount || 0}</span>
+                      <span class="font-mono text-[11px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded">${escapeAttr(p.codeUsed || 'RAZORPAY')}</span>
+                    </div>
+                  </div>
+                `).join('');
+            return `
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <h3 class="text-base font-bold text-slate-900 mb-3">My Razorpay Payment Receipts</h3>
+                <div class="space-y-2">${payRows}</div>
+              </div>
+            `;
+          })()}
         </div>
       `;
     }
@@ -3418,6 +3445,56 @@
             `;
           }).join('');
 
+      // Build consolidated Razorpay Payment Ledger (Student Records + Live Razorpay API)
+      const ledgerById = new Map();
+      records.forEach(r => {
+        (r.paymentHistory || []).forEach(p => {
+          const pid = p.codeUsed || `${r.email}-${p.testId}-${p.unlockedAt || ''}`;
+          ledgerById.set(pid, {
+            id: pid,
+            student: r.name || r.email || 'Student',
+            email: r.email || '',
+            item: p.testTitle || p.testId || 'Test',
+            amount: Number(p.amount) || 0,
+            status: 'verified',
+            method: 'Razorpay',
+            at: p.unlockedAt || p.paidAt || ''
+          });
+        });
+      });
+      (state.liveRazorpayPayments || []).forEach(lp => {
+        if (!lp || !lp.id) return;
+        const prev = ledgerById.get(lp.id);
+        ledgerById.set(lp.id, {
+          id: lp.id,
+          student: prev ? prev.student : (lp.email || lp.contact || 'Razorpay Customer'),
+          email: lp.email || (prev ? prev.email : ''),
+          item: (lp.notes && lp.notes.testTitle) ? lp.notes.testTitle : (prev ? prev.item : 'Razorpay Payment'),
+          amount: lp.amount ? Math.round(Number(lp.amount) / 100) : (prev ? prev.amount : 0),
+          status: lp.status || 'captured',
+          method: lp.method || 'Razorpay',
+          at: lp.created_at ? new Date(lp.created_at * 1000).toISOString() : (prev ? prev.at : '')
+        });
+      });
+      const ledgerList = Array.from(ledgerById.values()).sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+      const ledgerRowsHtml = ledgerList.length === 0
+        ? '<tr><td colspan="5" class="py-5 px-4 text-center text-xs text-slate-500">No Razorpay payment records loaded yet. Click "Fetch Live Razorpay" to pull directly from Razorpay.</td></tr>'
+        : ledgerList.map(tx => `
+            <tr class="border-b border-slate-100 last:border-0 text-xs">
+              <td class="py-2.5 px-4 text-slate-500 whitespace-nowrap">${tx.at ? new Date(tx.at).toLocaleString() : '—'}</td>
+              <td class="py-2.5 px-4">
+                <p class="font-bold text-slate-900">${escapeAttr(tx.student)}</p>
+                ${tx.email ? `<p class="text-[11px] text-slate-500">${escapeAttr(tx.email)}</p>` : ''}
+              </td>
+              <td class="py-2.5 px-4 font-medium text-slate-800">${escapeAttr(tx.item)}</td>
+              <td class="py-2.5 px-4 font-bold text-emerald-700">₹${tx.amount}</td>
+              <td class="py-2.5 px-4">
+                <span class="font-mono text-[11px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded">${escapeAttr(tx.id)}</span>
+                <span class="ml-1 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${tx.status === 'failed' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-800'}">${escapeAttr(tx.status)}</span>
+              </td>
+            </tr>
+          `).join('');
+
       return `
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
@@ -3435,6 +3512,30 @@
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
             <p class="text-[11px] font-bold uppercase text-slate-500">Total Revenue</p>
             <p class="text-2xl font-extrabold text-emerald-700 mt-0.5">₹${totalRevenueAll}</p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-5">
+          <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-white">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-amber-300">Razorpay Payment Records (${ledgerList.length})</h2>
+              <p class="text-xs text-slate-300">All verified Razorpay transactions & live payment IDs.</p>
+            </div>
+            <button data-action="fetch-razorpay-payments" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold shrink-0">Fetch Live Razorpay</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                  <th class="py-2 px-4">Date</th>
+                  <th class="py-2 px-4">Student</th>
+                  <th class="py-2 px-4">Test / Event</th>
+                  <th class="py-2 px-4">Amount</th>
+                  <th class="py-2 px-4">Payment ID & Status</th>
+                </tr>
+              </thead>
+              <tbody>${ledgerRowsHtml}</tbody>
+            </table>
           </div>
         </div>
 
@@ -4302,6 +4403,28 @@
       `).join('');
     }
 
+
+    async function fetchLiveRazorpayPayments() {
+      if (!state.isTeacherMode || !state.teacherPinSession) return;
+      try {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/teacher-action`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'fetch_razorpay_payments', pin: state.teacherPinSession })
+        });
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data.payments)) {
+          throw new Error(data.error || 'Add fetch_razorpay_payments support to teacher-action Edge Function.');
+        }
+        state.liveRazorpayPayments = data.payments;
+        state.toastMessage = `Loaded ${data.payments.length} live Razorpay payment(s)!`;
+        render();
+      } catch (err) {
+        state.toastMessage = err.message || 'Could not fetch live Razorpay payments.';
+        render();
+      }
+    }
+
     async function refreshTeacherCloudData() {
       await loadFromSupabase();
       if (state.isTeacherMode && state.teacherPinSession) {
@@ -4591,6 +4714,7 @@
       }
       if (action === 'refresh-teacher-cloud') { refreshTeacherCloudData(); }
       if (action === 'run-cloud-diag') { runCloudDiagnostic(); }
+      if (action === 'fetch-razorpay-payments') { fetchLiveRazorpayPayments(); }
       if (action === 'export-student-records') {
         if (typeof XLSX === 'undefined') {
           state.toastMessage = 'Excel library is loading. Please try again in a moment.';
