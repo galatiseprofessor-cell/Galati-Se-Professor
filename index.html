@@ -61,7 +61,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 39 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 43 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -411,7 +411,7 @@
     const SUPABASE_KEY = 'sb_publishable_MCrDdZ84ThIDPqFTlvWqJw_NbuGRWGr';
     const RAZORPAY_KEY_ID = 'rzp_live_U7U4hKB9iN5lui';
 
-    const EXAM_CATEGORIES = ['Engineering', 'GPAT', 'CET', 'NEET', 'JEE', 'GATE', 'CAT'];
+    const EXAM_CATEGORIES = ['GPAT', 'CET', 'NEET'];
     const EXAM_BENEFITS = [
       {
         exam: 'GPAT',
@@ -423,24 +423,6 @@
         roadmap: 'Target 213+/500 (General) or category cutoff to qualify, then appear for NIPER JEE or State M.Pharm CAP rounds.'
       },
       {
-        exam: 'GATE',
-        headline: 'IIT/IISc M.Tech Stipend + PSU Jobs (ONGC, IOCL, NTPC)',
-        detail: 'A strong GATE rank unlocks premier M.Tech/PhD fellowships and high-paying Public Sector Engineering roles.',
-        stipend: '₹12,400/month M.Tech fellowship · ₹37,000–₹42,000/month Direct PhD PMRF/JRF',
-        institutes: 'IISc Bengaluru · All 23 IITs · NITs · IIITs · Top International Universities (NTU/NUS Singapore, TU Munich)',
-        careers: 'PSU Executive Trainee (ONGC, IOCL, NTPC, BHEL, GAIL, PGCIL), Core R&D Engineer, Product & AI Research',
-        roadmap: 'Aim for Top 500–1,000 AIR for PSU shortlists and IIT core branches; score stays valid for 3 years.'
-      },
-      {
-        exam: 'JEE',
-        headline: 'IITs, NITs, IIITs & Top Engineering Campuses',
-        detail: 'Crack JEE to access world-class B.Tech programs, global research labs, and top tech placements.',
-        stipend: 'Central & State Merit Scholarships + Tuition Fee Waivers (Income & Category-based)',
-        institutes: '23 IITs · 31 NITs · 26 IIITs · GFTIs via JoSAA & CSAB',
-        careers: 'Software Engineering, Quant & FinTech, Core Aerospace/Robotics, DeepTech Startups & Global MS/MBA',
-        roadmap: 'Clear JEE Main (Top 2.5 Lakh) to qualify for JEE Advanced, or target 98+ percentile for top NIT/IIIT CSE.'
-      },
-      {
         exam: 'NEET',
         headline: 'AIIMS, Govt MBBS/BDS & Armed Forces Medical',
         detail: 'High NEET scores secure merit seats in premier government medical colleges across India.',
@@ -450,21 +432,12 @@
         roadmap: 'Focus on 100% NCERT Biology mastery + Physics/Chemistry speed to cross 620+/720 for Govt seats.'
       },
       {
-        exam: 'CAT',
-        headline: 'IIMs & Premier Global Management Institutes',
-        detail: 'Top CAT percentiles lead to IIM Ahmedabad, Bangalore, Calcutta, and leadership roles worldwide.',
-        stipend: 'Need-based IIM Financial Aid + Summer Internship Stipends (₹1.5L–₹3.5L/month)',
-        institutes: '21 IIMs · FMS Delhi · MDI Gurgaon · SPJIMR · IIFT · IIT Management Departments',
-        careers: 'Management Consulting (MBB), Investment Banking, Product Management, Brand & General Management',
-        roadmap: 'Target 98–99.5+ percentile with balanced sectional cutoffs (VARC, DILR, QA) for IIM BLACKI calls.'
-      },
-      {
         exam: 'CET',
-        headline: 'Top State Autonomous Engineering & Pharmacy Colleges',
-        detail: 'Excel in CET for COEP, VJTI, ICT Mumbai, and merit scholarships in state universities.',
-        stipend: 'State Govt EBC /TFWS Fee Waivers & Merit Scholarships',
-        institutes: 'COEP Pune · VJTI Mumbai · ICT Mumbai · SPIT · PICT · Govt Colleges of Engineering & Pharmacy',
-        careers: 'High-ROI Tech Placements, State Govt Technical Services, Core Engineering & Pharma Manufacturing',
+        headline: 'Top State Autonomous Pharmacy & Engineering Colleges',
+        detail: 'Excel in CET for ICT Mumbai, COEP, VJTI, and merit scholarships in state universities.',
+        stipend: 'State Govt EBC / TFWS Fee Waivers & Merit Scholarships',
+        institutes: 'ICT Mumbai · COEP Pune · VJTI Mumbai · Bombay College of Pharmacy · Govt Colleges of Pharmacy & Engineering',
+        careers: 'High-ROI Placements, Pharmaceutical & Core Technical Services, State Merit Seats',
         roadmap: 'Target 98–99.5+ percentile in State CET (zero negative marking = maximize speed & accuracy).'
       }
     ];
@@ -813,7 +786,7 @@
       return { prompt: '', options: ['', '', '', ''], correctIndex: 0, explanation: '' };
     }
 
-    let tests = defaultTests.map(t => ({ ...t, questions: [...t.questions] }));
+    let tests = defaultTests.filter(t => EXAM_CATEGORIES.includes(t.category)).map(t => ({ ...t, questions: [...t.questions] }));
 
     const state = {
       screen: 'catalog', // 'catalog' | 'quiz' | 'result'
@@ -875,7 +848,7 @@
       testEdits: {},
       deletedTestIds: [],
       editingTestId: null,
-      draftMeta: { title: '', category: 'Engineering', stream: 'Computer Science', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' },
+      draftMeta: { title: '', category: 'GPAT', stream: '', subType: 'GPAT Main', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' },
       draftQuestions: [createEmptyDraftQuestion()],
       formError: '',
       toastMessage: '',
@@ -1311,7 +1284,7 @@
         const test = tests.find(t => t.id === sess.testId);
         if (!test || !isTestUnlockedForCurrentUser(test)) return false;
 
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo(0, 0);
       state.screen = 'quiz';
         state.activeTestId = sess.testId;
         state.currentQuestionIndex = Number(sess.currentQuestionIndex) || 0;
@@ -1807,7 +1780,7 @@
       state.skippedCount = skippedCount;
       state.avgCorrectTimeSec = avgCorrectSec;
       state.timedOut = timedOut;
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo(0, 0);
       state.screen = 'result';
 
       const prevBest = state.bestScores[test.id];
@@ -3590,14 +3563,17 @@
            </div>`
         : '';
 
+      if (state.categoryFilter !== 'All' && !EXAM_CATEGORIES.includes(state.categoryFilter)) {
+        state.categoryFilter = 'All';
+      }
+      if (['updates', 'merit', 'lectures', 'suggestions'].includes(state.dashboardTab)) {
+        state.dashboardTab = 'tests';
+      }
       const tabs = [
         { id: 'tests', label: 'Tests' },
-        { id: 'updates', label: 'News & Exam Dates' },
-        { id: 'merit', label: 'Merit Info' },
-        { id: 'lectures', label: 'Live Lectures' },
         { id: 'results', label: state.isTeacherMode ? 'Student Results' : 'My Results' },
         { id: 'rankings', label: 'Rankings' },
-        { id: 'suggestions', label: 'Suggestions' }
+        { id: 'queries', label: 'Queries' }
       ];
       if (state.isTeacherMode) {
         tabs.push({ id: 'analytics', label: 'Analytics' });
@@ -3624,6 +3600,21 @@
         return;
       }
       if (state.dashboardTab === 'rankings') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderRankingsTab()}`; return; }
+      if (state.dashboardTab === 'queries') {
+        appEl.innerHTML = `${toastHtml}${tabsHtml}
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm max-w-xl mx-auto text-center">
+            <span class="inline-block text-[11px] font-bold uppercase tracking-wide bg-amber-100 text-amber-900 px-3 py-1 rounded-full mb-3">Student Support & Queries</span>
+            <h2 class="text-xl font-bold text-slate-900 mb-2">Have a Question or Query?</h2>
+            <p class="text-sm text-slate-600 mb-5">For any test, payment, or exam-related queries, write to us directly at:</p>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 mb-5 flex flex-wrap items-center justify-center gap-3">
+              <a href="mailto:galatiseprofessor@gmail.com" class="text-base font-bold text-indigo-700 hover:underline">galatiseprofessor@gmail.com</a>
+              <button type="button" data-action="copy-query-email" class="px-3 py-1 rounded-lg bg-[#0B192C] text-amber-300 text-xs font-semibold">Copy Email</button>
+            </div>
+            <a href="mailto:galatiseprofessor@gmail.com?subject=Query%20-%20Galati%20Se%20Professor" class="inline-block px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Send Email Query</a>
+          </div>
+        `;
+        return;
+      }
       if (state.dashboardTab === 'suggestions') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderSuggestionsTab()}`; return; }
       if (state.dashboardTab === 'create' && state.isTeacherMode) { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderCreateTab()}`; return; }
       if (state.dashboardTab === 'analytics' && state.isTeacherMode) {
@@ -3888,7 +3879,7 @@
             </div>
           `;
         })()}
-        ${newsStripHtml}
+
         ${modeSwitchHtml}
         <div class="mb-4 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -4166,7 +4157,10 @@
           }
         }
         updateCloudBadge('connected', 'Cloud Synced');
-        render();
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (state.screen === 'catalog' && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+          render();
+        }
       } catch (err) {
         updateCloudBadge('offline', 'Local Mode');
       }
@@ -4377,7 +4371,7 @@
       if (action === 'tab') {
         if (state.dashboardTab === 'create' && btn.dataset.tab !== 'create') syncDraftFromDom();
         state.dashboardTab = btn.dataset.tab;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo(0, 0);
         render();
       }
       if (action === 'cat-filter') { state.categoryFilter = btn.dataset.category; if (state.categoryFilter !== 'Engineering') state.streamFilter = 'All'; if (state.categoryFilter !== 'GPAT') state.gpatSubFilter = 'All'; render(); }
@@ -4590,6 +4584,11 @@
         const a = rec && rec.attempts ? rec.attempts[Number(btn.dataset.index)] : null;
         if (a) openAnswerSheetModal(a);
       }
+      if (action === 'copy-query-email') {
+        if (navigator.clipboard) navigator.clipboard.writeText('galatiseprofessor@gmail.com').catch(() => {});
+        state.toastMessage = 'Copied galatiseprofessor@gmail.com to clipboard!';
+        render();
+      }
       if (action === 'refresh-teacher-cloud') { refreshTeacherCloudData(); }
       if (action === 'run-cloud-diag') { runCloudDiagnostic(); }
       if (action === 'export-student-records') {
@@ -4628,7 +4627,7 @@
       }
       if (action === 'next-benefit') {
         state.benefitIndex = (state.benefitIndex + 1) % EXAM_BENEFITS.length;
-        render();
+        updateBenefitsSpotlightInPlace();
       }
       if (action === 'lec-slide') {
         const lid = btn.dataset.id;
@@ -5080,11 +5079,35 @@
       }
     } catch (err) {}
 
-    // Smooth auto-transition for Benefits Spotlight & Lecture Flyers
+    function updateBenefitsSpotlightInPlace() {
+      const box = document.getElementById('benefits-spotlight');
+      if (!box) return;
+      const b = EXAM_BENEFITS[state.benefitIndex % EXAM_BENEFITS.length];
+      if (!b) return;
+      const idx = state.benefitIndex % EXAM_BENEFITS.length;
+      box.innerHTML = `
+        <button type="button" data-action="open-benefit-detail" data-index="${idx}" class="text-left flex-1 min-w-[220px] cursor-pointer">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wide bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full">Why Crack ${escapeAttr(b.exam)}?</span>
+            <span class="text-[11px] font-semibold text-indigo-600 underline">Tap for full career & stipend details</span>
+          </div>
+          <p class="text-sm font-bold text-slate-900 mt-1">${escapeAttr(b.headline)}</p>
+          <p class="text-xs text-slate-600">${escapeAttr(b.detail)}</p>
+        </button>
+        <div class="flex items-center gap-2 shrink-0">
+          <button data-action="open-benefit-detail" data-index="${idx}" class="px-3 py-1.5 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold">Full Details</button>
+          <button data-action="next-benefit" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold">Next →</button>
+        </div>
+      `;
+    }
+
+    // Smooth auto-transition for Benefits Spotlight (in-place, zero page flicker) & Lecture Flyers
     setInterval(() => {
+      const activeTag = document.activeElement ? document.activeElement.tagName : '';
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
       if (state.screen === 'catalog' && state.dashboardTab === 'tests') {
         state.benefitIndex = (state.benefitIndex + 1) % EXAM_BENEFITS.length;
-        render();
+        updateBenefitsSpotlightInPlace();
       } else if (state.screen === 'catalog' && state.dashboardTab === 'lectures') {
         let changed = false;
         state.lectures.forEach(l => {
@@ -5095,7 +5118,7 @@
         });
         if (changed) render();
       }
-    }, 4500);
+    }, 5500);
 
     loadProgress();
     restoreActiveQuizSession();
