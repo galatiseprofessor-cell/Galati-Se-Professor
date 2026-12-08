@@ -61,7 +61,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 55 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 56 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -872,6 +872,7 @@
       liveRazorpayPayments: [],
       expandedSavedQuizKey: null,
       razorpaySearch: '',
+      confirmExitQuiz: false,
       savedQuizSearch: '',
       regStudentsSearch: '',
       testSearch: '',
@@ -2067,7 +2068,8 @@
           rec.bestScores = { ...state.bestScores };
           rec.attempts.unshift(attemptRecord);
           logStudentActivity(state.currentUser.email, 'Test Completed', `${test.title}: ${formatScoreNum(netScore)}/${test.questions.length} (${attemptRecord.pct}%)`);
-          if (state.activeChallenge && state.activeChallenge.testId === test.id) {
+          const _chEmail = (state.activeChallenge && state.activeChallenge.challengerEmail || '').toLowerCase();
+          if (state.activeChallenge && state.activeChallenge.testId === test.id && (!_chEmail || _chEmail !== state.currentUser.email.toLowerCase())) {
             const stake = Number(state.activeChallenge.stake) || 25;
             const theirPct = Number(state.activeChallenge.pct) || 0;
             const myPct = attemptRecord.pct;
@@ -2100,6 +2102,7 @@
 
     function goToCatalog() {
       stopTimer();
+      clearActiveQuizSession();
       state.screen = 'catalog';
       state.activeTestId = null;
       state.selectedOptionIndex = null;
@@ -4491,7 +4494,10 @@
               <p class="text-sm font-bold mt-1">${escapeAttr(state.activeChallenge.challenger)} (${escapeAttr(state.activeChallenge.college || 'Student')}) scored ${escapeAttr(state.activeChallenge.score)} (${escapeAttr(state.activeChallenge.pct)}%)!</p>
               <p class="text-xs text-slate-100">Unlock and beat their score on "${escapeAttr(state.activeChallenge.testTitle)}"</p>
             </div>
-            <button data-action="accept-challenge" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold shrink-0">Accept Challenge</button>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" data-action="decline-challenge" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold">Decline</button>
+              <button type="button" data-action="accept-challenge" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold">Accept Challenge</button>
+            </div>
           </div>
         ` : ''}
         ${(() => {
@@ -4613,7 +4619,7 @@
       appEl.innerHTML = `
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2 no-print-quiz">
           <div class="flex items-center gap-2 flex-wrap">
-            <button type="button" data-action="back" class="px-3 py-1 rounded-full bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold">← Back</button>
+            <button type="button" data-action="back" class="px-3 py-1 rounded-full border text-xs font-semibold transition ${state.confirmExitQuiz ? 'bg-rose-600 border-rose-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'}">${state.confirmExitQuiz ? 'Tap again to Exit Test' : '← Back'}</button>
             <span class="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-1 rounded-full">
               Proctored Mode (${state.tabSwitchCount}/3 warnings)
             </span>
@@ -4635,6 +4641,7 @@
             <div class="flex items-center gap-2">
               <button type="button" data-action="prev-q" ${state.currentQuestionIndex === 0 ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl border text-sm font-semibold ${state.currentQuestionIndex === 0 ? 'border-slate-200 text-slate-300 cursor-not-allowed' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}">← Previous</button>
               <button type="button" data-action="skip" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-50 text-sm font-semibold">Skip (0 marks)</button>
+              ${state.selectedOptionIndex !== null ? '<button type="button" data-action="clear-choice" class="px-3 py-2.5 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold">Clear Choice</button>' : ''}
             </div>
             <button type="button" data-action="next" ${state.selectedOptionIndex === null ? 'disabled' : ''} class="px-5 py-2.5 rounded-xl text-sm font-semibold ${state.selectedOptionIndex === null ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}">
               ${isLast ? 'Submit Test' : 'Next Question →'}
@@ -4676,6 +4683,12 @@
               ? `You beat ${escapeAttr(state.lastChallengeOutcome.challenger)} (${state.lastChallengeOutcome.myPct}% vs ${state.lastChallengeOutcome.theirPct}%) and looted +${state.lastChallengeOutcome.stake} pts!`
               : `${escapeAttr(state.lastChallengeOutcome.challenger)} (${state.lastChallengeOutcome.theirPct}%) beat your ${state.lastChallengeOutcome.myPct}% and looted ${state.lastChallengeOutcome.stake} pts from you!`
             }</p>
+          </div>
+        ` : ''}
+        ${!state.currentUser ? `
+          <div class="mb-5 rounded-2xl bg-amber-50 border border-amber-300 p-4 flex flex-wrap items-center justify-between gap-3">
+            <p class="text-xs sm:text-sm text-amber-950 font-medium">You took this test as a guest. Log in or register to save future scores, Attempted Quizzes, and your GPAT AIR!</p>
+            <button type="button" data-action="open-signin" class="px-4 py-1.5 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-bold shrink-0">Student Login</button>
           </div>
         ` : ''}
         <div class="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm text-center mb-6">
@@ -5136,7 +5149,22 @@
       if (action === 'jump-q') jumpToQuestion(Number(btn.dataset.index));
       if (action === 'skip') submitQuestion(true);
       if (action === 'next') submitQuestion(false);
-      if (action === 'back') goToCatalog();
+      if (action === 'clear-choice') {
+        state.selectedOptionIndex = null;
+        state.answers[state.currentQuestionIndex] = null;
+        saveActiveQuizSession();
+        render();
+      }
+      if (action === 'back') {
+        if (state.screen === 'quiz' && !state.confirmExitQuiz) {
+          state.confirmExitQuiz = true;
+          render();
+          setTimeout(() => { if (state.confirmExitQuiz) { state.confirmExitQuiz = false; if (state.screen === 'quiz') render(); } }, 3500);
+          return;
+        }
+        state.confirmExitQuiz = false;
+        goToCatalog();
+      }
       if (action === 'download-excel-template') downloadExcelTemplate();
       if (action === 'add-dq') { syncDraftFromDom(); state.draftQuestions.push(createEmptyDraftQuestion()); render(); }
       if (action === 'remove-dq') { syncDraftFromDom(); if (state.draftQuestions.length > 1) { state.draftQuestions.splice(Number(btn.dataset.index), 1); render(); } }
@@ -5441,7 +5469,20 @@
           render();
         }
       }
+      if (action === 'decline-challenge') {
+        state.activeChallenge = null;
+        try { window.history.replaceState({}, '', window.location.pathname); } catch (err) {}
+        state.toastMessage = 'Challenge declined. No points were staked.';
+        render();
+      }
       if (action === 'accept-challenge' && state.activeChallenge) {
+        const chEmail = (state.activeChallenge.challengerEmail || '').toLowerCase();
+        if (state.currentUser && chEmail && state.currentUser.email.toLowerCase() === chEmail) {
+          state.activeChallenge = null;
+          state.toastMessage = 'You cannot accept your own challenge link!';
+          render();
+          return;
+        }
         const t = tests.find(item => item.id === state.activeChallenge.testId);
         if (t) {
           if (isTestUnlockedForCurrentUser(t)) startTest(t.id);
