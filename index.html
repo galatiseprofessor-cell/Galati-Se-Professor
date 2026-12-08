@@ -61,12 +61,18 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 49 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 51 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <button id="pwa-install-btn" type="button" class="hidden text-xs font-semibold text-amber-300 bg-white/10 hover:bg-white/20 border border-amber-400/40 px-2.5 py-1.5 rounded-full transition">
           Install App
+        </button>
+        <button id="student-refresh-btn" type="button" class="text-xs font-semibold text-amber-200 bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-1.5 rounded-full transition" title="Sync latest updates without interrupting your test">
+          ↻ Refresh
+        </button>
+        <button id="share-app-btn" type="button" class="text-xs font-semibold text-white bg-indigo-600/80 hover:bg-indigo-600 border border-indigo-400/40 px-2.5 py-1.5 rounded-full transition" title="Share Galati Se Professor with friends">
+          Share App
         </button>
 
         <div class="relative">
@@ -182,13 +188,9 @@
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1">Interested Exam(s) *</label>
           <div id="reg-interests-wrap" class="flex flex-wrap gap-1.5">
-            <label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"><input type="checkbox" value="Engineering" class="reg-interest-cb" /> Engineering</label>
             <label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"><input type="checkbox" value="GPAT" class="reg-interest-cb" /> GPAT</label>
             <label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"><input type="checkbox" value="CET" class="reg-interest-cb" /> CET</label>
             <label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"><input type="checkbox" value="NEET" class="reg-interest-cb" /> NEET</label>
-            <label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"><input type="checkbox" value="JEE" class="reg-interest-cb" /> JEE</label>
-            <label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"><input type="checkbox" value="GATE" class="reg-interest-cb" /> GATE</label>
-            <label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"><input type="checkbox" value="CAT" class="reg-interest-cb" /> CAT</label>
           </div>
         </div>
       </div>
@@ -198,8 +200,23 @@
         <input id="student-email-input" type="email" placeholder="student@example.com" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
       </div>
 
+      <!-- Forgot Password Verification Fields -->
+      <div id="auth-reset-fields" class="hidden space-y-2.5 mb-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Registered Contact Number *</label>
+          <input id="reset-phone-input" type="tel" maxlength="15" placeholder="10-digit registered mobile" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Registered 12-Digit Aadhaar *</label>
+          <input id="reset-aadhaar-input" type="text" maxlength="14" placeholder="12-digit registered Aadhaar" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
+
       <div class="mb-3">
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Password *</label>
+        <div class="flex items-center justify-between mb-1">
+          <label id="auth-password-label" class="block text-xs font-semibold text-slate-700">Password *</label>
+          <button id="forgot-pw-btn" type="button" class="text-[11px] font-semibold text-indigo-600 hover:underline">Forgot Password?</button>
+        </div>
         <input id="student-password-input" type="password" placeholder="Enter password" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
       </div>
 
@@ -835,8 +852,10 @@
       gpatSubFilter: 'All',
       lastChallengeOutcome: null,
       liveRazorpayPayments: [],
-      expandedSavedQuizKey: '',
+      expandedSavedQuizKey: null,
+      razorpaySearch: '',
       savedQuizSearch: '',
+      regStudentsSearch: '',
       testSearch: '',
       authMode: 'login',
       accounts: [...defaultAccounts],
@@ -1438,21 +1457,38 @@
     function setAuthMode(mode) {
       state.authMode = mode;
       authErrorEl.classList.add('hidden');
+      const resetFieldsEl = document.getElementById('auth-reset-fields');
+      const pwLabelEl = document.getElementById('auth-password-label');
+      const forgotBtnEl = document.getElementById('forgot-pw-btn');
       if (mode === 'register') {
         authModeRegisterBtn.className = 'py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition';
         authModeLoginBtn.className = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
         authHeadingEl.textContent = 'Student Registration';
         authSubEl.textContent = 'All personal details remain private and visible only to your teacher.';
         authRegisterFieldsEl.classList.remove('hidden');
-
+        if (resetFieldsEl) resetFieldsEl.classList.add('hidden');
+        if (pwLabelEl) pwLabelEl.textContent = 'Password *';
+        if (forgotBtnEl) forgotBtnEl.classList.add('hidden');
         signinSaveBtnEl.textContent = 'Create Account';
+      } else if (mode === 'reset') {
+        authModeLoginBtn.className = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+        authModeRegisterBtn.className = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+        authHeadingEl.textContent = 'Reset Forgotten Password';
+        authSubEl.textContent = 'Verify your registered Email, Phone & Aadhaar to recover your account and purchased tests.';
+        authRegisterFieldsEl.classList.add('hidden');
+        if (resetFieldsEl) resetFieldsEl.classList.remove('hidden');
+        if (pwLabelEl) pwLabelEl.textContent = 'New Password *';
+        if (forgotBtnEl) forgotBtnEl.classList.add('hidden');
+        signinSaveBtnEl.textContent = 'Verify & Reset Password';
       } else {
         authModeLoginBtn.className = 'py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition';
         authModeRegisterBtn.className = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
         authHeadingEl.textContent = 'Student Login';
         authSubEl.textContent = 'Sign in with your email ID and password.';
         authRegisterFieldsEl.classList.add('hidden');
-
+        if (resetFieldsEl) resetFieldsEl.classList.add('hidden');
+        if (pwLabelEl) pwLabelEl.textContent = 'Password *';
+        if (forgotBtnEl) forgotBtnEl.classList.remove('hidden');
         signinSaveBtnEl.textContent = 'Login';
       }
     }
@@ -1530,6 +1566,52 @@
         closeSigninModal();
         state.toastMessage = `Welcome, ${name}! Account registered and signed in.`;
         render();
+      } else if (state.authMode === 'reset') {
+        const phone = (document.getElementById('reset-phone-input').value || '').trim();
+        const aadhaar = (document.getElementById('reset-aadhaar-input').value || '').replace(/\s+/g, '').trim();
+        if (!phone || !/^\d{12}$/.test(aadhaar)) {
+          return showAuthError('Enter your registered phone number and 12-digit Aadhaar number.');
+        }
+        const localRec = state.studentRecords[email];
+        const phoneDigits = phone.replace(/\D/g, '').slice(-10);
+        let recovered = null;
+        if (localRec && (localRec.aadhaar || '').replace(/\s+/g, '') === aadhaar && (localRec.phone || '').replace(/\D/g, '').slice(-10) === phoneDigits) {
+          localRec.passwordHash = passwordHash;
+          recovered = localRec;
+        } else {
+          signinSaveBtnEl.disabled = true;
+          signinSaveBtnEl.textContent = 'Verifying...';
+          try {
+            const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
+              method: 'POST',
+              headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'student_reset_password', email, phone, aadhaar, passwordHash })
+            });
+            const data = await res.json();
+            if (res.ok && data.authorized && data.studentRecord) {
+              recovered = data.studentRecord;
+              state.studentRecords[email] = recovered;
+            }
+          } catch (err) {}
+          signinSaveBtnEl.disabled = false;
+          signinSaveBtnEl.textContent = 'Verify & Reset Password';
+        }
+        if (!recovered) {
+          return showAuthError('Details did not match any registered account. Email galatiseprofessor@gmail.com for help.');
+        }
+        if (recovered.bestScores && typeof recovered.bestScores === 'object') {
+          state.bestScores = { ...state.bestScores, ...recovered.bestScores };
+        }
+        const accIdx = state.accounts.findIndex(a => (a.email || '').toLowerCase() === email);
+        if (accIdx >= 0) state.accounts[accIdx] = { ...state.accounts[accIdx], ...recovered, passwordHash };
+        else state.accounts.push({ ...recovered, passwordHash });
+        state.currentUser = { ...recovered, passwordHash };
+        applyCurrentUserUnlocks();
+        _localSaveProgress();
+        syncRankingToCloud({ name: recovered.name, email, college: recovered.college || '', studentRecord: recovered });
+        closeSigninModal();
+        state.toastMessage = 'Password reset! Your profile and purchased tests have been restored.';
+        render();
       } else {
         const match = state.accounts.find(acc =>
           acc.email.toLowerCase() === email &&
@@ -1539,8 +1621,8 @@
         const recValid = recMatch && recMatch.passwordHash && recMatch.passwordHash === passwordHash;
         let cloudProfile = null;
         if (!match && !recValid) {
-          authSubmitBtnEl.disabled = true;
-          authSubmitBtnEl.textContent = 'Checking cloud...';
+          signinSaveBtnEl.disabled = true;
+          signinSaveBtnEl.textContent = 'Checking cloud...';
           try {
             const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
               method: 'POST',
@@ -1559,8 +1641,8 @@
               }
             }
           } catch (err) {}
-          authSubmitBtnEl.disabled = false;
-          authSubmitBtnEl.textContent = 'Login';
+          signinSaveBtnEl.disabled = false;
+          signinSaveBtnEl.textContent = 'Login';
         }
         if (!match && !recValid && !cloudProfile) {
           return showAuthError('Invalid email ID or password. Please check your details or Register a new account.');
@@ -3278,7 +3360,7 @@
           )
         : entries;
 
-      if (filtered.length > 0 && !state.expandedSavedQuizKey) {
+      if (filtered.length > 0 && state.expandedSavedQuizKey === null) {
         state.expandedSavedQuizKey = filtered[0].key;
       }
 
@@ -3533,6 +3615,106 @@
       return `${teacherRefreshBar}${submitBox}<div class="space-y-3">${listHtml}</div>`;
     }
 
+
+    function renderRegisteredStudentsTab() {
+      const mergedMap = { ...state.studentRecords };
+      (state.cloudRankings || []).forEach(cr => {
+        if (cr && cr.email) {
+          const k = cr.email.toLowerCase();
+          if (!mergedMap[k]) {
+            mergedMap[k] = {
+              name: cr.name || k.split('@')[0],
+              email: cr.email,
+              loginId: cr.email,
+              college: cr.college || '',
+              points: cr.points || 0,
+              unlockedTestIds: [],
+              attempts: [],
+              interests: []
+            };
+          }
+        }
+      });
+
+      const allStudents = Object.values(mergedMap).sort((a, b) => new Date(b.enrolledAt || b.lastLoginAt || 0) - new Date(a.enrolledAt || a.lastLoginAt || 0));
+      const q = (state.regStudentsSearch || '').trim().toLowerCase();
+      const filtered = q
+        ? allStudents.filter(r =>
+            (r.name || '').toLowerCase().includes(q) ||
+            (r.email || '').toLowerCase().includes(q) ||
+            (r.phone || '').toLowerCase().includes(q) ||
+            (r.aadhaar || '').toLowerCase().includes(q) ||
+            (r.college || '').toLowerCase().includes(q) ||
+            (r.university || '').toLowerCase().includes(q) ||
+            (r.location || '').toLowerCase().includes(q) ||
+            (r.interests || []).join(' ').toLowerCase().includes(q)
+          )
+        : allStudents;
+
+      const listHtml = filtered.length === 0
+        ? '<div class="p-8 text-center text-sm text-slate-500">No matching registered students found.</div>'
+        : filtered.map(rec => {
+            const avatarHtml = rec.photo
+              ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(rec.photo)}" data-name="${escapeAttr(rec.name)}" data-college="${escapeAttr(rec.college || '')}" class="w-11 h-11 rounded-xl overflow-hidden border-2 border-amber-400 shrink-0 cursor-pointer"><img src="${rec.photo}" class="w-full h-full object-cover object-top" /></button>`
+              : `<div class="w-11 h-11 rounded-xl bg-[#0B192C] text-amber-300 flex items-center justify-center text-base font-extrabold shrink-0">${escapeAttr((rec.name || 'S')[0].toUpperCase())}</div>`;
+            const emailKey = (rec.email || rec.loginId || '').toLowerCase();
+            const safeKey = emailKey.replace(/[^a-z0-9]/g, '_');
+            const lockedPaidTests = tests.filter(t => t.price > 0 && !(rec.unlockedTestIds || []).includes(t.id));
+            return `
+              <div class="border-b border-slate-100 last:border-0 p-4 sm:p-5 space-y-3">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="flex items-start gap-3">
+                    ${avatarHtml}
+                    <div>
+                      <h3 class="text-sm sm:text-base font-bold text-slate-900">${escapeAttr(rec.name || 'Student')}</h3>
+                      <p class="text-xs text-slate-600">Email: <strong>${escapeAttr(rec.email || rec.loginId || '—')}</strong> · Phone: <strong>${escapeAttr(rec.phone || '—')}</strong></p>
+                      <p class="text-xs text-slate-500">Aadhaar: ${escapeAttr(rec.aadhaar || '—')} · College: ${escapeAttr(rec.college || '—')} (${escapeAttr(rec.university || '—')}) · ${escapeAttr(rec.location || '—')}</p>
+                      <p class="text-[11px] text-slate-400 mt-0.5">Registered: ${rec.enrolledAt ? new Date(rec.enrolledAt).toLocaleString() : '—'} · Last Login: ${rec.lastLoginAt ? new Date(rec.lastLoginAt).toLocaleString() : '—'}</p>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-full">${rec.points || 0}/500 pts</span>
+                    <span class="text-xs font-bold bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-full">${(rec.attempts || []).length} Attempt(s)</span>
+                    <span class="text-xs font-bold bg-amber-50 text-amber-800 px-2.5 py-1 rounded-full">${(rec.unlockedTestIds || []).length} Unlocked</span>
+                    <span class="text-xs font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">${escapeAttr((rec.interests || []).join(', ') || 'No interests')}</span>
+                  </div>
+                </div>
+                ${emailKey ? `
+                  <div class="flex flex-wrap items-center gap-2 bg-slate-50 rounded-xl border border-slate-200 p-2.5 text-xs">
+                    ${lockedPaidTests.length > 0 ? `
+                      <select id="unlock-sel-${safeKey}" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs max-w-[220px]">
+                        ${lockedPaidTests.map(lt => `<option value="${escapeAttr(lt.id)}">${escapeAttr(lt.title)} (₹${getDiscountedPrice(lt)})</option>`).join('')}
+                      </select>
+                      <button type="button" data-action="teacher-unlock-student-test" data-email="${escapeAttr(emailKey)}" data-safekey="${safeKey}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Unlock Test</button>
+                    ` : '<span class="text-[11px] text-emerald-700 font-semibold">All paid tests unlocked ✓</span>'}
+                    <div class="flex items-center gap-1.5 ml-auto">
+                      <input id="tpw-${safeKey}" type="text" placeholder="New temp password" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs w-36" />
+                      <button type="button" data-action="teacher-reset-pw" data-email="${escapeAttr(emailKey)}" data-safekey="${safeKey}" class="px-3 py-1.5 rounded-lg bg-[#0B192C] text-amber-300 font-semibold">Reset Password</button>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('');
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Registered Students (${allStudents.length})</h2>
+              <p class="text-xs text-slate-500">Directory of all registered student profiles, contact info, college & exam interests.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <input id="reg-students-search" type="text" value="${escapeAttr(state.regStudentsSearch)}" placeholder="Search name, email, phone, college..." class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm flex-1 sm:w-60 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button data-action="refresh-teacher-cloud" class="px-3.5 py-2 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold shrink-0">Refresh Cloud</button>
+              <button data-action="export-student-records" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0">Export Excel</button>
+            </div>
+          </div>
+          <div>${listHtml}</div>
+        </div>
+      `;
+    }
+
     function renderStudentRecordsTab() {
       const mergedMap = { ...state.studentRecords };
       (state.cloudRankings || []).forEach(cr => {
@@ -3718,9 +3900,13 @@
           at: lp.created_at ? new Date(lp.created_at * 1000).toISOString() : (prev ? prev.at : '')
         });
       });
+      const rzpQ = (state.razorpaySearch || '').trim().toLowerCase();
       const ledgerList = Array.from(ledgerById.values()).map(tx => {
         const matchedTest = tests.find(t => t.id === tx.item);
         return { ...tx, item: matchedTest ? matchedTest.title : tx.item };
+      }).filter(tx => {
+        if (!rzpQ) return true;
+        return `${tx.student} ${tx.email} ${tx.item} ${tx.id} ${tx.status} ${tx.amount}`.toLowerCase().includes(rzpQ);
       }).sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
       const capturedList = ledgerList.filter(tx => tx.status !== 'failed');
       totalPaidUnlocksAll = capturedList.length;
@@ -3770,6 +3956,7 @@
               <p class="text-xs text-slate-300">All verified Razorpay transactions & live payment IDs.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+              <input id="razorpay-search-input" type="text" value="${escapeAttr(state.razorpaySearch)}" placeholder="Search payment ID, student, test..." class="px-3 py-1.5 rounded-xl border border-white/20 bg-white/10 text-white placeholder-slate-300 text-xs w-48 sm:w-56 focus:outline-none focus:bg-white/20" />
               <button data-action="run-cloud-diag" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold shrink-0">Test Supabase</button>
               <button data-action="refresh-teacher-cloud" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 text-xs font-semibold shrink-0">Refresh Cloud</button>
               <button data-action="fetch-razorpay-payments" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold shrink-0">Fetch Live Razorpay</button>
@@ -3916,6 +4103,7 @@
       if (state.isTeacherMode) {
         tabs.push({ id: 'analytics', label: 'Analytics' });
         tabs.push({ id: 'create', label: state.editingTestId ? 'Edit Test' : '+ Create Test' });
+        tabs.push({ id: 'students', label: 'Registered Students' });
         tabs.push({ id: 'records', label: 'Payments' });
       }
 
@@ -3961,6 +4149,7 @@
         renderAnalyticsCharts();
         return;
       }
+      if (state.dashboardTab === 'students' && state.isTeacherMode) { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderRegisteredStudentsTab()}`; return; }
       if (state.dashboardTab === 'records' && state.isTeacherMode) { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderStudentRecordsTab()}`; return; }
 
       // Teacher-Only Quiz Mode Switch
@@ -4469,7 +4658,12 @@
           if (Array.isArray(catalogData.tests)) {
             const oldIds = new Set(tests.map(t => t.id));
             const unlockedSet = new Set(tests.filter(t => isTestUnlockedForCurrentUser(t)).map(t => t.id));
-            tests = catalogData.tests.map(t => ({ ...t, unlocked: t.price === 0 || unlockedSet.has(t.id) }));
+            const activeQuizTest = (state.screen === 'quiz' && state.activeTestId) ? tests.find(t => t.id === state.activeTestId) : null;
+            tests = catalogData.tests.map(t => {
+              if (activeQuizTest && t.id === activeQuizTest.id) return activeQuizTest;
+              return { ...t, unlocked: t.price === 0 || unlockedSet.has(t.id) };
+            });
+            if (activeQuizTest && !tests.some(t => t.id === activeQuizTest.id)) tests.push(activeQuizTest);
             applyCurrentUserUnlocks();
             tests.forEach(t => {
               if (!oldIds.has(t.id) && state.knownTestIds.length > 0 && !state.knownTestIds.includes(t.id)) {
@@ -4540,7 +4734,7 @@
       if (state.isTeacherMode) {
         state.isTeacherMode = false;
         state.teacherPinSession = '';
-        if (state.dashboardTab === 'create' || state.dashboardTab === 'records') state.dashboardTab = 'tests';
+        if (state.dashboardTab === 'create' || state.dashboardTab === 'records' || state.dashboardTab === 'students' || state.dashboardTab === 'analytics') state.dashboardTab = 'tests';
         state.toastMessage = 'Exited Teacher Mode.';
         updateTeacherFooterBtn();
         fetchLiveRazorpayPayments(true);
@@ -4972,9 +5166,55 @@
         const a = rec && rec.attempts ? rec.attempts[Number(btn.dataset.index)] : null;
         if (a) openAnswerSheetModal(a);
       }
+      if (action === 'teacher-unlock-student-test') {
+        const emailKey = btn.dataset.email;
+        const safeKey = btn.dataset.safekey;
+        const sel = document.getElementById(`unlock-sel-${safeKey}`);
+        const rec = state.studentRecords[emailKey];
+        if (sel && sel.value && rec) {
+          const tObj = tests.find(t => t.id === sel.value);
+          if (!Array.isArray(rec.unlockedTestIds)) rec.unlockedTestIds = [];
+          if (!rec.unlockedTestIds.includes(sel.value)) rec.unlockedTestIds.push(sel.value);
+          if (!Array.isArray(rec.paymentHistory)) rec.paymentHistory = [];
+          rec.paymentHistory.unshift({
+            testId: sel.value,
+            testTitle: tObj ? tObj.title : sel.value,
+            amount: 0,
+            codeUsed: 'TEACHER-UNLOCK',
+            unlockedAt: new Date().toISOString()
+          });
+          logStudentActivity(emailKey, 'Teacher Granted Unlock', tObj ? tObj.title : sel.value);
+          if (state.currentUser && state.currentUser.email.toLowerCase() === emailKey) applyCurrentUserUnlocks();
+          saveProgress();
+          state.toastMessage = `Unlocked "${tObj ? tObj.title : sel.value}" for ${rec.name || emailKey}!`;
+          render();
+        }
+      }
+      if (action === 'teacher-reset-pw') {
+        const emailKey = btn.dataset.email;
+        const safeKey = btn.dataset.safekey;
+        const inp = document.getElementById(`tpw-${safeKey}`);
+        const newPw = inp ? inp.value.trim() : '';
+        if (!newPw || newPw.length < 4) {
+          state.toastMessage = 'Enter a temporary password of at least 4 characters.';
+          render();
+          return;
+        }
+        hashPassword(newPw).then((pwHash) => {
+          const rec = state.studentRecords[emailKey];
+          if (rec) {
+            rec.passwordHash = pwHash;
+            const acc = state.accounts.find(a => (a.email || '').toLowerCase() === emailKey);
+            if (acc) acc.passwordHash = pwHash;
+            saveProgress();
+            state.toastMessage = `Password updated for ${rec.name || emailKey}! Share the temporary password with the student.`;
+            render();
+          }
+        });
+      }
       if (action === 'toggle-saved-quiz') {
         const k = btn.dataset.key;
-        state.expandedSavedQuizKey = state.expandedSavedQuizKey === k ? '' : k;
+        state.expandedSavedQuizKey = state.expandedSavedQuizKey === k ? '__none__' : k;
         render();
       }
       if (action === 'copy-query-email') {
@@ -5112,6 +5352,18 @@
         state.teacherResultsSearch = e.target.value;
         render();
         const el = document.getElementById('teacher-results-search');
+        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      }
+      if (e.target && e.target.id === 'razorpay-search-input') {
+        state.razorpaySearch = e.target.value;
+        render();
+        const el = document.getElementById('razorpay-search-input');
+        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      }
+      if (e.target && e.target.id === 'reg-students-search') {
+        state.regStudentsSearch = e.target.value;
+        render();
+        const el = document.getElementById('reg-students-search');
         if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
       }
       if (e.target && e.target.id === 'saved-quiz-search') {
@@ -5437,6 +5689,47 @@
     setupPwaManifest();
 
     const notifDropdownEl = document.getElementById('notif-dropdown');
+
+    const shareAppBtnEl = document.getElementById('share-app-btn');
+    if (shareAppBtnEl) {
+      shareAppBtnEl.addEventListener('click', () => {
+        const appUrl = window.location.href.split('?')[0].split('#')[0];
+        const shareText = `Practice GPAT, CET & NEET MCQ Tests, check Expected AIR & beat rivals on Galati Se Professor! ${appUrl}`;
+        if (navigator.share) {
+          navigator.share({ title: 'Galati Se Professor', text: shareText, url: appUrl }).catch(() => {});
+        } else if (navigator.clipboard) {
+          navigator.clipboard.writeText(shareText).catch(() => {});
+        }
+        state.toastMessage = 'App link ready to share!';
+        if (state.screen === 'catalog') render();
+      });
+    }
+
+    const forgotPwBtnEl = document.getElementById('forgot-pw-btn');
+    if (forgotPwBtnEl) {
+      forgotPwBtnEl.addEventListener('click', () => setAuthMode('reset'));
+    }
+
+    const studentRefreshBtnEl = document.getElementById('student-refresh-btn');
+    if (studentRefreshBtnEl) {
+      studentRefreshBtnEl.addEventListener('click', async () => {
+        if (state.screen === 'quiz') saveActiveQuizSession();
+        studentRefreshBtnEl.disabled = true;
+        studentRefreshBtnEl.textContent = 'Syncing...';
+        await loadFromSupabase();
+        studentRefreshBtnEl.textContent = '✓ Synced';
+        if (state.screen === 'catalog') {
+          state.toastMessage = 'Synced latest tests and rankings from cloud!';
+          const activeTag = document.activeElement ? document.activeElement.tagName : '';
+          if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') render();
+        }
+        setTimeout(() => {
+          studentRefreshBtnEl.disabled = false;
+          studentRefreshBtnEl.textContent = '↻ Refresh';
+        }, 1800);
+      });
+    }
+
     document.getElementById('notif-bell-btn').addEventListener('click', () => {
       notifDropdownEl.classList.toggle('hidden');
       state.personalAlerts.forEach(a => { a.read = true; });
