@@ -61,16 +61,14 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 46 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 49 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <button id="pwa-install-btn" type="button" class="hidden text-xs font-semibold text-amber-300 bg-white/10 hover:bg-white/20 border border-amber-400/40 px-2.5 py-1.5 rounded-full transition">
           Install App
         </button>
-        <button id="sound-toggle-btn" type="button" class="text-xs font-semibold text-amber-200 bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-1.5 rounded-full transition" title="Toggle educational sound effects">
-          🔊 Sound
-        </button>
+
         <div class="relative">
           <button id="notif-bell-btn" type="button" class="relative text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-1.5 rounded-full transition" aria-label="Notifications">
             🔔
@@ -104,9 +102,11 @@
 
   <!-- Subtle Footer with Cloud Status & Teacher Mode Trigger -->
   <footer class="max-w-4xl mx-auto px-4 pb-8 pt-2 flex items-center justify-between text-xs text-slate-400">
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <span>Galati Se Professor</span>
       <span id="cloud-status-badge" class="px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-600 text-[11px] font-medium">Connecting...</span>
+      <span class="text-slate-300">·</span>
+      <button id="open-policy-btn" type="button" class="hover:text-slate-700 underline">Terms, Privacy & Refund Policy</button>
     </div>
     <button id="teacher-mode-btn" type="button" class="hidden hover:text-slate-600 transition font-semibold text-amber-700">
       Exit Teacher Mode
@@ -378,6 +378,34 @@
       </div>
       <div id="cd-results" class="space-y-2 text-xs"></div>
       <button id="cd-done-btn" type="button" class="w-full py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Close</button>
+    </div>
+  </div>
+
+
+  <!-- Terms, Privacy & Refund Policy Modal -->
+  <div id="policy-modal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-lg w-full max-h-[85vh] flex flex-col shadow-xl border border-slate-200 overflow-hidden">
+      <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Terms, Privacy & Refund Policy</h3>
+        <button id="pm-close-btn" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-xs text-slate-600 leading-relaxed">
+        <div>
+          <h4 class="font-bold text-slate-900 text-sm mb-1">1. Terms & Conditions</h4>
+          <p>Galati Se Professor provides online MCQ practice tests for GPAT, CET, and NEET aspirants. Each account is for a single student. Attempting to copy, screenshot, or share paid test content is prohibited and may auto-submit proctored exams.</p>
+        </div>
+        <div>
+          <h4 class="font-bold text-slate-900 text-sm mb-1">2. Privacy Policy</h4>
+          <p>Registration details (name, email, phone, college, location, and masked Aadhaar) are collected solely for student identity verification, test access, leaderboards, and certificates. Your data is never sold or shared with third-party marketers.</p>
+        </div>
+        <div>
+          <h4 class="font-bold text-slate-900 text-sm mb-1">3. Refund & Cancellation Policy</h4>
+          <p>Digital test unlocks are granted immediately upon Razorpay verification and are non-refundable once unlocked. If an amount is debited twice or fails to unlock your test, email your Razorpay Payment ID to <strong>galatiseprofessor@gmail.com</strong> for verification and refund within 5–7 business days.</p>
+        </div>
+      </div>
+      <div class="p-4 border-t border-slate-200 bg-slate-50">
+        <button id="pm-done-btn" type="button" class="w-full py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Close</button>
+      </div>
     </div>
   </div>
 
@@ -807,6 +835,8 @@
       gpatSubFilter: 'All',
       lastChallengeOutcome: null,
       liveRazorpayPayments: [],
+      expandedSavedQuizKey: '',
+      savedQuizSearch: '',
       testSearch: '',
       authMode: 'login',
       accounts: [...defaultAccounts],
@@ -857,7 +887,7 @@
       personalAlerts: [], // { id, title, body, createdAt, read }
       lastKnownRank: null,
       knownTestIds: [],
-      soundEnabled: true,
+      soundEnabled: false,
       notificationsMuted: false,
       activeChallenge: null,
       teacherAlerts: [],
@@ -1021,8 +1051,7 @@
 
     function updateHeaderUI() {
       userPointsPillEl.textContent = `${getUserPoints()} pts`;
-      const soundBtn = document.getElementById('sound-toggle-btn');
-      if (soundBtn) soundBtn.textContent = state.soundEnabled ? '🔊 Sound' : '🔇 Muted';
+
 
       if (state.currentUser) {
         headerSigninLabelEl.textContent = state.currentUser.name;
@@ -1496,7 +1525,8 @@
         ensureStudentRecord(newAcc);
         pushTeacherAlert('New Student Registered', `${name} (${college}, ${location}) registered for ${interests.join(', ')}.`);
         applyCurrentUserUnlocks();
-        saveProgress();
+        _localSaveProgress();
+        syncRankingToCloud({ name, email, college, studentRecord: state.studentRecords[email] });
         closeSigninModal();
         state.toastMessage = `Welcome, ${name}! Account registered and signed in.`;
         render();
@@ -1507,10 +1537,35 @@
         );
         const recMatch = state.studentRecords[email];
         const recValid = recMatch && recMatch.passwordHash && recMatch.passwordHash === passwordHash;
+        let cloudProfile = null;
         if (!match && !recValid) {
+          authSubmitBtnEl.disabled = true;
+          authSubmitBtnEl.textContent = 'Checking cloud...';
+          try {
+            const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
+              method: 'POST',
+              headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'student_login', email, passwordHash })
+            });
+            const data = await res.json();
+            if (res.ok && data.authorized && data.studentRecord) {
+              cloudProfile = data.studentRecord;
+              state.studentRecords[email] = cloudProfile;
+              if (cloudProfile.bestScores && typeof cloudProfile.bestScores === 'object') {
+                state.bestScores = { ...state.bestScores, ...cloudProfile.bestScores };
+              }
+              if (!state.accounts.some(a => (a.email || '').toLowerCase() === email)) {
+                state.accounts.push({ ...cloudProfile, passwordHash });
+              }
+            }
+          } catch (err) {}
+          authSubmitBtnEl.disabled = false;
+          authSubmitBtnEl.textContent = 'Login';
+        }
+        if (!match && !recValid && !cloudProfile) {
           return showAuthError('Invalid email ID or password. Please check your details or Register a new account.');
         }
-        const profile = match ? { ...match, passwordHash } : { ...recMatch, passwordHash };
+        const profile = cloudProfile ? { ...cloudProfile, passwordHash } : (match ? { ...match, passwordHash } : { ...recMatch, passwordHash });
         state.currentUser = profile;
         ensureStudentRecord(profile);
         logStudentActivity(profile.email, 'Logged In', 'Signed into student account');
@@ -1721,7 +1776,42 @@
 
     function selectOption(optionIndex) {
       state.selectedOptionIndex = optionIndex;
-      playEduSound('select');
+      state.answers[state.currentQuestionIndex] = optionIndex;
+      saveActiveQuizSession();
+      render();
+    }
+
+    function _recordCurrentQuestionTime() {
+      const idx = state.currentQuestionIndex;
+      const elapsed = Math.max(200, Date.now() - (state.questionStartTime || Date.now()));
+      state.questionTimesMs[idx] = (state.questionTimesMs[idx] || 0) + elapsed;
+    }
+
+    function prevQuestion() {
+      if (state.currentQuestionIndex <= 0) return;
+      _recordCurrentQuestionTime();
+      if (state.selectedOptionIndex !== null) {
+        state.answers[state.currentQuestionIndex] = state.selectedOptionIndex;
+      }
+      state.currentQuestionIndex -= 1;
+      const saved = state.answers[state.currentQuestionIndex];
+      state.selectedOptionIndex = typeof saved === 'number' ? saved : null;
+      state.questionStartTime = Date.now();
+      saveActiveQuizSession();
+      render();
+    }
+
+    function jumpToQuestion(targetIdx) {
+      const test = getActiveTest();
+      if (!test || targetIdx < 0 || targetIdx >= test.questions.length) return;
+      _recordCurrentQuestionTime();
+      if (state.selectedOptionIndex !== null) {
+        state.answers[state.currentQuestionIndex] = state.selectedOptionIndex;
+      }
+      state.currentQuestionIndex = targetIdx;
+      const saved = state.answers[targetIdx];
+      state.selectedOptionIndex = typeof saved === 'number' ? saved : null;
+      state.questionStartTime = Date.now();
       saveActiveQuizSession();
       render();
     }
@@ -1729,13 +1819,14 @@
     function submitQuestion(skip = false) {
       if (!skip && state.selectedOptionIndex === null) return;
       const test = getActiveTest();
-      const elapsed = Math.max(200, Date.now() - (state.questionStartTime || Date.now()));
-      state.answers.push(skip ? null : state.selectedOptionIndex);
-      state.questionTimesMs.push(elapsed);
+      const idx = state.currentQuestionIndex;
+      _recordCurrentQuestionTime();
+      state.answers[idx] = skip ? null : state.selectedOptionIndex;
 
-      if (state.currentQuestionIndex + 1 < test.questions.length) {
-        state.currentQuestionIndex += 1;
-        state.selectedOptionIndex = null;
+      if (idx + 1 < test.questions.length) {
+        state.currentQuestionIndex = idx + 1;
+        const nextSaved = state.answers[idx + 1];
+        state.selectedOptionIndex = typeof nextSaved === 'number' ? nextSaved : null;
         state.questionStartTime = Date.now();
         saveActiveQuizSession();
         render();
@@ -3142,6 +3233,157 @@
       `;
     }
 
+
+    function renderAttemptedQuizzesTab() {
+      if (!state.currentUser && !state.isTeacherMode) {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm text-center">
+            <h2 class="text-lg font-bold text-slate-900 mb-2">Student Login Required</h2>
+            <p class="text-sm text-slate-600 mb-5">Log in to view all of your saved attempted quizzes, options, and detailed explanations.</p>
+            <button data-action="open-signin" class="px-5 py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Student Login</button>
+          </div>
+        `;
+      }
+
+      let entries = [];
+      if (state.isTeacherMode) {
+        Object.values(state.studentRecords || {}).forEach(rec => {
+          (rec.attempts || []).forEach((a, idx) => {
+            entries.push({
+              key: `${(rec.email || '').toLowerCase()}::${idx}`,
+              studentName: rec.name || rec.email || 'Student',
+              college: rec.college || '',
+              attempt: a
+            });
+          });
+        });
+        entries.sort((x, y) => new Date(y.attempt.attemptedAt || 0) - new Date(x.attempt.attemptedAt || 0));
+      } else {
+        const rec = state.studentRecords[(state.currentUser.email || '').toLowerCase()];
+        const list = rec && Array.isArray(rec.attempts) ? rec.attempts : [];
+        entries = list.map((a, idx) => ({
+          key: `me::${idx}`,
+          studentName: state.currentUser.name,
+          college: state.currentUser.college || '',
+          attempt: a
+        }));
+      }
+
+      const q = (state.savedQuizSearch || '').trim().toLowerCase();
+      const filtered = q
+        ? entries.filter(e =>
+            (e.attempt.testTitle || '').toLowerCase().includes(q) ||
+            (e.attempt.category || '').toLowerCase().includes(q) ||
+            (e.studentName || '').toLowerCase().includes(q)
+          )
+        : entries;
+
+      if (filtered.length > 0 && !state.expandedSavedQuizKey) {
+        state.expandedSavedQuizKey = filtered[0].key;
+      }
+
+      const cardsHtml = filtered.length === 0
+        ? '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">No attempted quizzes saved yet. Complete a test to save it here automatically!</div>'
+        : filtered.map(item => {
+            const a = item.attempt;
+            const isExpanded = state.expandedSavedQuizKey === item.key;
+            const reviewItems = Array.isArray(a.reviewItems) ? a.reviewItems : [];
+
+            const fullQuizHtml = isExpanded ? `
+              <div class="mt-4 pt-4 border-t border-slate-200 space-y-3">
+                ${reviewItems.length === 0
+                  ? '<p class="text-xs text-slate-500">Full question snapshot is saved for all newly attempted tests.</p>'
+                  : reviewItems.map((rq, qIdx) => {
+                      const isSkipped = rq.chosenIndex === null || rq.chosenIndex === undefined;
+                      const isCorrect = rq.chosenIndex === rq.correctIndex;
+                      const optsHtml = (rq.options || []).map((opt, oIdx) => {
+                        const letter = String.fromCharCode(65 + oIdx);
+                        const isThisCorrect = oIdx === rq.correctIndex;
+                        const isThisChosen = oIdx === rq.chosenIndex;
+                        let cls = 'border-slate-200 bg-white text-slate-700';
+                        let tag = '';
+                        if (isThisCorrect) {
+                          cls = 'border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold';
+                          tag = '<span class="ml-auto text-[11px] font-bold text-emerald-700">Correct ✓</span>';
+                        } else if (isThisChosen && !isThisCorrect) {
+                          cls = 'border-rose-400 bg-rose-50 text-rose-900 font-semibold';
+                          tag = '<span class="ml-auto text-[11px] font-bold text-rose-700">Your Choice ✕</span>';
+                        }
+                        return `
+                          <div class="px-3 py-2 rounded-lg border text-xs flex items-center gap-2 ${cls}">
+                            <span class="font-bold">${letter}.</span>
+                            <span>${escapeAttr(opt)}</span>
+                            ${tag}
+                          </div>
+                        `;
+                      }).join('');
+
+                      return `
+                        <div class="rounded-xl border p-4 ${isCorrect ? 'border-emerald-200 bg-emerald-50/30' : isSkipped ? 'border-slate-200 bg-slate-50' : 'border-rose-200 bg-rose-50/30'}">
+                          <div class="flex items-start justify-between gap-2 mb-2">
+                            <p class="text-sm font-semibold text-slate-900">${qIdx + 1}. ${escapeAttr(rq.prompt)}</p>
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0 ${isCorrect ? 'bg-emerald-100 text-emerald-800' : isSkipped ? 'bg-slate-200 text-slate-700' : 'bg-rose-100 text-rose-800'}">
+                              ${isCorrect ? 'Correct' : isSkipped ? 'Skipped' : 'Wrong'}
+                            </span>
+                          </div>
+                          <div class="space-y-1.5 mb-2.5">${optsHtml}</div>
+                          ${rq.explanation ? `<p class="text-xs text-slate-700 mb-2"><strong>Explanation:</strong> ${escapeAttr(rq.explanation)}</p>` : ''}
+                          <div class="bg-white/80 rounded-lg border border-slate-200 p-2.5 mb-2 space-y-1">
+                            <p class="text-[11px] font-bold uppercase text-slate-500">Option-by-Option Breakdown</p>
+                            ${(rq.options || []).map((opt, oIdx) => {
+                              const letter = String.fromCharCode(65 + oIdx);
+                              const customExp = Array.isArray(rq.optionExplanations) && rq.optionExplanations[oIdx] ? rq.optionExplanations[oIdx] : '';
+                              const autoNote = oIdx === rq.correctIndex
+                                ? (customExp || (rq.explanation ? `Correct option — ${rq.explanation}` : 'Correct option matching the key concept.'))
+                                : (customExp || (oIdx === rq.chosenIndex ? 'Your selected option — incorrect distractor for this question.' : 'Incorrect distractor option.'));
+                              return `<p class="text-[11px] ${oIdx === rq.correctIndex ? 'text-emerald-800 font-semibold' : 'text-slate-600'}"><strong>${letter}.</strong> ${escapeAttr(autoNote)}</p>`;
+                            }).join('')}
+                          </div>
+                          <a href="${escapeAttr(rq.topicUrl || `https://www.google.com/search?q=${encodeURIComponent((rq.prompt || '') + ' ' + (a.category || '') + ' explanation')}`)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline">
+                            Read Detailed Topic Explanation on Web ↗
+                          </a>
+                        </div>
+                      `;
+                    }).join('')
+                }
+              </div>
+            ` : '';
+
+            return `
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2 mb-1">
+                      <span class="text-[11px] font-bold bg-[#0B192C] text-amber-300 px-2 py-0.5 rounded-md">${escapeAttr(a.category || 'Exam')}</span>
+                      <span class="text-xs font-bold bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full">${formatScoreNum(a.score)}/${a.total} (${a.pct}%)</span>
+                      ${state.isTeacherMode ? `<span class="text-xs font-semibold text-slate-700">${escapeAttr(item.studentName)}</span>` : ''}
+                    </div>
+                    <h3 class="text-base font-bold text-slate-900">${escapeAttr(a.testTitle)}</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                      ${a.attemptedAt ? new Date(a.attemptedAt).toLocaleString() : 'Saved Attempt'} · Correct: ${a.correctCount || 0} · Wrong: ${a.wrongCount || 0} · Skipped: ${a.skippedCount || 0}
+                    </p>
+                  </div>
+                  <button type="button" data-action="toggle-saved-quiz" data-key="${escapeAttr(item.key)}" class="px-4 py-2 rounded-xl text-xs font-bold transition ${isExpanded ? 'bg-slate-200 text-slate-800' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}">
+                    ${isExpanded ? 'Hide Quiz ▲' : 'View Full Quiz ▼'}
+                  </button>
+                </div>
+                ${fullQuizHtml}
+              </div>
+            `;
+          }).join('');
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Saved Attempted Quizzes (${filtered.length})</h2>
+            <p class="text-xs text-slate-500">Every quiz you attempt is saved here with all questions, selected answers, and explanations.</p>
+          </div>
+          <input id="saved-quiz-search" type="text" value="${escapeAttr(state.savedQuizSearch)}" placeholder="Search saved quizzes..." class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="space-y-4">${cardsHtml}</div>
+      `;
+    }
+
     function renderRankingsTab() {
       // Login required to view rankings
       if (!state.currentUser && !state.isTeacherMode) {
@@ -3667,6 +3909,7 @@
       const tabs = [
         { id: 'tests', label: 'Tests' },
         { id: 'results', label: state.isTeacherMode ? 'Student Results' : 'My Results' },
+        { id: 'saved', label: 'Attempted Quizzes' },
         { id: 'rankings', label: 'Rankings' },
         { id: 'queries', label: 'Queries' }
       ];
@@ -3677,7 +3920,7 @@
       }
 
       const tabsHtml = `
-        <div class="flex flex-wrap items-center gap-1.5 mb-6 border-b border-slate-200/80 pb-3">
+        <div class="sticky top-[68px] sm:top-[70px] z-10 bg-slate-100/95 backdrop-blur-sm -mx-4 px-4 py-2.5 mb-5 border-b border-slate-200/80 flex flex-wrap items-center gap-1.5 shadow-xs">
           ${tabs.map(t => `
             <button data-action="tab" data-tab="${t.id}" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${state.dashboardTab === t.id ? 'bg-[#0B192C] text-amber-300 shadow-sm' : 'bg-white text-slate-600 hover:bg-amber-50 border border-slate-200'}">
               ${t.label}
@@ -3694,6 +3937,7 @@
         renderPerformanceChart();
         return;
       }
+      if (state.dashboardTab === 'saved') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderAttemptedQuizzesTab()}`; return; }
       if (state.dashboardTab === 'rankings') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderRankingsTab()}`; return; }
       if (state.dashboardTab === 'queries') {
         appEl.innerHTML = `${toastHtml}${tabsHtml}
@@ -4013,11 +4257,25 @@
         `;
       }).join('');
 
+      const paletteHtml = test.questions.map((_, qIdx) => {
+        const isCurrent = qIdx === state.currentQuestionIndex;
+        const isAnswered = typeof state.answers[qIdx] === 'number';
+        const btnCls = isCurrent
+          ? 'bg-[#0B192C] text-amber-300 border-[#0B192C] ring-2 ring-amber-400/50'
+          : isAnswered
+            ? 'bg-indigo-600 text-white border-indigo-600'
+            : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200';
+        return `<button type="button" data-action="jump-q" data-index="${qIdx}" class="w-8 h-8 rounded-lg border text-xs font-bold transition ${btnCls}">${qIdx + 1}</button>`;
+      }).join('');
+
       appEl.innerHTML = `
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2 no-print-quiz">
-          <span class="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-1 rounded-full">
-            Proctored Mode: Do not switch tabs or take screenshots (${state.tabSwitchCount}/3 warnings)
-          </span>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" data-action="back" class="px-3 py-1 rounded-full bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold">← Back</button>
+            <span class="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-1 rounded-full">
+              Proctored Mode (${state.tabSwitchCount}/3 warnings)
+            </span>
+          </div>
           <div class="flex items-center gap-2.5">
             <span class="text-xs font-semibold text-slate-500">Question ${state.currentQuestionIndex + 1} of ${total}</span>
             <span id="quiz-timer" class="text-xs font-bold px-3 py-1 rounded-full ${timerClass}">${formatTime(state.timeLeft)}</span>
@@ -4031,11 +4289,18 @@
           <p class="text-xs font-semibold text-indigo-600 uppercase tracking-wide mb-2">${escapeAttr(test.title)}</p>
           <h2 class="text-lg sm:text-xl font-semibold text-slate-900 mb-5">${escapeAttr(q.prompt)}</h2>
           <div class="space-y-3 mb-6">${optionsHtml}</div>
-          <div class="flex items-center justify-between gap-3">
-            <button data-action="skip" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 text-sm font-semibold">Skip (0 marks)</button>
-            <button data-action="next" ${state.selectedOptionIndex === null ? 'disabled' : ''} class="px-5 py-2.5 rounded-xl text-sm font-semibold ${state.selectedOptionIndex === null ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}">
+          <div class="flex flex-wrap items-center justify-between gap-2.5 mb-5">
+            <div class="flex items-center gap-2">
+              <button type="button" data-action="prev-q" ${state.currentQuestionIndex === 0 ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl border text-sm font-semibold ${state.currentQuestionIndex === 0 ? 'border-slate-200 text-slate-300 cursor-not-allowed' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}">← Previous</button>
+              <button type="button" data-action="skip" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-50 text-sm font-semibold">Skip (0 marks)</button>
+            </div>
+            <button type="button" data-action="next" ${state.selectedOptionIndex === null ? 'disabled' : ''} class="px-5 py-2.5 rounded-xl text-sm font-semibold ${state.selectedOptionIndex === null ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}">
               ${isLast ? 'Submit Test' : 'Next Question →'}
             </button>
+          </div>
+          <div class="pt-4 border-t border-slate-100">
+            <p class="text-[11px] font-bold uppercase text-slate-400 mb-2">Jump to Question</p>
+            <div class="flex flex-wrap gap-1.5">${paletteHtml}</div>
           </div>
         </div>
       `;
@@ -4520,6 +4785,8 @@
       if (action === 'pay-event') openPaymentModal(btn.dataset.id, 'event');
       if (action === 'start') startTest(btn.dataset.id);
       if (action === 'select') selectOption(Number(btn.dataset.index));
+      if (action === 'prev-q') prevQuestion();
+      if (action === 'jump-q') jumpToQuestion(Number(btn.dataset.index));
       if (action === 'skip') submitQuestion(true);
       if (action === 'next') submitQuestion(false);
       if (action === 'back') goToCatalog();
@@ -4705,6 +4972,11 @@
         const a = rec && rec.attempts ? rec.attempts[Number(btn.dataset.index)] : null;
         if (a) openAnswerSheetModal(a);
       }
+      if (action === 'toggle-saved-quiz') {
+        const k = btn.dataset.key;
+        state.expandedSavedQuizKey = state.expandedSavedQuizKey === k ? '' : k;
+        render();
+      }
       if (action === 'copy-query-email') {
         if (navigator.clipboard) navigator.clipboard.writeText('galatiseprofessor@gmail.com').catch(() => {});
         state.toastMessage = 'Copied galatiseprofessor@gmail.com to clipboard!';
@@ -4840,6 +5112,12 @@
         state.teacherResultsSearch = e.target.value;
         render();
         const el = document.getElementById('teacher-results-search');
+        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      }
+      if (e.target && e.target.id === 'saved-quiz-search') {
+        state.savedQuizSearch = e.target.value;
+        render();
+        const el = document.getElementById('saved-quiz-search');
         if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
       }
       if (e.target && e.target.id === 'student-test-search') {
@@ -4978,6 +5256,10 @@
       m.classList.remove('flex');
     });
 
+    const pmModalEl = document.getElementById('policy-modal');
+    document.getElementById('open-policy-btn').addEventListener('click', () => { pmModalEl.classList.remove('hidden'); pmModalEl.classList.add('flex'); });
+    document.getElementById('pm-close-btn').addEventListener('click', () => { pmModalEl.classList.add('hidden'); pmModalEl.classList.remove('flex'); });
+    document.getElementById('pm-done-btn').addEventListener('click', () => { pmModalEl.classList.add('hidden'); pmModalEl.classList.remove('flex'); });
     const cdModalEl = document.getElementById('cloud-diag-modal');
     document.getElementById('cd-close-btn').addEventListener('click', () => { cdModalEl.classList.add('hidden'); cdModalEl.classList.remove('flex'); });
     document.getElementById('cd-done-btn').addEventListener('click', () => { cdModalEl.classList.add('hidden'); cdModalEl.classList.remove('flex'); });
@@ -4988,11 +5270,7 @@
     document.getElementById('pl-close-btn').addEventListener('click', () => { plModalEl.classList.add('hidden'); plModalEl.classList.remove('flex'); });
     plModalEl.addEventListener('click', (e) => { if (e.target === plModalEl) { plModalEl.classList.add('hidden'); plModalEl.classList.remove('flex'); } });
 
-    document.getElementById('sound-toggle-btn').addEventListener('click', () => {
-      state.soundEnabled = !state.soundEnabled;
-      updateHeaderUI();
-      if (state.soundEnabled) playEduSound('select');
-    });
+
 
     headerAvatarWrapEl.addEventListener('click', (e) => {
       if (state.currentUser && state.currentUser.photo) {
