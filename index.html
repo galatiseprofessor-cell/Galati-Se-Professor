@@ -61,7 +61,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 57 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 58 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -1305,18 +1305,18 @@
     }
 
     let cloudSyncTimer = null;
-    let saveProgress = function() {
+    let saveProgress = function(syncStudents = false) {
       _localSaveProgress();
       clearTimeout(cloudSyncTimer);
       cloudSyncTimer = setTimeout(() => {
         if (state.isTeacherMode) {
           syncCatalogToCloud();
-          syncStudentsToCloud();
+          if (syncStudents) syncStudentsToCloud();
         }
         if (state.currentUser && state.currentUser.email) {
           syncRankingToCloud();
         }
-      }, 350);
+      }, 450);
     };
 
 
@@ -1987,6 +1987,7 @@
     }
 
     function finishQuiz(timedOut) {
+      if (state.screen !== 'quiz') return;
       stopTimer();
       clearActiveQuizSession();
       const test = getActiveTest();
@@ -4745,7 +4746,7 @@
 
     async function supabaseGetRankings() {
       try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/rankings?select=email,name,college,tests_completed,points,avg_correct_time_sec,updated_at&order=points.desc,avg_correct_time_sec.asc&limit=500`, {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/rankings?select=email,name,college,tests_completed,points,avg_correct_time_sec,updated_at&order=points.desc,avg_correct_time_sec.asc&limit=1500`, {
           headers: { 'apikey': SUPABASE_KEY }
         });
         if (res.ok) {
@@ -4813,12 +4814,31 @@
       }
     }
 
+    let _rankingSyncInFlight = false;
+    let _rankingSyncQueuedOverride = null;
+    let _rankingSyncQueued = false;
+
+    function _compactStudentRecordForCloud(rec) {
+      if (!rec || typeof rec !== 'object') return null;
+      const attempts = Array.isArray(rec.attempts)
+        ? rec.attempts.slice(0, 30).map((a, idx) => idx < 10 ? a : ({ ...a, reviewItems: undefined }))
+        : [];
+      return { ...rec, attempts };
+    }
+
     async function syncRankingToCloud(override) {
       const targetEmail = (override && override.email) || (state.currentUser && state.currentUser.email) || '';
       if (!targetEmail) return;
+      if (_rankingSyncInFlight) {
+        _rankingSyncQueued = true;
+        if (override) _rankingSyncQueuedOverride = override;
+        return;
+      }
+      _rankingSyncInFlight = true;
       const targetName = (override && override.name) || (state.currentUser && state.currentUser.name) || targetEmail.split('@')[0];
       const targetCollege = (override && override.college) || (state.currentUser && state.currentUser.college) || '';
-      const targetRec = (override && override.studentRecord) || state.studentRecords[targetEmail.toLowerCase()] || null;
+      const rawRec = (override && override.studentRecord) || state.studentRecords[targetEmail.toLowerCase()] || null;
+      const targetRec = _compactStudentRecordForCloud(rawRec);
       try {
         const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
           method: 'POST',
@@ -4839,10 +4859,21 @@
         updateCloudBadge('connected', 'Cloud Synced');
       } catch (err) {
         updateCloudBadge('offline', 'Local Mode');
+      } finally {
+        _rankingSyncInFlight = false;
+        if (_rankingSyncQueued) {
+          const nextOverride = _rankingSyncQueuedOverride;
+          _rankingSyncQueued = false;
+          _rankingSyncQueuedOverride = null;
+          syncRankingToCloud(nextOverride);
+        }
       }
     }
 
+    let _cloudLoadPromise = null;
     async function loadFromSupabase() {
+      if (_cloudLoadPromise) return _cloudLoadPromise;
+      _cloudLoadPromise = (async () => {
       try {
         const [catalogData, rankingsData] = await Promise.all([supabaseGet('catalog'), supabaseGetRankings()]);
         if (catalogData) {
@@ -4908,7 +4939,11 @@
         }
       } catch (err) {
         updateCloudBadge('offline', 'Local Mode');
+      } finally {
+        _cloudLoadPromise = null;
       }
+      })();
+      return _cloudLoadPromise;
     }
 
     // Teacher Mode Modal
@@ -5528,7 +5563,7 @@
     });
 
     appEl.addEventListener('change', (e) => {
-      if (e.target && e.target.id === 'gpat-category-select') { state.gpatCategory = e.target.value; saveProgress(); render(); }
+      if (e.target && e.target.id === 'gpat-category-select') { state.gpatCategory = e.target.value; _localSaveProgress(); render(); }
       if (e.target && e.target.id === 'merit-year-filter') { state.meritYearFilter = e.target.value; render(); }
       if (e.target && e.target.id === 'merit-state-filter') { state.meritStateFilter = e.target.value; render(); }
       if (e.target && e.target.id === 'merit-exam-filter') { state.meritExamFilter = e.target.value; render(); }
