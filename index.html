@@ -61,7 +61,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 58 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 59 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -917,7 +917,8 @@
       testEdits: {},
       deletedTestIds: [],
       editingTestId: null,
-      draftMeta: { title: '', category: 'GPAT', stream: '', subType: 'GPAT Main', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' },
+      draftMeta: { title: '', category: 'GPAT', stream: '', subType: 'GPAT Main', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25', isDailyQuick: false, dailyDate: new Date().toISOString().slice(0, 10) },
+      showPastDaily: false,
       draftQuestions: [createEmptyDraftQuestion()],
       formError: '',
       toastMessage: '',
@@ -2440,6 +2441,8 @@
       const codeEl = document.getElementById('draft-unlock-code');
       const durEl = document.getElementById('draft-duration');
       const negEl = document.getElementById('draft-negative');
+      const dailyEl = document.getElementById('draft-is-daily');
+      const dailyDateEl = document.getElementById('draft-daily-date');
       if (titleEl) state.draftMeta.title = titleEl.value;
       if (catEl) state.draftMeta.category = catEl.value;
       if (streamEl) state.draftMeta.stream = streamEl.value;
@@ -2450,6 +2453,8 @@
       if (codeEl) state.draftMeta.unlockCode = codeEl.value;
       if (durEl) state.draftMeta.durationSeconds = durEl.value;
       if (negEl) state.draftMeta.negativeMark = negEl.value;
+      if (dailyEl) state.draftMeta.isDailyQuick = Boolean(dailyEl.checked);
+      if (dailyDateEl) state.draftMeta.dailyDate = dailyDateEl.value;
 
       state.draftQuestions.forEach((q, idx) => {
         const p = document.getElementById(`dq-prompt-${idx}`);
@@ -2479,6 +2484,8 @@
       const durationSeconds = Math.max(30, Number(state.draftMeta.durationSeconds) || 90);
       const negativeMark = Math.max(0, Number(state.draftMeta.negativeMark) || 0);
       const unlockCode = (state.draftMeta.unlockCode || `TEST${price}`).trim().toUpperCase();
+      const isDailyQuick = Boolean(state.draftMeta.isDailyQuick);
+      const dailyDate = isDailyQuick ? (state.draftMeta.dailyDate || new Date().toISOString().slice(0, 10)) : '';
 
       if (!title || !subject) {
         state.formError = 'Please enter both a Test Title and a Subject.';
@@ -2510,7 +2517,7 @@
         const idx = tests.findIndex(t => t.id === state.editingTestId);
         if (idx !== -1) {
           const prev = tests[idx];
-          const updated = { ...prev, title, category, stream, subType, subject, price, discountPct, unlockCode, durationSeconds, negativeMark, unlocked: price === 0 ? true : prev.unlocked, questions: cleanedQuestions };
+          const updated = { ...prev, title, category, stream, subType, subject, price, discountPct, unlockCode, durationSeconds, negativeMark, isDailyQuick, dailyDate, unlocked: price === 0 ? true : prev.unlocked, questions: cleanedQuestions };
           tests[idx] = updated;
           const cIdx = state.customTests.findIndex(t => t.id === state.editingTestId);
           if (cIdx !== -1) state.customTests[cIdx] = updated;
@@ -2522,6 +2529,7 @@
         const newTest = {
           id: `custom-${Date.now()}`,
           title, category, stream, subType, subject, price, discountPct, unlockCode, durationSeconds, negativeMark,
+          isDailyQuick, dailyDate,
           unlocked: price === 0,
           questions: cleanedQuestions
         };
@@ -2546,7 +2554,7 @@
       }
 
       saveProgress();
-      state.draftMeta = { title: '', category: 'Engineering', stream: 'Computer Science', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25' };
+      state.draftMeta = { title: '', category: 'GPAT', stream: '', subType: 'GPAT Main', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25', isDailyQuick: false, dailyDate: new Date().toISOString().slice(0, 10) };
       state.draftQuestions = [createEmptyDraftQuestion()];
       state.formError = '';
       state.dashboardTab = 'tests';
@@ -4221,6 +4229,16 @@
                 <option value="1" ${state.draftMeta.negativeMark === '1' ? 'selected' : ''}>Neg: -1.00</option>
               </select>
             </div>
+            <div class="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <label class="flex items-center gap-2.5 cursor-pointer text-sm font-semibold text-slate-800">
+                <input id="draft-is-daily" type="checkbox" ${state.draftMeta.isDailyQuick ? 'checked' : ''} class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+                <span>⚡ Feature as Daily Quick Test (shown at top of Tests tab)</span>
+              </label>
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold text-slate-600">Daily Date:</span>
+                <input id="draft-daily-date" type="date" value="${escapeAttr(state.draftMeta.dailyDate || new Date().toISOString().slice(0, 10))}" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium" />
+              </div>
+            </div>
           </div>
 
           <div class="space-y-4 mb-5">${questionsHtml}</div>
@@ -4422,8 +4440,93 @@
              </div>`
           : '';
 
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const dailyQuickTests = tests
+        .filter(t => Boolean(t.isDailyQuick))
+        .sort((a, b) => String(b.dailyDate || '').localeCompare(String(a.dailyDate || '')));
+      const todayDailyTests = dailyQuickTests.filter(t => (t.dailyDate || todayIso) === todayIso);
+      const primaryDaily = todayDailyTests[0] || dailyQuickTests[0] || null;
+      const otherDailyTests = dailyQuickTests.filter(t => !primaryDaily || t.id !== primaryDaily.id);
+
+      const dailyStreakCount = (() => {
+        const rec = state.currentUser ? state.studentRecords[state.currentUser.email.toLowerCase()] : null;
+        if (!rec || !Array.isArray(rec.attempts)) return 0;
+        const dailyIds = new Set(dailyQuickTests.map(t => t.id));
+        const days = new Set(
+          rec.attempts
+            .filter(a => dailyIds.has(a.testId) && a.attemptedAt)
+            .map(a => String(a.attemptedAt).slice(0, 10))
+        );
+        return days.size;
+      })();
+
+      const renderDailySectionHtml = () => {
+        if (!primaryDaily && !state.isTeacherMode) return '';
+        if (!primaryDaily && state.isTeacherMode) {
+          return `
+            <div class="mb-6 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/70 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p class="text-sm font-bold text-slate-900">⚡ Daily Quick Tests (Empty)</p>
+                <p class="text-xs text-slate-600">Publish a 5–10 question Daily Quick Test to boost daily student engagement.</p>
+              </div>
+              <button type="button" data-action="new-daily-quick" class="px-4 py-2 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-bold">+ Add Today's Quick Test</button>
+            </div>
+          `;
+        }
+        const renderDailyCard = (dt, isFeatured) => {
+          const isUnlocked = isTestUnlockedForCurrentUser(dt);
+          const finalPrice = getDiscountedPrice(dt);
+          const best = state.bestScores[dt.id];
+          const dLabel = (dt.dailyDate || '') === todayIso ? 'Today' : (dt.dailyDate || 'Daily');
+          return `
+            <div class="rounded-2xl border ${isFeatured ? 'border-amber-300 bg-gradient-to-br from-[#0B192C] via-[#13294B] to-[#1E3A5F] text-white shadow-md p-5' : 'border-slate-200 bg-white text-slate-900 p-4'} flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                  <span class="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full ${isFeatured ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'}">⚡ Daily Quick · ${escapeAttr(dLabel)}</span>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md ${isFeatured ? 'bg-white/15 text-amber-200' : 'bg-indigo-50 text-indigo-700'}">${escapeAttr(dt.category || 'GPAT')} · ${escapeAttr(dt.subject || 'Mixed')}</span>
+                  ${dt.price === 0
+                    ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${isFeatured ? 'bg-emerald-400/20 text-emerald-200' : 'bg-emerald-100 text-emerald-800'}">Free</span>`
+                    : `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">₹${finalPrice}</span>`}
+                  ${best ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${isFeatured ? 'bg-emerald-500 text-white' : 'bg-emerald-100 text-emerald-800'}">✓ Best: ${formatScoreNum(best.score)}/${best.total}</span>` : ''}
+                </div>
+                <h3 class="text-base sm:text-lg font-bold ${isFeatured ? 'text-white' : 'text-slate-900'}">${escapeAttr(dt.title)}</h3>
+                <p class="text-xs ${isFeatured ? 'text-slate-200' : 'text-slate-500'} mt-0.5">${dt.questions.length} Questions · ${formatTime(dt.durationSeconds)} timer</p>
+              </div>
+              <div class="shrink-0 flex flex-wrap items-center gap-2">
+                ${state.isTeacherMode ? `
+                  <button data-action="edit-test" data-id="${dt.id}" class="px-3 py-2 rounded-xl ${isFeatured ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-indigo-50 text-indigo-700'} text-xs font-semibold">Edit</button>
+                  <button data-action="delete-test" data-id="${dt.id}" class="px-3 py-2 rounded-xl ${isFeatured ? 'bg-rose-500/80 text-white' : 'bg-rose-50 text-rose-700'} text-xs font-semibold">Delete</button>
+                ` : ''}
+                ${best ? `<button data-action="share-challenge" data-id="${dt.id}" class="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold">Share Challenge</button>` : ''}
+                ${isUnlocked
+                  ? `<button data-action="start" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl ${isFeatured ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-indigo-600 text-white'} text-xs sm:text-sm font-bold">${best ? 'Retake Daily Test' : 'Start Daily Test'}</button>`
+                  : `<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
+              </div>
+            </div>
+          `;
+        };
+        return `
+          <div class="mb-6 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <h2 class="text-lg sm:text-xl font-bold text-slate-900">⚡ Daily Quick Test</h2>
+                ${dailyStreakCount > 0 ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200">🔥 ${dailyStreakCount}-Day Active</span>` : ''}
+              </div>
+              <div class="flex items-center gap-2">
+                ${state.isTeacherMode ? `<button type="button" data-action="new-daily-quick" class="px-3 py-1.5 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold">+ Add Daily Quick Test</button>` : ''}
+                ${otherDailyTests.length > 0 ? `<button type="button" data-action="toggle-past-daily" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50">${state.showPastDaily ? 'Hide Previous ▲' : `Previous Daily (${otherDailyTests.length}) ▼`}</button>` : ''}
+              </div>
+            </div>
+            ${renderDailyCard(primaryDaily, true)}
+            ${state.showPastDaily && otherDailyTests.length > 0 ? `<div class="space-y-2 pt-1">${otherDailyTests.map(dt => renderDailyCard(dt, false)).join('')}</div>` : ''}
+          </div>
+        `;
+      };
+      const dailySectionHtml = renderDailySectionHtml();
+
       const searchQ = (state.testSearch || '').trim().toLowerCase();
       const filteredTests = tests.filter(t => {
+        if (!searchQ && t.isDailyQuick) return false;
         const cat = t.category || 'Engineering';
         if (state.categoryFilter !== 'All' && cat !== state.categoryFilter) return false;
         if (state.categoryFilter === 'Engineering' && state.streamFilter !== 'All' && (t.stream || '') !== state.streamFilter) return false;
@@ -4569,6 +4672,7 @@
         })()}
 
         ${modeSwitchHtml}
+        ${dailySectionHtml}
         <div class="mb-4 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -5234,6 +5338,15 @@
       if (action === 'download-excel-template') downloadExcelTemplate();
       if (action === 'add-dq') { syncDraftFromDom(); state.draftQuestions.push(createEmptyDraftQuestion()); render(); }
       if (action === 'remove-dq') { syncDraftFromDom(); if (state.draftQuestions.length > 1) { state.draftQuestions.splice(Number(btn.dataset.index), 1); render(); } }
+      if (action === 'toggle-past-daily') { state.showPastDaily = !state.showPastDaily; render(); }
+      if (action === 'new-daily-quick') {
+        state.editingTestId = null;
+        state.draftMeta = { title: '', category: 'GPAT', stream: '', subType: 'Quick Test', subject: '', price: '0', discountPct: '0', unlockCode: 'DAILY0', durationSeconds: '180', negativeMark: '0.25', isDailyQuick: true, dailyDate: new Date().toISOString().slice(0, 10) };
+        state.draftQuestions = [createEmptyDraftQuestion()];
+        state.dashboardTab = 'create';
+        window.scrollTo(0, 0);
+        render();
+      }
       if (action === 'publish-test') publishCustomTest(false);
       if (action === 'publish-and-notify') publishCustomTest(true);
       if (action === 'cancel-test-edit') { state.editingTestId = null; state.dashboardTab = 'tests'; render(); }
@@ -5241,7 +5354,7 @@
         const test = tests.find(t => t.id === btn.dataset.id);
         if (!test) return;
         state.editingTestId = test.id;
-        state.draftMeta = { title: test.title, category: test.category || 'Engineering', stream: test.stream || 'Computer Science', subType: test.subType || 'GPAT Main', subject: test.subject, price: String(test.price), discountPct: String(test.discountPct || 0), unlockCode: test.unlockCode || '', durationSeconds: String(test.durationSeconds), negativeMark: String(test.negativeMark || 0) };
+        state.draftMeta = { title: test.title, category: test.category || 'GPAT', stream: test.stream || '', subType: test.subType || 'GPAT Main', subject: test.subject, price: String(test.price), discountPct: String(test.discountPct || 0), unlockCode: test.unlockCode || '', durationSeconds: String(test.durationSeconds), negativeMark: String(test.negativeMark || 0), isDailyQuick: Boolean(test.isDailyQuick), dailyDate: test.dailyDate || new Date().toISOString().slice(0, 10) };
         state.draftQuestions = test.questions.map(q => ({ prompt: q.prompt, options: [...q.options], correctIndex: q.correctIndex, explanation: q.explanation || '', topicUrl: q.topicUrl || '' }));
         state.dashboardTab = 'create';
         render();
