@@ -61,7 +61,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 56 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 57 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -4743,6 +4743,31 @@
       return rows.length > 0 ? rows[0].data : null;
     }
 
+    async function supabaseGetRankings() {
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/rankings?select=email,name,college,tests_completed,points,avg_correct_time_sec,updated_at&order=points.desc,avg_correct_time_sec.asc&limit=500`, {
+          headers: { 'apikey': SUPABASE_KEY }
+        });
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            return {
+              leaderboard: rows.map(r => ({
+                name: r.name || 'Student',
+                email: r.email || '',
+                college: r.college || '',
+                testsCompleted: Number(r.tests_completed || 0),
+                points: Number(r.points || 0),
+                avgCorrectTimeSec: Number(r.avg_correct_time_sec || 99.9),
+                updatedAt: r.updated_at || ''
+              }))
+            };
+          }
+        }
+      } catch (err) {}
+      return await supabaseGet('rankings');
+    }
+
     async function syncCatalogToCloud() {
       if (!state.isTeacherMode || !state.teacherPinSession) return;
       try {
@@ -4819,7 +4844,7 @@
 
     async function loadFromSupabase() {
       try {
-        const [catalogData, rankingsData] = await Promise.all([supabaseGet('catalog'), supabaseGet('rankings')]);
+        const [catalogData, rankingsData] = await Promise.all([supabaseGet('catalog'), supabaseGetRankings()]);
         if (catalogData) {
           if (Array.isArray(catalogData.tests)) {
             const oldIds = new Set(tests.map(t => t.id));
@@ -4964,14 +4989,20 @@
         addResult('Database: app_state (catalog)', false, e.message || 'Network/CORS blocked', 'Run on live GitHub/GoDaddy HTTPS site (not local preview).');
       }
 
-      // 2. Read rankings
+      // 2. Read rankings table (with legacy fallback check)
       try {
-        const r = await fetch(`${SUPABASE_URL}/rest/v1/app_state?id=eq.rankings&select=data`, { headers: { 'apikey': SUPABASE_KEY } });
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/rankings?select=email&limit=5`, { headers: { 'apikey': SUPABASE_KEY } });
         const d = await r.json().catch(() => null);
-        if (r.ok && Array.isArray(d)) addResult('Database: app_state (rankings)', true, `HTTP ${r.status} · ${d.length} row(s)`);
-        else addResult('Database: app_state (rankings)', false, `HTTP ${r.status}`, 'Enable public SELECT policy on app_state.');
+        if (r.ok && Array.isArray(d)) {
+          addResult('Database: rankings (table)', true, `HTTP ${r.status} · Per-row scaling active (${d.length}+ rows)`);
+        } else {
+          const r2 = await fetch(`${SUPABASE_URL}/rest/v1/app_state?id=eq.rankings&select=data`, { headers: { 'apikey': SUPABASE_KEY } });
+          const d2 = await r2.json().catch(() => null);
+          if (r2.ok && Array.isArray(d2)) addResult('Database: rankings (legacy app_state)', true, `HTTP ${r2.status} · Run SQL table upgrade for 1,000-user scaling`);
+          else addResult('Database: rankings', false, `HTTP ${r.status}`, 'Create public.rankings table with SELECT policy.');
+        }
       } catch (e) {
-        addResult('Database: app_state (rankings)', false, e.message || 'Network/CORS blocked');
+        addResult('Database: rankings', false, e.message || 'Network/CORS blocked');
       }
 
       // 3. teacher-action
