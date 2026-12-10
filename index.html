@@ -62,7 +62,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 60 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 61 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -923,6 +923,19 @@
       editingTestId: null,
       draftMeta: { title: '', category: 'GPAT', stream: '', subType: 'GPAT Main', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25', isDailyQuick: false, dailyDate: new Date().toISOString().slice(0, 10) },
       showPastDaily: false,
+      aiMcq: {
+        topic: '',
+        exam: 'GPAT',
+        difficulty: 'Exam-Level (GPAT/NTA)',
+        count: '125',
+        mode: 'replace',
+        running: false,
+        stopRequested: false,
+        completed: 0,
+        total: 0,
+        statusMsg: '',
+        errorMsg: ''
+      },
       draftQuestions: [createEmptyDraftQuestion()],
       formError: '',
       toastMessage: '',
@@ -2430,6 +2443,178 @@
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Questions');
       XLSX.writeFile(wb, 'Galati_Se_Professor_Questions_Template.xlsx');
+    }
+
+    function exportDraftToExcel() {
+      if (typeof XLSX === 'undefined') {
+        state.formError = 'Excel library is still loading—please try again in 2 seconds.';
+        render();
+        return;
+      }
+      syncDraftFromDom();
+      const letters = ['A', 'B', 'C', 'D'];
+      const rows = (state.draftQuestions || [])
+        .filter(q => (q.prompt || '').trim())
+        .map(q => ({
+          Question: q.prompt || '',
+          OptionA: (q.options && q.options[0]) || '',
+          OptionB: (q.options && q.options[1]) || '',
+          OptionC: (q.options && q.options[2]) || '',
+          OptionD: (q.options && q.options[3]) || '',
+          CorrectOption: letters[Number(q.correctIndex) || 0] || 'A',
+          Subject: q.subject || state.draftMeta.subject || '',
+          Explanation: q.explanation || ''
+        }));
+      if (rows.length === 0) {
+        state.formError = 'No questions in draft to export yet.';
+        render();
+        return;
+      }
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Questions');
+      const baseName = (state.draftMeta.title || state.aiMcq.topic || 'Galati_Se_Professor_MCQs')
+        .replace(/[^a-z0-9]+/gi, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 40) || 'Galati_Se_Professor_MCQs';
+      XLSX.writeFile(wb, `${baseName}_${rows.length}Q.xlsx`);
+      state.toastMessage = `Exported ${rows.length} questions to Excel!`;
+      render();
+    }
+
+    function syncAiMcqFromDom() {
+      const tEl = document.getElementById('ai-mcq-topic');
+      const eEl = document.getElementById('ai-mcq-exam');
+      const dEl = document.getElementById('ai-mcq-difficulty');
+      const cEl = document.getElementById('ai-mcq-count');
+      const mEl = document.getElementById('ai-mcq-mode');
+      if (tEl) state.aiMcq.topic = tEl.value;
+      if (eEl) state.aiMcq.exam = eEl.value;
+      if (dEl) state.aiMcq.difficulty = dEl.value;
+      if (cEl) state.aiMcq.count = cEl.value;
+      if (mEl) state.aiMcq.mode = mEl.value;
+    }
+
+    async function runAiMcqGenerator() {
+      if (state.aiMcq.running) return;
+      syncDraftFromDom();
+      syncAiMcqFromDom();
+
+      const topic = (state.aiMcq.topic || '').trim();
+      if (!topic) {
+        state.aiMcq.errorMsg = 'Please enter a topic or syllabus (e.g., "GPAT Pharmacology: Autonomic & Cardiovascular Drugs").';
+        render();
+        return;
+      }
+      if (!state.teacherPinSession) {
+        state.aiMcq.errorMsg = 'Unlock Teacher Mode with your PIN first.';
+        render();
+        return;
+      }
+
+      const targetTotal = Math.min(150, Math.max(5, Number(state.aiMcq.count) || 25));
+      const batchSize = 25;
+      const totalBatches = Math.ceil(targetTotal / batchSize);
+
+      if (state.aiMcq.mode === 'replace') {
+        state.draftQuestions = [];
+      } else {
+        state.draftQuestions = state.draftQuestions.filter(q => (q.prompt || '').trim());
+      }
+
+      if (!state.draftMeta.title.trim()) {
+        state.draftMeta.title = `${state.aiMcq.exam} ${topic.slice(0, 48)} (${targetTotal} Qs)`;
+      }
+      if (!state.draftMeta.subject.trim()) {
+        state.draftMeta.subject = topic.split(':')[0].trim().slice(0, 32) || state.aiMcq.exam;
+      }
+      state.draftMeta.category = state.aiMcq.exam;
+      if (state.aiMcq.exam === 'GPAT') {
+        state.draftMeta.subType = targetTotal <= 25 ? 'Quick Test' : 'GPAT Main';
+      }
+      state.draftMeta.durationSeconds = String(targetTotal * 60);
+
+      state.aiMcq.running = true;
+      state.aiMcq.stopRequested = false;
+      state.aiMcq.completed = 0;
+      state.aiMcq.total = targetTotal;
+      state.aiMcq.errorMsg = '';
+      state.aiMcq.statusMsg = `Starting batch 1 of ${totalBatches} (generating ${Math.min(batchSize, targetTotal)} MCQs with explanations & examples)...`;
+      render();
+
+      const seenPrompts = new Set(
+        state.draftQuestions.map(q => (q.prompt || '').trim().toLowerCase().slice(0, 80))
+      );
+
+      for (let b = 0; b < totalBatches; b++) {
+        if (state.aiMcq.stopRequested) {
+          state.aiMcq.statusMsg = `Stopped by teacher. Kept ${state.aiMcq.completed} generated MCQs in draft.`;
+          break;
+        }
+        const remaining = targetTotal - state.aiMcq.completed;
+        if (remaining <= 0) break;
+        const batchCount = Math.min(batchSize, remaining);
+        state.aiMcq.statusMsg = `Batch ${b + 1} of ${totalBatches}: Generating ${batchCount} MCQs (${state.aiMcq.completed}/${targetTotal} ready)...`;
+        render();
+
+        try {
+          const avoidPrompts = state.draftQuestions
+            .slice(-60)
+            .map(q => (q.prompt || '').trim().slice(0, 75))
+            .filter(Boolean);
+
+          const res = await fetch(`${SUPABASE_URL}/functions/v1/generate-mcqs`, {
+            method: 'POST',
+            headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              pin: state.teacherPinSession,
+              topic,
+              exam: state.aiMcq.exam,
+              difficulty: state.aiMcq.difficulty,
+              batchCount,
+              batchIndex: b + 1,
+              totalBatches,
+              avoidPrompts
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !Array.isArray(data.questions)) {
+            throw new Error(data.error || `Edge Function returned HTTP ${res.status}. Deploy "generate-mcqs" with GEMINI_API_KEY in Supabase Secrets.`);
+          }
+
+          let addedThisBatch = 0;
+          data.questions.forEach(item => {
+            if (!item || !item.prompt || !Array.isArray(item.options) || item.options.length < 4) return;
+            const norm = String(item.prompt).trim().toLowerCase().slice(0, 80);
+            if (!norm || seenPrompts.has(norm)) return;
+            seenPrompts.add(norm);
+            state.draftQuestions.push({
+              prompt: String(item.prompt).trim(),
+              options: item.options.slice(0, 4).map(o => String(o || '').trim()),
+              correctIndex: Math.min(3, Math.max(0, Number(item.correctIndex) || 0)),
+              explanation: String(item.explanation || '').trim(),
+              topicUrl: '',
+              subject: String(item.subject || '').trim()
+            });
+            addedThisBatch += 1;
+          });
+          state.aiMcq.completed += addedThisBatch;
+          state.aiMcq.statusMsg = `Batch ${b + 1} of ${totalBatches} complete · ${state.aiMcq.completed}/${targetTotal} MCQs in draft.`;
+        } catch (err) {
+          state.aiMcq.errorMsg = err.message || 'Could not reach generate-mcqs Edge Function.';
+          break;
+        }
+      }
+
+      if (state.draftQuestions.length === 0) {
+        state.draftQuestions = [createEmptyDraftQuestion()];
+      }
+      state.aiMcq.running = false;
+      state.aiMcq.stopRequested = false;
+      if (!state.aiMcq.errorMsg && state.aiMcq.completed > 0) {
+        state.toastMessage = `AI Teacher Agent added ${state.aiMcq.completed} MCQs with explanations & examples! Review and click Save & Publish.`;
+      }
+      render();
     }
 
     function handleExcelUpload(file) {
@@ -4233,8 +4418,52 @@
                 Upload Excel (.xlsx / .csv)
                 <input id="excel-upload-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
               </label>
+              <button data-action="export-draft-excel" type="button" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">
+                Export Draft (.xlsx)
+              </button>
             </div>
           </div>
+        </div>
+
+        <div class="rounded-2xl bg-gradient-to-br from-[#0B192C] via-[#13294B] to-[#1E3A5F] text-white p-5 sm:p-6 shadow-md mb-6 border border-amber-400/40">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wide bg-amber-400 text-slate-950 px-2.5 py-0.5 rounded-full">AI Teacher Content Agent</span>
+              <h2 class="text-base sm:text-lg font-bold text-white mt-1.5">Generate 10 to 150 MCQs with Explanations &amp; Examples</h2>
+              <p class="text-xs text-slate-300">Generates in smart batches of 25 MCQs so even full 125–150 question mocks finish reliably without timeouts.</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+            <input id="ai-mcq-topic" type="text" value="${escapeAttr(state.aiMcq.topic)}" placeholder="Topic / Syllabus (e.g., GPAT Pharmacology: CVS &amp; ANS)" class="sm:col-span-2 px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white placeholder-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+            <select id="ai-mcq-exam" class="px-3 py-2 rounded-xl bg-slate-900/80 border border-white/20 text-white text-sm">
+              ${EXAM_CATEGORIES.map(c => `<option value="${c}" ${state.aiMcq.exam === c ? 'selected' : ''}>Exam: ${c}</option>`).join('')}
+            </select>
+            <select id="ai-mcq-count" class="px-3 py-2 rounded-xl bg-slate-900/80 border border-white/20 text-white text-sm">
+              ${['10', '25', '50', '100', '125', '150'].map(cnt => `<option value="${cnt}" ${state.aiMcq.count === cnt ? 'selected' : ''}>${cnt} Questions (${Math.ceil(Number(cnt) / 25)} batch${Number(cnt) > 25 ? 'es' : ''})</option>`).join('')}
+            </select>
+            <select id="ai-mcq-difficulty" class="sm:col-span-2 px-3 py-2 rounded-xl bg-slate-900/80 border border-white/20 text-white text-sm">
+              ${['Exam-Level (GPAT/NTA)', 'Moderate Concept Builder', 'Hard / Numerical & Mechanism Heavy'].map(df => `<option value="${df}" ${state.aiMcq.difficulty === df ? 'selected' : ''}>Difficulty: ${df}</option>`).join('')}
+            </select>
+            <select id="ai-mcq-mode" class="sm:col-span-2 px-3 py-2 rounded-xl bg-slate-900/80 border border-white/20 text-white text-sm">
+              <option value="replace" ${state.aiMcq.mode === 'replace' ? 'selected' : ''}>Replace current draft questions</option>
+              <option value="append" ${state.aiMcq.mode === 'append' ? 'selected' : ''}>Append to current draft questions</option>
+            </select>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button type="button" data-action="ai-generate-mcqs" ${state.aiMcq.running ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 text-xs sm:text-sm font-bold transition">
+              ${state.aiMcq.running ? `Generating (${state.aiMcq.completed}/${state.aiMcq.total})...` : '⚡ Generate MCQs (Explanation + Example)'}
+            </button>
+            ${state.aiMcq.running ? `<button type="button" data-action="ai-stop-mcqs" class="px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Stop</button>` : ''}
+          </div>
+          ${state.aiMcq.total > 0 && (state.aiMcq.running || state.aiMcq.completed > 0) ? `
+            <div class="mt-3">
+              <div class="w-full h-2 rounded-full bg-white/15 overflow-hidden">
+                <div class="h-full bg-amber-400 transition-all" style="width: ${Math.min(100, Math.round((state.aiMcq.completed / Math.max(1, state.aiMcq.total)) * 100))}%"></div>
+              </div>
+              <p class="text-xs text-amber-200 mt-1.5 font-medium">${escapeAttr(state.aiMcq.statusMsg)}</p>
+            </div>
+          ` : ''}
+          ${state.aiMcq.errorMsg ? `<p class="text-xs text-rose-300 mt-2 font-semibold">${escapeAttr(state.aiMcq.errorMsg)}</p>` : ''}
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
@@ -5412,6 +5641,9 @@
         goToCatalog();
       }
       if (action === 'download-excel-template') downloadExcelTemplate();
+      if (action === 'export-draft-excel') exportDraftToExcel();
+      if (action === 'ai-generate-mcqs') runAiMcqGenerator();
+      if (action === 'ai-stop-mcqs') { state.aiMcq.stopRequested = true; render(); }
       if (action === 'add-dq') { syncDraftFromDom(); state.draftQuestions.push(createEmptyDraftQuestion()); render(); }
       if (action === 'remove-dq') { syncDraftFromDom(); if (state.draftQuestions.length > 1) { state.draftQuestions.splice(Number(btn.dataset.index), 1); render(); } }
       if (action === 'toggle-past-daily') { state.showPastDaily = !state.showPastDaily; render(); }
