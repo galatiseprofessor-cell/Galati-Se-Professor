@@ -9,7 +9,17 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Galati Se Professor" />
   <title>Galati Se Professor — Student MCQ Tests & Exam Prep</title>
-  <meta name="description" content="Galati Se Professor — Practice MCQ tests, official entrance exam dates, live guest lectures, and rankings for Engineering, GPAT, CET, NEET, JEE, GATE, and CAT." />
+  <meta name="description" content="Galati Se Professor — Practice MCQ tests, Daily Quick Tests, subject-wise performance analytics, and live rankings for GPAT, CET, and NEET aspirants." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Galati Se Professor" />
+  <meta property="og:title" content="Galati Se Professor — GPAT, CET & NEET MCQ Practice Tests" />
+  <meta property="og:description" content="Attempt timed GPAT, CET, and NEET mock tests, Daily Quick Tests, subject-wise accuracy charts, and live peer challenges." />
+  <meta property="og:url" content="https://galatiseprofessor.in/" />
+  <meta property="og:image" content="https://galatiseprofessor.in/LOGO.jpeg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Galati Se Professor — GPAT, CET & NEET MCQ Practice Tests" />
+  <meta name="twitter:description" content="Attempt timed GPAT, CET, and NEET mock tests, Daily Quick Tests, subject-wise accuracy charts, and live peer challenges." />
+  <meta name="twitter:image" content="https://galatiseprofessor.in/LOGO.jpeg" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
@@ -62,7 +72,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 61 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 64 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -166,8 +176,8 @@
             <input id="student-phone-input" type="tel" maxlength="15" placeholder="10-digit mobile" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Aadhaar Number *</label>
-            <input id="student-aadhaar-input" type="text" maxlength="14" placeholder="12-digit Aadhaar" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Account Recovery PIN (4–6 digits) *</label>
+            <input id="student-aadhaar-input" type="text" inputmode="numeric" maxlength="12" placeholder="e.g. 4829 (for password reset)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           </div>
         </div>
 
@@ -209,8 +219,8 @@
           <input id="reset-phone-input" type="tel" maxlength="15" placeholder="10-digit registered mobile" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
         <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Registered 12-Digit Aadhaar *</label>
-          <input id="reset-aadhaar-input" type="text" maxlength="14" placeholder="12-digit registered Aadhaar" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Recovery PIN (4–6 digits) *</label>
+          <input id="reset-aadhaar-input" type="text" inputmode="numeric" maxlength="12" placeholder="Your recovery PIN (or legacy ID)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
       </div>
 
@@ -433,7 +443,7 @@
         </div>
         <div>
           <h4 class="font-bold text-slate-900 text-sm mb-1">2. Privacy Policy</h4>
-          <p>Registration details (name, email, phone, college, location, and masked Aadhaar) are collected solely for student identity verification, test access, leaderboards, and certificates. Your data is never sold or shared with third-party marketers.</p>
+          <p>Registration details (name, email, phone, college, location, and recovery PIN) are collected solely for student identity verification, test access, leaderboards, and certificates. Your data is never sold or shared with third-party marketers.</p>
         </div>
         <div>
           <h4 class="font-bold text-slate-900 text-sm mb-1">3. Refund & Cancellation Policy</h4>
@@ -1018,7 +1028,7 @@
     function maskAadhaar(num) {
       const s = String(num || '').replace(/\s+/g, '');
       if (s.length < 4) return s;
-      return 'XXXX-XXXX-' + s.slice(-4);
+      return '••' + s.slice(-2);
     }
 
     function getUserPoints() {
@@ -1511,7 +1521,7 @@
         authModeLoginBtn.className = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
         authModeRegisterBtn.className = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
         authHeadingEl.textContent = 'Reset Forgotten Password';
-        authSubEl.textContent = 'Verify your registered Email, Phone & Aadhaar to recover your account and purchased tests.';
+        authSubEl.textContent = 'Verify your registered Email, Phone & Recovery PIN to recover your account and purchased tests.';
         authRegisterFieldsEl.classList.add('hidden');
         if (resetFieldsEl) resetFieldsEl.classList.remove('hidden');
         if (pwLabelEl) pwLabelEl.textContent = 'New Password *';
@@ -1579,8 +1589,8 @@
         if (!name || !phone || !aadhaar || !college || !university || !location) {
           return showAuthError('Please fill in all required student, college, university, and location fields.');
         }
-        if (!/^\d{12}$/.test(aadhaar)) {
-          return showAuthError('Please enter a valid 12-digit Aadhaar number.');
+        if (!/^\d{4,12}$/.test(aadhaar)) {
+          return showAuthError('Please choose a 4 to 6 digit numeric Recovery PIN.');
         }
         if (interests.length === 0) {
           return showAuthError('Please select at least one interested exam.');
@@ -1606,8 +1616,8 @@
       } else if (state.authMode === 'reset') {
         const phone = (document.getElementById('reset-phone-input').value || '').trim();
         const aadhaar = (document.getElementById('reset-aadhaar-input').value || '').replace(/\s+/g, '').trim();
-        if (!phone || !/^\d{12}$/.test(aadhaar)) {
-          return showAuthError('Enter your registered phone number and 12-digit Aadhaar number.');
+        if (!phone || !/^\d{4,12}$/.test(aadhaar)) {
+          return showAuthError('Enter your registered phone number and Recovery PIN (4–6 digits, or legacy code).');
         }
         const localRec = state.studentRecords[email];
         const phoneDigits = phone.replace(/\D/g, '').slice(-10);
@@ -4069,7 +4079,7 @@
                     <div>
                       <h3 class="text-sm sm:text-base font-bold text-slate-900">${escapeAttr(rec.name || 'Student')}</h3>
                       <p class="text-xs text-slate-600">Email: <strong>${escapeAttr(rec.email || rec.loginId || '—')}</strong> · Phone: <strong>${escapeAttr(rec.phone || '—')}</strong></p>
-                      <p class="text-xs text-slate-500">Aadhaar: ${escapeAttr(rec.aadhaar || '—')} · College: ${escapeAttr(rec.college || '—')} (${escapeAttr(rec.university || '—')}) · ${escapeAttr(rec.location || '—')}</p>
+                      <p class="text-xs text-slate-500">Recovery PIN: ${escapeAttr(rec.aadhaar ? maskAadhaar(rec.aadhaar) : '—')} · College: ${escapeAttr(rec.college || '—')} (${escapeAttr(rec.university || '—')}) · ${escapeAttr(rec.location || '—')}</p>
                       <p class="text-[11px] text-slate-400 mt-0.5">Registered: ${rec.enrolledAt ? new Date(rec.enrolledAt).toLocaleString() : '—'} · Last Login: ${rec.lastLoginAt ? new Date(rec.lastLoginAt).toLocaleString() : '—'}</p>
                     </div>
                   </div>
@@ -4232,7 +4242,7 @@
                     <div>
                       <h3 class="text-base font-bold text-slate-900">${escapeAttr(rec.name)}</h3>
                       <p class="text-xs text-slate-500">Login ID: <strong>${escapeAttr(rec.loginId || rec.email)}</strong> · Registered: ${rec.enrolledAt ? new Date(rec.enrolledAt).toLocaleString() : '—'}</p>
-                      <p class="text-xs text-slate-500">Phone: <strong>${escapeAttr(rec.phone || '—')}</strong> · Aadhaar: ${escapeAttr(rec.aadhaar || '—')} · Last login: ${rec.lastLoginAt ? new Date(rec.lastLoginAt).toLocaleString() : '—'}</p>
+                      <p class="text-xs text-slate-500">Phone: <strong>${escapeAttr(rec.phone || '—')}</strong> · Recovery PIN: ${escapeAttr(rec.aadhaar ? maskAadhaar(rec.aadhaar) : '—')} · Last login: ${rec.lastLoginAt ? new Date(rec.lastLoginAt).toLocaleString() : '—'}</p>
                       <p class="text-xs text-slate-600 mt-0.5">${escapeAttr(rec.college || '—')} (${escapeAttr(rec.university || '—')}) · ${escapeAttr(rec.location || '—')}</p>
                     </div>
                   </div>
@@ -4974,7 +4984,7 @@
       const total = test.questions.length;
       const isLast = state.currentQuestionIndex + 1 === total;
       const timerClass = state.timeLeft <= 20 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700';
-      const watermarkText = state.currentUser ? `${state.currentUser.name} · ${state.currentUser.email}` : 'Galati Se Professor Protected Exam';
+      const watermarkText = 'Galatiseprofessor';
 
       const optionsHtml = q.options.map((opt, idx) => {
         const isSelected = state.selectedOptionIndex === idx;
@@ -5197,18 +5207,51 @@
       }
     }
 
-    async function syncStudentsToCloud() {
-      if (!state.isTeacherMode || !state.teacherPinSession) return;
+    async function syncStudentsToCloud(singleEmailKey = '') {
+      if (!state.isTeacherMode || !state.teacherPinSession) return { ok: false, error: 'Teacher Mode locked' };
       try {
-        await fetch(`${SUPABASE_URL}/functions/v1/teacher-action`, {
+        const recordsPayload = {};
+        if (singleEmailKey && state.studentRecords[singleEmailKey]) {
+          recordsPayload[singleEmailKey] = _compactStudentRecordForCloud(state.studentRecords[singleEmailKey]);
+        } else {
+          Object.entries(state.studentRecords || {}).forEach(([k, v]) => {
+            if (k !== 'records' && v && typeof v === 'object') {
+              recordsPayload[k] = _compactStudentRecordForCloud(v);
+            }
+          });
+        }
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/teacher-action`, {
           method: 'POST',
           headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'save_students', pin: state.teacherPinSession, records: state.studentRecords })
+          body: JSON.stringify({ action: 'save_students', pin: state.teacherPinSession, records: recordsPayload })
         });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
         updateCloudBadge('connected', 'Cloud Synced');
+        return { ok: true };
       } catch (err) {
         updateCloudBadge('offline', 'Local Mode');
+        return { ok: false, error: err.message || 'Network error' };
       }
+    }
+
+    async function refreshLoggedInStudentFromCloud() {
+      const u = state.currentUser;
+      if (!u || !u.email || !u.passwordHash) return;
+      const email = u.email.toLowerCase();
+      try {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'student_login', email, passwordHash: u.passwordHash })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.authorized && data.studentRecord) {
+          mergeCloudStudentRecords({ [email]: data.studentRecord });
+          applyCurrentUserUnlocks();
+          _localSaveProgress();
+        }
+      } catch (err) {}
     }
 
     let _rankingSyncInFlight = false;
@@ -5272,7 +5315,7 @@
       if (_cloudLoadPromise) return _cloudLoadPromise;
       _cloudLoadPromise = (async () => {
       try {
-        const [catalogData, rankingsData] = await Promise.all([supabaseGet('catalog'), supabaseGetRankings()]);
+        const [catalogData, rankingsData] = await Promise.all([supabaseGet('catalog'), supabaseGetRankings(), refreshLoggedInStudentFromCloud()]);
         if (catalogData) {
           if (Array.isArray(catalogData.tests)) {
             const oldIds = new Set(tests.map(t => t.id));
@@ -5703,7 +5746,7 @@
             <p><strong>Login ID:</strong> ${escapeAttr(rec.loginId || rec.email)}</p>
             <p><strong>Password:</strong> ${rec.passwordHash ? 'Saved (SHA-256 Protected)' : '—'}</p>
             <p><strong>Phone:</strong> ${escapeAttr(rec.phone || '—')}</p>
-            <p><strong>Aadhaar:</strong> ${escapeAttr(rec.aadhaar || '—')}</p>
+            <p><strong>Recovery PIN:</strong> ${escapeAttr(rec.aadhaar ? maskAadhaar(rec.aadhaar) : '—')}</p>
             <p><strong>College:</strong> ${escapeAttr(rec.college || '—')}</p>
             <p><strong>University:</strong> ${escapeAttr(rec.university || '—')}</p>
             <p><strong>Location:</strong> ${escapeAttr(rec.location || '—')}</p>
@@ -5851,11 +5894,18 @@
             codeUsed: 'TEACHER-UNLOCK',
             unlockedAt: new Date().toISOString()
           });
-          logStudentActivity(emailKey, 'Teacher Granted Unlock', tObj ? tObj.title : sel.value);
+          const testTitleLabel = tObj ? tObj.title : sel.value;
+          logStudentActivity(emailKey, 'Teacher Granted Unlock', testTitleLabel);
           if (state.currentUser && state.currentUser.email.toLowerCase() === emailKey) applyCurrentUserUnlocks();
-          saveProgress();
-          state.toastMessage = `Unlocked "${tObj ? tObj.title : sel.value}" for ${rec.name || emailKey}!`;
-          render();
+          _localSaveProgress();
+          btn.disabled = true;
+          btn.textContent = 'Saving...';
+          syncStudentsToCloud(emailKey).then((syncRes) => {
+            state.toastMessage = syncRes.ok
+              ? `Saved to cloud: "${testTitleLabel}" unlocked for ${rec.name || emailKey}! Ask them to tap Refresh.`
+              : `Saved locally ONLY (cloud sync failed: ${syncRes.error}). Check internet and tap Refresh Cloud.`;
+            render();
+          });
         }
       }
       if (action === 'teacher-reset-pw') {
@@ -5868,14 +5918,17 @@
           render();
           return;
         }
-        hashPassword(newPw).then((pwHash) => {
+        hashPassword(newPw).then(async (pwHash) => {
           const rec = state.studentRecords[emailKey];
           if (rec) {
             rec.passwordHash = pwHash;
             const acc = state.accounts.find(a => (a.email || '').toLowerCase() === emailKey);
             if (acc) acc.passwordHash = pwHash;
-            saveProgress();
-            state.toastMessage = `Password updated for ${rec.name || emailKey}! Share the temporary password with the student.`;
+            _localSaveProgress();
+            const syncRes = await syncStudentsToCloud(emailKey);
+            state.toastMessage = syncRes.ok
+              ? `Password updated in cloud for ${rec.name || emailKey}! Share the temporary password with the student.`
+              : `Password updated locally ONLY (cloud sync failed: ${syncRes.error}).`;
             render();
           }
         });
@@ -5903,7 +5956,7 @@
           Name: r.name || '',
           Email: r.email || '',
           Phone: r.phone || '',
-          Aadhaar: r.aadhaar || '',
+          RecoveryPIN: r.aadhaar ? maskAadhaar(r.aadhaar) : '',
           College: r.college || '',
           University: r.university || '',
           Location: r.location || '',
@@ -6302,7 +6355,7 @@
     function getBotReply(query) {
       const q = query.toLowerCase();
       if (q.includes('password') || q.includes('forgot') || q.includes('recover')) {
-        return 'Click "Student Login" > "Forgot Password?", verify your registered Email, Phone & 12-digit Aadhaar, and set a new password—all your purchased tests and scores stay intact!';
+        return 'Click "Student Login" > "Forgot Password?", verify your registered Email, Phone & Recovery PIN, and set a new password—all your purchased tests and scores stay intact!';
       }
       if (q.includes('unlock') || q.includes('pay') || q.includes('razorpay') || q.includes('upi') || q.includes('fee')) {
         return 'Click "Unlock" on any paid test, enter your registered email ID, and pay via Razorpay (UPI, PhonePe, GPay, or Card). Once verified, the test unlocks forever for your account!';
