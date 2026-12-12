@@ -72,7 +72,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 64 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 65 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -5397,6 +5397,10 @@
     }
 
     function openTeacherModal() {
+      // Teacher Mode lives separately in teacher.html
+      state.isTeacherMode = false;
+      state.teacherPinSession = '';
+      return;
       if (state.isTeacherMode) {
         state.isTeacherMode = false;
         state.teacherPinSession = '';
@@ -6417,29 +6421,7 @@
       ch.addEventListener('click', () => askBot(ch.dataset.botQ));
     });
 
-    // Private Teacher Mode triggers (hidden from student UI):
-    // 1) Visit ?teacher=1 or #teacher   2) Tap/click the brand logo 5 times   3) Press Alt + Shift + T
-    let logoTapCount = 0;
-    let logoTapTimer = null;
-    const brandLogoEl = document.getElementById('app-brand-logo');
-    if (brandLogoEl) {
-      brandLogoEl.addEventListener('click', () => {
-        logoTapCount += 1;
-        clearTimeout(logoTapTimer);
-        logoTapTimer = setTimeout(() => { logoTapCount = 0; }, 2000);
-        if (logoTapCount >= 5) {
-          logoTapCount = 0;
-          openTeacherModal();
-        }
-      });
-    }
-
-    document.addEventListener('keydown', (e) => {
-      if (e.altKey && e.shiftKey && e.key.toLowerCase() === 't' && state.screen !== 'quiz') {
-        e.preventDefault();
-        openTeacherModal();
-      }
-    });
+    // Teacher Mode has been separated into standalone teacher.html
 
     // PWA App Manifest & Install Prompt Setup
     let deferredInstallPrompt = null;
@@ -6659,12 +6641,12 @@
     })();
 
     loadProgress();
+    state.isTeacherMode = false;
+    state.teacherPinSession = '';
     restoreActiveQuizSession();
     updateTeacherFooterBtn();
     render();
-    if ((window.location.search.includes('teacher=1') || window.location.hash === '#teacher') && !state.isTeacherMode) {
-      openTeacherModal();
-    }
+
     if (state.screen === 'quiz') startTimer();
     loadFromSupabase();
   </script>
