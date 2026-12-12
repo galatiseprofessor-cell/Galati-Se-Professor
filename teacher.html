@@ -72,7 +72,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 65 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 66 · Admin Portal</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -2543,6 +2543,10 @@
       if (state.aiMcq.exam === 'GPAT') {
         state.draftMeta.subType = targetTotal <= 25 ? 'Quick Test' : 'GPAT Main';
       }
+      if (targetTotal <= 25) {
+        state.draftMeta.isDailyQuick = true;
+        state.draftMeta.dailyDate = new Date().toISOString().slice(0, 10);
+      }
       state.draftMeta.durationSeconds = String(targetTotal * 60);
 
       state.aiMcq.running = true;
@@ -2760,29 +2764,50 @@
         });
       }
 
+      const nowIso = new Date().toISOString();
+      const replaceOldDaily = (keepId) => {
+        if (!isDailyQuick) return;
+        const removedIds = tests.filter(t => t.isDailyQuick && t.id !== keepId).map(t => t.id);
+        if (removedIds.length > 0) {
+          tests = tests.filter(t => !removedIds.includes(t.id));
+          state.customTests = state.customTests.filter(t => !removedIds.includes(t.id));
+          removedIds.forEach(rid => {
+            if (!state.deletedTestIds.includes(rid)) state.deletedTestIds.push(rid);
+          });
+        }
+      };
+
       if (state.editingTestId) {
         const idx = tests.findIndex(t => t.id === state.editingTestId);
         if (idx !== -1) {
           const prev = tests[idx];
-          const updated = { ...prev, title, category, stream, subType, subject, price, discountPct, unlockCode, durationSeconds, negativeMark, isDailyQuick, dailyDate, unlocked: price === 0 ? true : prev.unlocked, questions: cleanedQuestions };
-          tests[idx] = updated;
-          const cIdx = state.customTests.findIndex(t => t.id === state.editingTestId);
+          replaceOldDaily(prev.id);
+          const updated = { ...prev, title, category, stream, subType, subject, price, discountPct, unlockCode, durationSeconds, negativeMark, isDailyQuick, dailyDate, updatedAt: nowIso, unlocked: price === 0 ? true : prev.unlocked, questions: cleanedQuestions };
+          const curIdx = tests.findIndex(t => t.id === prev.id);
+          if (curIdx !== -1) tests[curIdx] = updated;
+          const cIdx = state.customTests.findIndex(t => t.id === prev.id);
           if (cIdx !== -1) state.customTests[cIdx] = updated;
           else state.testEdits[updated.id] = updated;
-          state.toastMessage = `Updated "${updated.title}"!`;
+          state.toastMessage = isDailyQuick
+            ? `Updated "${updated.title}" and replaced the previous Daily Quick Test!`
+            : `Updated "${updated.title}"!`;
         }
         state.editingTestId = null;
       } else {
+        const newId = `custom-${Date.now()}`;
+        replaceOldDaily(newId);
         const newTest = {
-          id: `custom-${Date.now()}`,
+          id: newId,
           title, category, stream, subType, subject, price, discountPct, unlockCode, durationSeconds, negativeMark,
-          isDailyQuick, dailyDate,
+          isDailyQuick, dailyDate, createdAt: nowIso, updatedAt: nowIso,
           unlocked: price === 0,
           questions: cleanedQuestions
         };
         state.customTests.push(newTest);
         tests.push(newTest);
-        state.toastMessage = `Published "${newTest.title}"!`;
+        state.toastMessage = isDailyQuick
+          ? `Published "${newTest.title}" — replaced the old Daily Quick Test!`
+          : `Published "${newTest.title}"!`;
       }
 
       if (notifyInterested) {
@@ -4740,9 +4765,18 @@
           : '';
 
       const todayIso = new Date().toISOString().slice(0, 10);
+      const _testRecency = (t) => {
+        const ts = Date.parse(t.updatedAt || t.createdAt || '');
+        if (!Number.isNaN(ts)) return ts;
+        const m = String(t.id || '').match(/(\d{10,})/);
+        return m ? Number(m[1]) : 0;
+      };
       const dailyQuickTests = tests
         .filter(t => Boolean(t.isDailyQuick))
-        .sort((a, b) => String(b.dailyDate || '').localeCompare(String(a.dailyDate || '')));
+        .sort((a, b) => {
+          const dCmp = String(b.dailyDate || '').localeCompare(String(a.dailyDate || ''));
+          return dCmp !== 0 ? dCmp : (_testRecency(b) - _testRecency(a));
+        });
       const todayDailyTests = dailyQuickTests.filter(t => (t.dailyDate || todayIso) === todayIso);
       const primaryDaily = todayDailyTests[0] || dailyQuickTests[0] || null;
       const otherDailyTests = dailyQuickTests.filter(t => !primaryDaily || t.id !== primaryDaily.id);
