@@ -72,7 +72,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 66 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 68 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -1199,20 +1199,74 @@
       return state.studentRecords[key];
     }
 
+    function findStudentRecordByEmail(email) {
+      const target = String(email || '').trim().toLowerCase();
+      if (!target) return null;
+      if (state.studentRecords && state.studentRecords[target]) return state.studentRecords[target];
+      const entries = Object.entries(state.studentRecords || {});
+      for (const [k, v] of entries) {
+        if (k === 'records' || !v || typeof v !== 'object') continue;
+        const candEmail = String(v.email || v.loginId || k).trim().toLowerCase();
+        if (k.toLowerCase() === target || candEmail === target) {
+          state.studentRecords[target] = v;
+          return v;
+        }
+      }
+      return null;
+    }
+
+    function ensureTeacherStudentRecord(email) {
+      const target = String(email || '').trim().toLowerCase();
+      if (!target) return null;
+      let rec = findStudentRecordByEmail(target);
+      if (!rec) {
+        const cr = (state.cloudRankings || []).find(item => item && String(item.email || '').trim().toLowerCase() === target);
+        rec = {
+          name: (cr && cr.name) || target.split('@')[0],
+          email: (cr && cr.email) || target,
+          loginId: (cr && cr.email) || target,
+          passwordHash: '',
+          lastLoginAt: new Date().toISOString(),
+          phone: '',
+          aadhaar: '',
+          college: (cr && cr.college) || '',
+          university: '',
+          location: '',
+          interests: [],
+          photo: '',
+          unlockedTestIds: [],
+          bestScores: {},
+          attempts: [],
+          points: (cr && cr.points) || 0,
+          avgCorrectTimeSec: 0,
+          paymentHistory: [],
+          activityLog: [],
+          enrolledAt: new Date().toISOString()
+        };
+        state.studentRecords[target] = rec;
+      }
+      if (!Array.isArray(rec.unlockedTestIds)) rec.unlockedTestIds = [];
+      if (!Array.isArray(rec.paymentHistory)) rec.paymentHistory = [];
+      if (!Array.isArray(rec.attempts)) rec.attempts = [];
+      if (!Array.isArray(rec.activityLog)) rec.activityLog = [];
+      return rec;
+    }
+
     function isTestUnlockedForCurrentUser(test) {
-      if (test.price === 0) return true;
+      if (!test) return false;
+      if (Number(test.price) === 0) return true;
       if (state.currentUser && state.currentUser.email) {
-        const rec = state.studentRecords[state.currentUser.email.toLowerCase()];
+        const rec = findStudentRecordByEmail(state.currentUser.email);
         if (rec && Array.isArray(rec.unlockedTestIds) && rec.unlockedTestIds.includes(test.id)) return true;
       }
       return Boolean(test.unlocked);
     }
 
     function applyCurrentUserUnlocks() {
-      const emailKey = state.currentUser && state.currentUser.email ? state.currentUser.email.toLowerCase() : null;
-      const rec = emailKey ? state.studentRecords[emailKey] : null;
+      const emailKey = state.currentUser && state.currentUser.email ? state.currentUser.email.trim().toLowerCase() : null;
+      const rec = emailKey ? findStudentRecordByEmail(emailKey) : null;
       tests.forEach(t => {
-        if (t.price === 0) t.unlocked = true;
+        if (Number(t.price) === 0) t.unlocked = true;
         else if (rec && Array.isArray(rec.unlockedTestIds)) t.unlocked = rec.unlockedTestIds.includes(t.id);
         else if (emailKey) t.unlocked = false;
       });
@@ -1763,10 +1817,16 @@
           logStudentActivity(studentEmail, 'Test Opted / Unlocked', item.title || item.id);
         }
         const paidAmt = kind === 'event' ? item.price : getDiscountedPrice(item);
+        const inferredLoc = String((state.checkoutBillingState || (rec && rec.location) || '')).trim();
         rec.paymentHistory.unshift({
           testId: item.id,
           testTitle: kind === 'event' ? `[Event] ${item.title}` : item.title,
           amount: paidAmt,
+          billingState: inferredLoc,
+          orderId: String(state.lastRazorpayOrderId || '').trim(),
+          status: 'Paid',
+          refundAmount: 0,
+          refundedAt: '',
           codeUsed: paymentId || 'RAZORPAY-VERIFIED',
           unlockedAt: new Date().toISOString()
         });
@@ -5431,10 +5491,6 @@
     }
 
     function openTeacherModal() {
-      // Teacher Mode lives separately in teacher.html
-      state.isTeacherMode = false;
-      state.teacherPinSession = '';
-      return;
       if (state.isTeacherMode) {
         state.isTeacherMode = false;
         state.teacherPinSession = '';
@@ -6455,7 +6511,29 @@
       ch.addEventListener('click', () => askBot(ch.dataset.botQ));
     });
 
-    // Teacher Mode has been separated into standalone teacher.html
+    // Private Teacher Mode triggers (hidden from student UI):
+    // 1) Visit ?teacher=1 or #teacher   2) Tap/click the brand logo 5 times   3) Press Alt + Shift + T
+    let logoTapCount = 0;
+    let logoTapTimer = null;
+    const brandLogoEl = document.getElementById('app-brand-logo');
+    if (brandLogoEl) {
+      brandLogoEl.addEventListener('click', () => {
+        logoTapCount += 1;
+        clearTimeout(logoTapTimer);
+        logoTapTimer = setTimeout(() => { logoTapCount = 0; }, 2000);
+        if (logoTapCount >= 5) {
+          logoTapCount = 0;
+          openTeacherModal();
+        }
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.altKey && e.shiftKey && e.key.toLowerCase() === 't' && state.screen !== 'quiz') {
+        e.preventDefault();
+        openTeacherModal();
+      }
+    });
 
     // PWA App Manifest & Install Prompt Setup
     let deferredInstallPrompt = null;
@@ -6675,12 +6753,12 @@
     })();
 
     loadProgress();
-    state.isTeacherMode = false;
-    state.teacherPinSession = '';
     restoreActiveQuizSession();
     updateTeacherFooterBtn();
     render();
-
+    if ((window.location.search.includes('teacher=1') || window.location.hash === '#teacher') && !state.isTeacherMode) {
+      openTeacherModal();
+    }
     if (state.screen === 'quiz') startTimer();
     loadFromSupabase();
   </script>
