@@ -4638,6 +4638,22 @@
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(refundSheetRows), 'Refunds_Credit_Notes');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(expenseSheetRows), 'Expenses_ITC');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(grantSheetRows), 'Manual_Grants_NonTax');
+      const examDsForTax = collectExamRegistrationDataset();
+      const examSheetRows = examDsForTax.allRows.map((r, idx) => ({
+        Sr_No: idx + 1,
+        Registration_Date: r.regDateIso,
+        Financial_Year: r.fy,
+        Student_Name: r.name,
+        Email: r.email,
+        Phone: r.phone,
+        Exam_Tracks: r.exams.join(', '),
+        College: r.college,
+        Location: r.location,
+        Paid_Orders: r.paidCount,
+        Manual_Grants: r.manualGrantCount,
+        Net_Paid_INR: r.netPaidInr
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(examSheetRows), 'Exam_Registrations');
       const safePeriod = ds.fyFilter.replace(/[^A-Za-z0-9_-]+/g, '_');
       XLSX.writeFile(wb, `Galati_Se_Professor_IncomeTax_Sales_${safePeriod}.xlsx`);
       state.toastMessage = `Downloaded 6-sheet Income Tax Excel (${ds.totals.paidOrders} orders, ${ds.expenses.length} expenses).`;
@@ -4661,6 +4677,319 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+    }
+
+    function normalizeExamBuckets(rec) {
+      const raw = Array.isArray(rec && rec.interests) ? rec.interests : [];
+      const found = new Set();
+      raw.forEach(item => {
+        const up = String(item || '').trim().toUpperCase();
+        if (!up) return;
+        if (up.includes('GPAT')) found.add('GPAT');
+        else if (up.includes('NEET')) found.add('NEET');
+        else if (up.includes('CET')) found.add('CET');
+        else found.add(String(item).trim());
+      });
+      if (found.size > 0) {
+        return { exams: Array.from(found), source: 'Declared at Registration' };
+      }
+      const unlocked = Array.isArray(rec && rec.unlockedTestIds) ? rec.unlockedTestIds : [];
+      unlocked.forEach(tid => {
+        const t = tests.find(item => String(item.id) === String(tid));
+        const label = String((t && (t.category || t.exam || t.title)) || '').toUpperCase();
+        if (label.includes('GPAT')) found.add('GPAT');
+        else if (label.includes('NEET')) found.add('NEET');
+        else if (label.includes('CET')) found.add('CET');
+      });
+      if (found.size > 0) {
+        return { exams: Array.from(found), source: 'Inferred from Unlocked Tests' };
+      }
+      return { exams: ['Unspecified'], source: 'Not Specified' };
+    }
+
+    function collectExamRegistrationDataset() {
+      const examFilter = state.examRegFilter || 'ALL';
+      const fyFilter = state.examRegFyFilter || 'ALL';
+      const typeFilter = state.examRegTypeFilter || 'ALL';
+      const q = String(state.examRegSearch || '').trim().toLowerCase();
+
+      const merged = {};
+      Object.entries(state.studentRecords || {}).forEach(([k, v]) => {
+        if (k === 'records' || !v || typeof v !== 'object') return;
+        const emailKey = String(v.email || v.loginId || k).trim().toLowerCase();
+        if (emailKey) merged[emailKey] = v;
+      });
+      (state.cloudRankings || []).forEach(cr => {
+        if (!cr || !cr.email) return;
+        const emailKey = String(cr.email).trim().toLowerCase();
+        if (!merged[emailKey]) {
+          merged[emailKey] = {
+            name: cr.name || emailKey.split('@')[0],
+            email: cr.email,
+            loginId: cr.email,
+            college: cr.college || '',
+            points: cr.points || 0,
+            unlockedTestIds: [],
+            paymentHistory: [],
+            attempts: [],
+            interests: []
+          };
+        }
+      });
+
+      const allRows = Object.entries(merged).map(([emailKey, rec]) => {
+        const regRaw = rec.enrolledAt || rec.lastLoginAt || '';
+        const regDate = regRaw ? new Date(regRaw) : null;
+        const validReg = regDate && !isNaN(regDate.getTime()) && regDate.getTime() > 0 ? regDate : null;
+        const fyInfo = validReg ? getIndianFinancialYear(validReg) : { fy: 'Unknown FY', quarter: '—' };
+        const { exams, source } = normalizeExamBuckets(rec);
+        const payments = Array.isArray(rec.paymentHistory) ? rec.paymentHistory : [];
+        let paidCount = 0;
+        let manualGrantCount = 0;
+        let netPaidInr = 0;
+        payments.forEach(p => {
+          if (!p) return;
+          const amt = Math.max(0, Number(p.amount) || 0);
+          if (isManualGrantEntry(p, amt)) {
+            manualGrantCount += 1;
+            return;
+          }
+          paidCount += 1;
+          const refunded = String(p.status || '').toLowerCase() === 'refunded';
+          const refAmt = refunded ? Math.min(amt, Math.max(0, Number(p.refundAmount) || amt)) : 0;
+          netPaidInr += (amt - refAmt);
+        });
+        netPaidInr = Number(netPaidInr.toFixed(2));
+        return {
+          emailKey,
+          name: String(rec.name || emailKey.split('@')[0]).trim(),
+          email: String(rec.email || emailKey).trim().toLowerCase(),
+          phone: String(rec.phone || '').trim(),
+          recoveryPinMasked: rec.aadhaar ? maskAadhaar(rec.aadhaar) : '—',
+          college: String(rec.college || '').trim(),
+          university: String(rec.university || '').trim(),
+          location: String(rec.location || '').trim(),
+          exams,
+          examSource: source,
+          fy: fyInfo.fy,
+          regDateIso: validReg ? validReg.toISOString().slice(0, 10) : '—',
+          regDateIst: validReg ? validReg.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—',
+          paidCount,
+          manualGrantCount,
+          netPaidInr,
+          attemptsCount: Array.isArray(rec.attempts) ? rec.attempts.length : 0,
+          isPaidBuyer: paidCount > 0
+        };
+      }).sort((a, b) => (b.regDateIso || '').localeCompare(a.regDateIso || ''));
+
+      const fySet = new Set(['FY 2026-27', 'FY 2025-26']);
+      allRows.forEach(r => { if (r.fy && r.fy !== 'Unknown FY') fySet.add(r.fy); });
+
+      const fyScoped = allRows.filter(r => fyFilter === 'ALL' || r.fy === fyFilter);
+
+      const coreExams = ['GPAT', 'CET', 'NEET', 'Unspecified'];
+      const bucketMap = new Map();
+      coreExams.forEach(ex => bucketMap.set(ex, { exam: ex, registered: 0, paidBuyers: 0, freeOnly: 0, manualGrantUsers: 0, netPaidInr: 0 }));
+      fyScoped.forEach(r => {
+        r.exams.forEach(ex => {
+          if (!bucketMap.has(ex)) {
+            bucketMap.set(ex, { exam: ex, registered: 0, paidBuyers: 0, freeOnly: 0, manualGrantUsers: 0, netPaidInr: 0 });
+          }
+          const b = bucketMap.get(ex);
+          b.registered += 1;
+          if (r.isPaidBuyer) b.paidBuyers += 1;
+          else b.freeOnly += 1;
+          if (r.manualGrantCount > 0) b.manualGrantUsers += 1;
+          b.netPaidInr = Number((b.netPaidInr + r.netPaidInr).toFixed(2));
+        });
+      });
+
+      const filteredRows = fyScoped.filter(r => {
+        if (examFilter !== 'ALL' && !r.exams.includes(examFilter)) return false;
+        if (typeFilter === 'PAID' && !r.isPaidBuyer) return false;
+        if (typeFilter === 'FREE' && r.isPaidBuyer) return false;
+        if (q) {
+          const hay = `${r.name} ${r.email} ${r.phone} ${r.college} ${r.university} ${r.location} ${r.exams.join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      return {
+        allRows,
+        fyScoped,
+        filteredRows,
+        summaryRows: Array.from(bucketMap.values()),
+        fyOptions: Array.from(fySet).sort().reverse()
+      };
+    }
+
+    function exportExamRegistrationsExcel() {
+      if (typeof XLSX === 'undefined') {
+        state.toastMessage = 'Excel library is still loading. Try again in a moment.';
+        render();
+        return;
+      }
+      const ds = collectExamRegistrationDataset();
+      const fyTag = String(state.examRegFyFilter || 'ALL').replace(/[^A-Za-z0-9_-]/g, '_');
+      const wb = XLSX.utils.book_new();
+      const summaryExport = ds.summaryRows.map(b => ({
+        Exam_Track: b.exam,
+        Registered_Students: b.registered,
+        Paid_Buyers: b.paidBuyers,
+        Free_Only_Students: b.freeOnly,
+        Students_With_Manual_Grant: b.manualGrantUsers,
+        Attributed_Net_Paid_INR: b.netPaidInr
+      }));
+      summaryExport.push({
+        Exam_Track: 'UNIQUE_TOTAL (Deduplicated by Email)',
+        Registered_Students: ds.fyScoped.length,
+        Paid_Buyers: ds.fyScoped.filter(r => r.isPaidBuyer).length,
+        Free_Only_Students: ds.fyScoped.filter(r => !r.isPaidBuyer).length,
+        Students_With_Manual_Grant: ds.fyScoped.filter(r => r.manualGrantCount > 0).length,
+        Attributed_Net_Paid_INR: Number(ds.fyScoped.reduce((acc, r) => acc + r.netPaidInr, 0).toFixed(2))
+      });
+      const rosterExport = ds.filteredRows.map((r, i) => ({
+        Sr_No: i + 1,
+        Registration_Date: r.regDateIso,
+        Financial_Year: r.fy,
+        Student_Name: r.name,
+        Email: r.email,
+        Phone: r.phone,
+        Exam_Tracks: r.exams.join(', '),
+        Exam_Tag_Source: r.examSource,
+        College: r.college,
+        University: r.university,
+        City_State: r.location,
+        Paid_Orders: r.paidCount,
+        Manual_Grants: r.manualGrantCount,
+        Net_Paid_INR: r.netPaidInr,
+        Quiz_Attempts: r.attemptsCount,
+        Recovery_PIN_Masked: r.recoveryPinMasked
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryExport), 'Exam_Summary');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rosterExport), 'Student_Exam_Roster');
+      XLSX.writeFile(wb, `Galati_Se_Professor_Exam_Registrations_${fyTag}.xlsx`);
+      state.toastMessage = `Downloaded Exam Registrations Excel (${rosterExport.length} student rows).`;
+      render();
+    }
+
+    function exportExamRegistrationsCsv() {
+      const ds = collectExamRegistrationDataset();
+      const headers = ['Sr_No', 'Registration_Date', 'FY', 'Student_Name', 'Email', 'Phone', 'Exam_Tracks', 'Source', 'College', 'University', 'Location', 'Paid_Orders', 'Manual_Grants', 'Net_Paid_INR'];
+      const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [headers.join(',')];
+      ds.filteredRows.forEach((r, i) => {
+        lines.push([i + 1, r.regDateIso, r.fy, r.name, r.email, r.phone, r.exams.join(' | '), r.examSource, r.college, r.university, r.location, r.paidCount, r.manualGrantCount, r.netPaidInr].map(esc).join(','));
+      });
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Galati_Se_Professor_Exam_Registrations_${String(state.examRegFyFilter || 'ALL').replace(/[^A-Za-z0-9_-]/g, '_')}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function renderExamRegistrationsTab() {
+      const ds = collectExamRegistrationDataset();
+      const examFilter = state.examRegFilter || 'ALL';
+      const fyFilter = state.examRegFyFilter || 'ALL';
+      const typeFilter = state.examRegTypeFilter || 'ALL';
+      const uniqueTotal = ds.fyScoped.length;
+      const uniquePaid = ds.fyScoped.filter(r => r.isPaidBuyer).length;
+
+      const cardsHtml = ds.summaryRows.map(b => {
+        const active = examFilter === b.exam;
+        return `
+          <button type="button" data-action="exam-reg-pill" data-exam="${escapeAttr(b.exam)}" class="text-left rounded-2xl border p-4 transition ${active ? 'bg-[#0B192C] text-white border-[#0B192C] shadow-sm' : 'bg-white border-slate-200 hover:border-amber-400'}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold uppercase tracking-wide ${active ? 'text-amber-300' : 'text-slate-500'}">${escapeAttr(b.exam)}</span>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${active ? 'bg-white/15 text-amber-200' : 'bg-slate-100 text-slate-600'}">${b.paidBuyers} Paid · ${b.freeOnly} Free</span>
+            </div>
+            <p class="text-2xl font-extrabold mt-2 ${active ? 'text-white' : 'text-slate-900'}">${b.registered.toLocaleString('en-IN')}</p>
+            <p class="text-[11px] mt-1 ${active ? 'text-slate-300' : 'text-slate-500'}">Registered students · Net ₹${b.netPaidInr.toLocaleString('en-IN')}</p>
+          </button>
+        `;
+      }).join('');
+
+      const rowsHtml = ds.filteredRows.length === 0
+        ? '<tr><td colspan="7" class="p-6 text-center text-sm text-slate-500">No students match the selected exam and filter criteria.</td></tr>'
+        : ds.filteredRows.map((r, idx) => `
+            <tr class="border-t border-slate-100 hover:bg-slate-50/70 text-xs">
+              <td class="px-3 py-2.5 text-slate-500">${idx + 1}</td>
+              <td class="px-3 py-2.5">
+                <p class="font-bold text-slate-900">${escapeAttr(r.name)}</p>
+                <p class="text-[11px] text-slate-500">${escapeAttr(r.email)}${r.phone ? ` · ${escapeAttr(r.phone)}` : ''}</p>
+              </td>
+              <td class="px-3 py-2.5">
+                <div class="flex flex-wrap gap-1">
+                  ${r.exams.map(ex => `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 font-semibold text-[11px]">${escapeAttr(ex)}</span>`).join('')}
+                </div>
+                <p class="text-[10px] text-slate-400 mt-0.5">${escapeAttr(r.examSource)}</p>
+              </td>
+              <td class="px-3 py-2.5 text-slate-700">
+                <p>${escapeAttr(r.college || '—')}</p>
+                <p class="text-[11px] text-slate-400">${escapeAttr(r.location || r.university || '—')}</p>
+              </td>
+              <td class="px-3 py-2.5 text-slate-600 whitespace-nowrap">${escapeAttr(r.regDateIst)}<br><span class="text-[10px] text-slate-400">${escapeAttr(r.fy)}</span></td>
+              <td class="px-3 py-2.5 text-right font-semibold ${r.netPaidInr > 0 ? 'text-emerald-700' : 'text-slate-500'}">₹${r.netPaidInr.toLocaleString('en-IN')}<br><span class="text-[10px] font-normal text-slate-400">${r.paidCount} paid · ${r.manualGrantCount} grant</span></td>
+              <td class="px-3 py-2.5 text-slate-500 whitespace-nowrap">${escapeAttr(r.recoveryPinMasked)}</td>
+            </tr>
+          `).join('');
+
+      return `
+        <div class="space-y-5">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Exam-Wise Student Registrations</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Headcount for CET, NEET, and GPAT with audit-ready student records. Unique students in scope: <strong>${uniqueTotal.toLocaleString('en-IN')}</strong> (${uniquePaid.toLocaleString('en-IN')} paid buyers; multi-exam students appear under each selected exam).</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" data-action="export-exam-reg-xlsx" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Download Excel (.xlsx)</button>
+              <button type="button" data-action="export-exam-reg-csv" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">CSV</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">${cardsHtml}</div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-wrap items-center gap-2.5 text-xs">
+            <select id="exam-reg-filter-sel" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="ALL" ${examFilter === 'ALL' ? 'selected' : ''}>All Exams (${uniqueTotal})</option>
+              ${ds.summaryRows.map(b => `<option value="${escapeAttr(b.exam)}" ${examFilter === b.exam ? 'selected' : ''}>${escapeAttr(b.exam)} (${b.registered})</option>`).join('')}
+            </select>
+            <select id="exam-reg-fy-sel" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="ALL" ${fyFilter === 'ALL' ? 'selected' : ''}>All Financial Years</option>
+              ${ds.fyOptions.map(fy => `<option value="${escapeAttr(fy)}" ${fyFilter === fy ? 'selected' : ''}>${escapeAttr(fy)}</option>`).join('')}
+            </select>
+            <select id="exam-reg-type-sel" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="ALL" ${typeFilter === 'ALL' ? 'selected' : ''}>Paid + Free Users</option>
+              <option value="PAID" ${typeFilter === 'PAID' ? 'selected' : ''}>Paid Buyers Only</option>
+              <option value="FREE" ${typeFilter === 'FREE' ? 'selected' : ''}>Free-Only Users</option>
+            </select>
+            <input id="exam-reg-search-inp" type="search" value="${escapeAttr(state.examRegSearch || '')}" placeholder="Search name, email, college, state..." class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-300 bg-white" />
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                <tr>
+                  <th class="px-3 py-2.5">#</th>
+                  <th class="px-3 py-2.5">Student & Contact</th>
+                  <th class="px-3 py-2.5">Registered Exam(s)</th>
+                  <th class="px-3 py-2.5">College & Location</th>
+                  <th class="px-3 py-2.5">Registered</th>
+                  <th class="px-3 py-2.5 text-right">Net Paid</th>
+                  <th class="px-3 py-2.5">PIN (Masked)</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
     }
 
     function renderSalesTaxTab() {
@@ -5466,22 +5795,43 @@
         if (uBtn) uBtn.addEventListener('click', openTeacherModal);
         return;
       }
-      const tabs = [
-        { id: 'create', label: state.editingTestId ? 'Edit Test' : '+ Create Test' },
-        { id: 'analytics', label: 'Analytics' },
-        { id: 'students', label: 'Registered Students' },
-        { id: 'records', label: 'Payments' },
-        { id: 'tax', label: 'Sales & Tax' },
-        { id: 'tests', label: 'Manage Tests' },
-        { id: 'results', label: 'Student Results' }
+      const tabGroups = [
+        {
+          group: 'Content',
+          items: [
+            { id: 'create', label: state.editingTestId ? 'Edit Test' : '+ Create Test' },
+            { id: 'tests', label: 'Manage Tests' }
+          ]
+        },
+        {
+          group: 'Students & Exams',
+          items: [
+            { id: 'students', label: 'Registered Students' },
+            { id: 'exams', label: 'Exam Registrations' },
+            { id: 'results', label: 'Student Results' },
+            { id: 'analytics', label: 'Analytics' }
+          ]
+        },
+        {
+          group: 'Finance & Tax',
+          items: [
+            { id: 'records', label: 'Payments' },
+            { id: 'tax', label: 'Sales & Tax' }
+          ]
+        }
       ];
 
       const tabsHtml = `
-        <div class="sticky top-[68px] sm:top-[70px] z-10 bg-slate-100/95 backdrop-blur-sm -mx-4 px-4 py-2.5 mb-5 border-b border-slate-200/80 flex flex-wrap items-center gap-1.5 shadow-xs">
-          ${tabs.map(t => `
-            <button data-action="tab" data-tab="${t.id}" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${state.dashboardTab === t.id ? 'bg-[#0B192C] text-amber-300 shadow-sm' : 'bg-white text-slate-600 hover:bg-amber-50 border border-slate-200'}">
-              ${t.label}
-            </button>
+        <div class="sticky top-[68px] sm:top-[70px] z-10 bg-slate-100/95 backdrop-blur-sm -mx-4 px-4 py-2.5 mb-5 border-b border-slate-200/80 flex flex-wrap items-center gap-x-4 gap-y-2 shadow-xs">
+          ${tabGroups.map(g => `
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mr-0.5">${g.group}</span>
+              ${g.items.map(t => `
+                <button data-action="tab" data-tab="${t.id}" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${state.dashboardTab === t.id ? 'bg-[#0B192C] text-amber-300 shadow-sm' : 'bg-white text-slate-600 hover:bg-amber-50 border border-slate-200'}">
+                  ${t.label}
+                </button>
+              `).join('')}
+            </div>
           `).join('')}
         </div>
       `;
@@ -5519,6 +5869,7 @@
         return;
       }
       if (state.dashboardTab === 'students' && state.isTeacherMode) { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderRegisteredStudentsTab()}`; return; }
+      if (state.dashboardTab === 'exams' && state.isTeacherMode) { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderExamRegistrationsTab()}`; return; }
       if (state.dashboardTab === 'records' && state.isTeacherMode) { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderStudentRecordsTab()}`; return; }
       if (state.dashboardTab === 'tax' && state.isTeacherMode) {
         appEl.innerHTML = `${toastHtml}${tabsHtml}${renderSalesTaxTab()}`;
@@ -6318,7 +6669,7 @@
       if (state.isTeacherMode) {
         state.isTeacherMode = false;
         state.teacherPinSession = '';
-        if (state.dashboardTab === 'create' || state.dashboardTab === 'records' || state.dashboardTab === 'students' || state.dashboardTab === 'analytics') state.dashboardTab = 'tests';
+        if (state.dashboardTab === 'create' || state.dashboardTab === 'records' || state.dashboardTab === 'students' || state.dashboardTab === 'exams' || state.dashboardTab === 'analytics' || state.dashboardTab === 'tax') state.dashboardTab = 'tests';
         state.toastMessage = 'Exited Teacher Mode.';
         updateTeacherFooterBtn();
         fetchLiveRazorpayPayments(true);
@@ -6879,6 +7230,12 @@
         render();
       }
       if (action === 'refresh-teacher-cloud') { refreshTeacherCloudData(); }
+      if (action === 'exam-reg-pill') {
+        state.examRegFilter = (state.examRegFilter === btn.dataset.exam) ? 'ALL' : (btn.dataset.exam || 'ALL');
+        render();
+      }
+      if (action === 'export-exam-reg-xlsx') { exportExamRegistrationsExcel(); }
+      if (action === 'export-exam-reg-csv') { exportExamRegistrationsCsv(); }
       if (action === 'run-cloud-diag') { runCloudDiagnostic(); }
       if (action === 'fetch-razorpay-payments') { fetchLiveRazorpayPayments(); }
       if (action === 'export-student-records') {
@@ -7607,6 +7964,27 @@
     }
     if (state.screen === 'quiz') startTimer();
     loadFromSupabase();
-  </script>
+  
+    document.addEventListener('change', (e) => {
+      const el = e.target;
+      if (!el) return;
+      if (el.id === 'exam-reg-filter-sel') { state.examRegFilter = el.value; render(); }
+      if (el.id === 'exam-reg-fy-sel') { state.examRegFyFilter = el.value; render(); }
+      if (el.id === 'exam-reg-type-sel') { state.examRegTypeFilter = el.value; render(); }
+    });
+    document.addEventListener('input', (e) => {
+      const el = e.target;
+      if (el && el.id === 'exam-reg-search-inp') {
+        const pos = el.selectionStart || 0;
+        state.examRegSearch = el.value;
+        render();
+        const nextEl = document.getElementById('exam-reg-search-inp');
+        if (nextEl) {
+          nextEl.focus();
+          try { nextEl.setSelectionRange(pos, pos); } catch (err) {}
+        }
+      }
+    });
+</script>
 </body>
 </html>
