@@ -72,7 +72,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 66 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 68 · Admin Portal</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -1200,20 +1200,74 @@
       return state.studentRecords[key];
     }
 
+    function findStudentRecordByEmail(email) {
+      const target = String(email || '').trim().toLowerCase();
+      if (!target) return null;
+      if (state.studentRecords && state.studentRecords[target]) return state.studentRecords[target];
+      const entries = Object.entries(state.studentRecords || {});
+      for (const [k, v] of entries) {
+        if (k === 'records' || !v || typeof v !== 'object') continue;
+        const candEmail = String(v.email || v.loginId || k).trim().toLowerCase();
+        if (k.toLowerCase() === target || candEmail === target) {
+          state.studentRecords[target] = v;
+          return v;
+        }
+      }
+      return null;
+    }
+
+    function ensureTeacherStudentRecord(email) {
+      const target = String(email || '').trim().toLowerCase();
+      if (!target) return null;
+      let rec = findStudentRecordByEmail(target);
+      if (!rec) {
+        const cr = (state.cloudRankings || []).find(item => item && String(item.email || '').trim().toLowerCase() === target);
+        rec = {
+          name: (cr && cr.name) || target.split('@')[0],
+          email: (cr && cr.email) || target,
+          loginId: (cr && cr.email) || target,
+          passwordHash: '',
+          lastLoginAt: new Date().toISOString(),
+          phone: '',
+          aadhaar: '',
+          college: (cr && cr.college) || '',
+          university: '',
+          location: '',
+          interests: [],
+          photo: '',
+          unlockedTestIds: [],
+          bestScores: {},
+          attempts: [],
+          points: (cr && cr.points) || 0,
+          avgCorrectTimeSec: 0,
+          paymentHistory: [],
+          activityLog: [],
+          enrolledAt: new Date().toISOString()
+        };
+        state.studentRecords[target] = rec;
+      }
+      if (!Array.isArray(rec.unlockedTestIds)) rec.unlockedTestIds = [];
+      if (!Array.isArray(rec.paymentHistory)) rec.paymentHistory = [];
+      if (!Array.isArray(rec.attempts)) rec.attempts = [];
+      if (!Array.isArray(rec.activityLog)) rec.activityLog = [];
+      return rec;
+    }
+
     function isTestUnlockedForCurrentUser(test) {
-      if (test.price === 0) return true;
+      if (!test) return false;
+      if (Number(test.price) === 0) return true;
       if (state.currentUser && state.currentUser.email) {
-        const rec = state.studentRecords[state.currentUser.email.toLowerCase()];
+        const rec = findStudentRecordByEmail(state.currentUser.email);
         if (rec && Array.isArray(rec.unlockedTestIds) && rec.unlockedTestIds.includes(test.id)) return true;
       }
       return Boolean(test.unlocked);
     }
 
     function applyCurrentUserUnlocks() {
-      const emailKey = state.currentUser && state.currentUser.email ? state.currentUser.email.toLowerCase() : null;
-      const rec = emailKey ? state.studentRecords[emailKey] : null;
+      const emailKey = state.currentUser && state.currentUser.email ? state.currentUser.email.trim().toLowerCase() : null;
+      const rec = emailKey ? findStudentRecordByEmail(emailKey) : null;
       tests.forEach(t => {
-        if (t.price === 0) t.unlocked = true;
+        if (Number(t.price) === 0) t.unlocked = true;
         else if (rec && Array.isArray(rec.unlockedTestIds)) t.unlocked = rec.unlockedTestIds.includes(t.id);
         else if (emailKey) t.unlocked = false;
       });
@@ -1764,10 +1818,16 @@
           logStudentActivity(studentEmail, 'Test Opted / Unlocked', item.title || item.id);
         }
         const paidAmt = kind === 'event' ? item.price : getDiscountedPrice(item);
+        const inferredLoc = String((state.checkoutBillingState || (rec && rec.location) || '')).trim();
         rec.paymentHistory.unshift({
           testId: item.id,
           testTitle: kind === 'event' ? `[Event] ${item.title}` : item.title,
           amount: paidAmt,
+          billingState: inferredLoc,
+          orderId: String(state.lastRazorpayOrderId || '').trim(),
+          status: 'Paid',
+          refundAmount: 0,
+          refundedAt: '',
           codeUsed: paymentId || 'RAZORPAY-VERIFIED',
           unlockedAt: new Date().toISOString()
         });
@@ -4054,10 +4114,15 @@
 
 
     function renderRegisteredStudentsTab() {
-      const mergedMap = { ...state.studentRecords };
+      const mergedMap = {};
+      Object.entries(state.studentRecords || {}).forEach(([k, v]) => {
+        if (k === 'records' || !v || typeof v !== 'object') return;
+        const normKey = String(v.email || v.loginId || k).trim().toLowerCase();
+        if (normKey) mergedMap[normKey] = v;
+      });
       (state.cloudRankings || []).forEach(cr => {
         if (cr && cr.email) {
-          const k = cr.email.toLowerCase();
+          const k = cr.email.trim().toLowerCase();
           if (!mergedMap[k]) {
             mergedMap[k] = {
               name: cr.name || k.split('@')[0],
@@ -4096,7 +4161,7 @@
               : `<div class="w-11 h-11 rounded-xl bg-[#0B192C] text-amber-300 flex items-center justify-center text-base font-extrabold shrink-0">${escapeAttr((rec.name || 'S')[0].toUpperCase())}</div>`;
             const emailKey = (rec.email || rec.loginId || '').toLowerCase();
             const safeKey = emailKey.replace(/[^a-z0-9]/g, '_');
-            const lockedPaidTests = tests.filter(t => t.price > 0 && !(rec.unlockedTestIds || []).includes(t.id));
+            const lockedPaidTests = tests.filter(t => Number(t.price) > 0 && !(rec.unlockedTestIds || []).includes(t.id));
             return `
               <div class="border-b border-slate-100 last:border-0 p-4 sm:p-5 space-y-3">
                 <div class="flex flex-wrap items-start justify-between gap-3">
@@ -4150,6 +4215,810 @@
           <div>${listHtml}</div>
         </div>
       `;
+    }
+
+
+    const GSP_INDIAN_STATES = [
+      'Maharashtra', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar',
+      'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand',
+      'Karnataka', 'Kerala', 'Madhya Pradesh', 'Manipur', 'Meghalaya', 'Mizoram',
+      'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu',
+      'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
+      'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu',
+      'Delhi', 'Jammu and Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry'
+    ];
+    const GSP_EXPENSE_STORAGE_KEY = 'gsp_tax_expenses_v1';
+    const GSP_SETTLEMENT_STORAGE_KEY = 'gsp_tax_settlements_v1';
+
+    function loadTaxExpenses() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(GSP_EXPENSE_STORAGE_KEY) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveTaxExpenses(list) {
+      try {
+        localStorage.setItem(GSP_EXPENSE_STORAGE_KEY, JSON.stringify(list));
+      } catch (e) {}
+    }
+
+    function loadTaxSettlements() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(GSP_SETTLEMENT_STORAGE_KEY) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveTaxSettlements(list) {
+      try {
+        localStorage.setItem(GSP_SETTLEMENT_STORAGE_KEY, JSON.stringify(list));
+      } catch (e) {}
+    }
+
+    function getIndianFinancialYear(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = dateObj.getMonth();
+      const startYear = m >= 3 ? y : y - 1;
+      const endShort = String((startYear + 1) % 100).padStart(2, '0');
+      const fy = `FY ${startYear}-${endShort}`;
+      const quarter = m >= 3 && m <= 5 ? 'Q1 (Apr-Jun)' : (m >= 6 && m <= 8 ? 'Q2 (Jul-Sep)' : (m >= 9 && m <= 11 ? 'Q3 (Oct-Dec)' : 'Q4 (Jan-Mar)'));
+      return { fy, quarter };
+    }
+
+    function detectPlaceOfSupply(stateOrLoc) {
+      const loc = String(stateOrLoc || '').trim().toLowerCase();
+      if (!loc) return 'Check State';
+      const mhTokens = ['maharashtra', 'mumbai', 'pune', 'nagpur', 'nashik', 'aurangabad', 'chhatrapati sambhajinagar', 'ahmednagar', 'ahilyanagar', 'shrirampur', 'thane', 'navi mumbai', 'kolhapur', 'solapur', 'amravati', 'sangli', 'satara', 'jalgaon', 'akola', 'latur', 'nanded', 'wardha'];
+      if (mhTokens.some(tok => loc.includes(tok))) return 'Maharashtra (CGST 9% + SGST 9%)';
+      return 'Outside MH (IGST 18%)';
+    }
+
+    function isManualGrantEntry(paymentObj, amountNum) {
+      const code = String((paymentObj && paymentObj.codeUsed) || '').trim().toUpperCase();
+      if (amountNum <= 0) return true;
+      if (code.includes('MANUAL') || code.includes('TEACHER') || code.includes('FREE') || code.includes('COMP')) return true;
+      return false;
+    }
+
+    function collectSalesTaxDataset() {
+      const fyFilter = state.taxFyFilter || 'FY 2026-27';
+      const priceFilter = state.taxPriceFilter || 'ALL';
+      const fromDate = state.taxFromDate || '';
+      const toDate = state.taxToDate || '';
+      const query = String(state.taxSearch || '').trim().toLowerCase();
+      const gstInclusive = state.taxGstMode === 'inclusive_18';
+
+      const allPaid = [];
+      const allGrants = [];
+      const allPriceSet = new Set();
+
+      Object.entries(state.studentRecords || {}).forEach(([recordKey, rec]) => {
+        if (!rec) return;
+        const payments = Array.isArray(rec.paymentHistory) ? rec.paymentHistory : [];
+        payments.forEach((p, pIdx) => {
+          if (!p) return;
+          const unitPrice = Math.max(0, Number(p.amount) || 0);
+          const rawDate = p.unlockedAt ? new Date(p.unlockedAt) : new Date(0);
+          const validDate = !isNaN(rawDate.getTime()) && rawDate.getTime() > 0 ? rawDate : new Date();
+          const { fy, quarter } = getIndianFinancialYear(validDate);
+          const dateIso = validDate.toISOString().slice(0, 10);
+          const dateIst = validDate.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+          const testId = String(p.testId || '').trim();
+          const testTitle = String(p.testTitle || testId || 'Untitled Test').trim();
+          const matchedTest = tests.find(t => t.id === testId || t.title === testTitle);
+          const examTrack = matchedTest ? (matchedTest.category || matchedTest.exam || 'General') : (testTitle.startsWith('[Event]') ? 'Event' : 'General');
+          const manual = isManualGrantEntry(p, unitPrice);
+          const isRefunded = !manual && String(p.status || '').toLowerCase() === 'refunded';
+          const refundAmt = isRefunded ? Math.min(unitPrice, Math.max(0, Number(p.refundAmount) || unitPrice)) : 0;
+          const netCollected = Number((unitPrice - refundAmt).toFixed(2));
+          const taxableVal = gstInclusive && !manual ? Number((netCollected / 1.18).toFixed(2)) : netCollected;
+          const outputGst = gstInclusive && !manual ? Number((netCollected - taxableVal).toFixed(2)) : 0;
+          // Razorpay retains original gateway fee and GST on normal refunds
+          const rzpFee = manual ? 0 : Number((unitPrice * 0.02).toFixed(2));
+          const rzpGst = manual ? 0 : Number((rzpFee * 0.18).toFixed(2));
+          const billingState = String(p.billingState || rec.location || '').trim();
+          const entry = {
+            recordKey,
+            pIdx,
+            dateMs: validDate.getTime(),
+            dateIso,
+            dateIst,
+            fy,
+            quarter,
+            studentName: String(rec.name || '').trim() || 'Student',
+            email: String(rec.email || recordKey || '').trim().toLowerCase(),
+            phone: String(rec.phone || '').trim(),
+            college: String(rec.college || '').trim(),
+            billingState,
+            placeOfSupply: detectPlaceOfSupply(billingState),
+            testId: testId || testTitle,
+            testTitle,
+            examTrack,
+            unitPrice,
+            isRefunded,
+            refundAmt,
+            refundedAt: String(p.refundedAt || '').trim(),
+            netCollected,
+            taxableVal,
+            outputGst,
+            rzpFee,
+            rzpGst,
+            orderId: String(p.orderId || '').trim(),
+            paymentId: String(p.codeUsed || (manual ? 'TEACHER-MANUAL' : 'RAZORPAY-VERIFIED')).trim(),
+            entryType: manual ? 'Manual Grant (Non-Taxable)' : (isRefunded ? 'Refunded (Credit Note)' : 'Paid Order')
+          };
+          if (manual) {
+            allGrants.push(entry);
+          } else {
+            allPriceSet.add(unitPrice);
+            allPaid.push(entry);
+          }
+        });
+      });
+
+      const matchesFilter = row => {
+        if (fyFilter !== 'ALL' && row.fy !== fyFilter) return false;
+        if (priceFilter !== 'ALL' && String(row.unitPrice) !== String(priceFilter)) return false;
+        if (fromDate && row.dateIso < fromDate) return false;
+        if (toDate && row.dateIso > toDate) return false;
+        if (query) {
+          const hay = `${row.studentName} ${row.email} ${row.phone} ${row.college} ${row.billingState} ${row.testTitle} ${row.testId} ${row.orderId} ${row.paymentId}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      };
+
+      const filteredPaid = allPaid.filter(matchesFilter).sort((a, b) => a.dateMs - b.dateMs);
+      const filteredGrants = allGrants.filter(r => {
+        if (fyFilter !== 'ALL' && r.fy !== fyFilter) return false;
+        if (fromDate && r.dateIso < fromDate) return false;
+        if (toDate && r.dateIso > toDate) return false;
+        if (query) {
+          const hay = `${r.studentName} ${r.email} ${r.testTitle} ${r.paymentId}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      }).sort((a, b) => a.dateMs - b.dateMs);
+
+      const fyCode = fyFilter === 'ALL' ? 'ALL' : fyFilter.replace(/[^0-9]/g, '').slice(2);
+      let cnSeq = 0;
+      filteredPaid.forEach((row, i) => {
+        row.refNo = `GSP-${fyCode}-${String(i + 1).padStart(5, '0')}`;
+        if (row.isRefunded) {
+          cnSeq += 1;
+          row.creditNoteRef = `GSP-CN-${fyCode}-${String(cnSeq).padStart(4, '0')}`;
+        } else {
+          row.creditNoteRef = '';
+        }
+      });
+
+      const byTestPrice = new Map();
+      filteredPaid.forEach(row => {
+        const key = `${row.testId}__${row.unitPrice}`;
+        if (!byTestPrice.has(key)) {
+          byTestPrice.set(key, {
+            testId: row.testId,
+            testTitle: row.testTitle,
+            examTrack: row.examTrack,
+            unitPrice: row.unitPrice,
+            unitsSold: 0,
+            refundedUnits: 0,
+            grossRevenue: 0,
+            refundsTotal: 0,
+            netCollected: 0,
+            taxableValue: 0,
+            outputGst: 0,
+            rzpFee: 0,
+            rzpGst: 0,
+            lastSaleDate: row.dateIso
+          });
+        }
+        const agg = byTestPrice.get(key);
+        agg.unitsSold += 1;
+        if (row.isRefunded) agg.refundedUnits += 1;
+        agg.grossRevenue = Number((agg.grossRevenue + row.unitPrice).toFixed(2));
+        agg.refundsTotal = Number((agg.refundsTotal + row.refundAmt).toFixed(2));
+        agg.netCollected = Number((agg.netCollected + row.netCollected).toFixed(2));
+        agg.taxableValue = Number((agg.taxableValue + row.taxableVal).toFixed(2));
+        agg.outputGst = Number((agg.outputGst + row.outputGst).toFixed(2));
+        agg.rzpFee = Number((agg.rzpFee + row.rzpFee).toFixed(2));
+        agg.rzpGst = Number((agg.rzpGst + row.rzpGst).toFixed(2));
+        if (row.dateIso > agg.lastSaleDate) agg.lastSaleDate = row.dateIso;
+      });
+
+      const testSummary = Array.from(byTestPrice.values()).sort((a, b) => b.netCollected - a.netCollected || b.unitsSold - a.unitsSold);
+
+      const expenses = loadTaxExpenses().filter(ex => {
+        if (!ex) return false;
+        const d = ex.date ? new Date(ex.date) : new Date();
+        const { fy } = getIndianFinancialYear(!isNaN(d.getTime()) ? d : new Date());
+        if (fyFilter !== 'ALL' && fy !== fyFilter) return false;
+        if (fromDate && ex.date && ex.date < fromDate) return false;
+        if (toDate && ex.date && ex.date > toDate) return false;
+        return true;
+      });
+
+      const settlements = loadTaxSettlements().filter(st => {
+        if (!st) return false;
+        const d = st.date ? new Date(st.date) : new Date();
+        const { fy } = getIndianFinancialYear(!isNaN(d.getTime()) ? d : new Date());
+        if (fyFilter !== 'ALL' && fy !== fyFilter) return false;
+        return true;
+      });
+
+      const expenseBaseTotal = Number(expenses.reduce((s, e) => s + (Number(e.baseAmount) || 0), 0).toFixed(2));
+      const expenseGstItcTotal = Number(expenses.reduce((s, e) => s + (Number(e.gstAmount) || 0), 0).toFixed(2));
+      const settlementBankTotal = Number(settlements.reduce((s, x) => s + (Number(x.settledAmount) || 0), 0).toFixed(2));
+
+      const uniqueBuyers = new Set(filteredPaid.filter(r => !r.isRefunded).map(r => r.email).filter(Boolean)).size;
+      const grossTotal = Number(filteredPaid.reduce((s, r) => s + r.unitPrice, 0).toFixed(2));
+      const refundsTotal = Number(filteredPaid.reduce((s, r) => s + r.refundAmt, 0).toFixed(2));
+      const netCollectedTotal = Number((grossTotal - refundsTotal).toFixed(2));
+      const taxableTotal = Number(filteredPaid.reduce((s, r) => s + r.taxableVal, 0).toFixed(2));
+      const outputGstTotal = Number(filteredPaid.reduce((s, r) => s + r.outputGst, 0).toFixed(2));
+      const rzpFeeTotal = Number(filteredPaid.reduce((s, r) => s + r.rzpFee, 0).toFixed(2));
+      const rzpGstTotal = Number(filteredPaid.reduce((s, r) => s + r.rzpGst, 0).toFixed(2));
+      const totalItc = Number((rzpGstTotal + expenseGstItcTotal).toFixed(2));
+      const netGstCash = Math.max(0, Number((outputGstTotal - totalItc).toFixed(2)));
+      const estTaxableProfit = Number((taxableTotal - rzpFeeTotal - expenseBaseTotal).toFixed(2));
+
+      return {
+        fyFilter,
+        priceFilter,
+        fromDate,
+        toDate,
+        query,
+        gstInclusive,
+        availablePrices: Array.from(allPriceSet).sort((a, b) => a - b),
+        testSummary,
+        paidRows: filteredPaid,
+        refundRows: filteredPaid.filter(r => r.isRefunded),
+        grantRows: filteredGrants,
+        expenses,
+        settlements,
+        totals: {
+          paidOrders: filteredPaid.length,
+          refundedOrders: filteredPaid.filter(r => r.isRefunded).length,
+          uniqueBuyers,
+          manualGrants: filteredGrants.length,
+          grossTotal,
+          refundsTotal,
+          netCollectedTotal,
+          taxableTotal,
+          outputGstTotal,
+          rzpFeeTotal,
+          rzpGstTotal,
+          expenseBaseTotal,
+          expenseGstItcTotal,
+          totalItc,
+          netGstCash,
+          estTaxableProfit,
+          settlementBankTotal
+        }
+      };
+    }
+
+    function fmtInr(num) {
+      return Number(num || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+
+    function exportSalesTaxExcel() {
+      const ds = collectSalesTaxDataset();
+      if (typeof XLSX === 'undefined' || !XLSX.utils) {
+        exportSalesTaxCsv();
+        state.toastMessage = 'Excel library is still loading — exported full CSV ledger instead.';
+        render();
+        return;
+      }
+      const summaryRows = [
+        { Metric: 'Enterprise Name', Value: 'GALATI SE PROFESSOR' },
+        { Metric: 'Udyam Registration Number', Value: 'UDYAM-MH-01-0331620' },
+        { Metric: 'NIC 2008 Code', Value: '85492 - Professional examination review courses' },
+        { Metric: 'GST SAC Code (when applicable)', Value: '999293 - Commercial training and coaching services (18%)' },
+        { Metric: 'Selected Period', Value: ds.fyFilter },
+        { Metric: 'GST Calculation Mode', Value: ds.gstInclusive ? 'GST-Inclusive (18% inside price)' : 'Pre-GST / Under Rs 20 Lakh Threshold' },
+        { Metric: 'Total Paid Orders (incl. refunded)', Value: ds.totals.paidOrders },
+        { Metric: 'Refunded Orders (Credit Notes)', Value: ds.totals.refundedOrders },
+        { Metric: 'Unique Active Paying Students', Value: ds.totals.uniqueBuyers },
+        { Metric: 'Complimentary / Manual Grants (Non-Taxable)', Value: ds.totals.manualGrants },
+        { Metric: 'Gross Collections (INR)', Value: ds.totals.grossTotal },
+        { Metric: 'Less: Refunds / Credit Notes (INR)', Value: ds.totals.refundsTotal },
+        { Metric: 'Net Collections After Refunds (INR)', Value: ds.totals.netCollectedTotal },
+        { Metric: 'Taxable Revenue (INR)', Value: ds.totals.taxableTotal },
+        { Metric: 'Output GST 18% (INR)', Value: ds.totals.outputGstTotal },
+        { Metric: 'Est. Razorpay Fee 2% (INR)', Value: ds.totals.rzpFeeTotal },
+        { Metric: 'Est. GST on Razorpay Fee 18% ITC (INR)', Value: ds.totals.rzpGstTotal },
+        { Metric: 'Logged Business Expenses Base (INR)', Value: ds.totals.expenseBaseTotal },
+        { Metric: 'Logged Business Expense GST ITC (INR)', Value: ds.totals.expenseGstItcTotal },
+        { Metric: 'Net Cash GST Payable After All ITC (INR)', Value: ds.totals.netGstCash },
+        { Metric: 'Est. Net Taxable Business Profit (INR)', Value: ds.totals.estTaxableProfit },
+        { Metric: 'Reconciled Bank Settlements Logged (INR)', Value: ds.totals.settlementBankTotal }
+      ];
+
+      const testSheetRows = ds.testSummary.length
+        ? ds.testSummary.map(r => ({
+            Test_ID: r.testId,
+            Test_Title: r.testTitle,
+            Exam: r.examTrack,
+            Unit_Price_INR: r.unitPrice,
+            Gross_Units_Bought: r.unitsSold,
+            Refunded_Units: r.refundedUnits,
+            Net_Units: r.unitsSold - r.refundedUnits,
+            Gross_Revenue_INR: r.grossRevenue,
+            Refunds_INR: r.refundsTotal,
+            Net_Collections_INR: r.netCollected,
+            Taxable_Value_INR: r.taxableValue,
+            Output_GST_18_INR: r.outputGst,
+            Est_Razorpay_Fee_2pct_INR: r.rzpFee,
+            Est_GST_On_RZP_Fee_INR: r.rzpGst,
+            Net_Before_Expenses_IT_INR: Number((r.taxableValue - r.rzpFee).toFixed(2)),
+            Last_Sale_Date: r.lastSaleDate
+          }))
+        : [{ Test_ID: '', Test_Title: 'No paid test sales in selected filter', Exam: '', Unit_Price_INR: 0, Gross_Units_Bought: 0, Net_Collections_INR: 0 }];
+
+      const ledgerSheetRows = ds.paidRows.length
+        ? ds.paidRows.map(r => ({
+            Ref_No: r.refNo,
+            Credit_Note_Ref: r.creditNoteRef,
+            Status: r.isRefunded ? 'Refunded' : 'Paid',
+            Date_IST: r.dateIst,
+            FY: r.fy,
+            Quarter: r.quarter,
+            Student_Name: r.studentName,
+            Email: r.email,
+            Phone: r.phone,
+            College: r.college,
+            Billing_State: r.billingState,
+            Place_Of_Supply: r.placeOfSupply,
+            Exam: r.examTrack,
+            Test_ID: r.testId,
+            Test_Title: r.testTitle,
+            Unit_Price_INR: r.unitPrice,
+            Refund_INR: r.refundAmt,
+            Net_Collected_INR: r.netCollected,
+            Taxable_Value_INR: r.taxableVal,
+            Output_GST_18_INR: r.outputGst,
+            Est_RZP_Fee_2pct_INR: r.rzpFee,
+            Est_RZP_GST_ITC_INR: r.rzpGst,
+            Order_ID: r.orderId,
+            Razorpay_Payment_ID: r.paymentId
+          }))
+        : [{ Ref_No: '', Student_Name: 'No paid orders in selected filter' }];
+
+      const refundSheetRows = ds.refundRows.length
+        ? ds.refundRows.map(r => ({
+            Credit_Note_Ref: r.creditNoteRef,
+            Original_Ref_No: r.refNo,
+            Refunded_At: r.refundedAt,
+            Student_Name: r.studentName,
+            Email: r.email,
+            Test_Title: r.testTitle,
+            Refund_Amount_INR: r.refundAmt,
+            Razorpay_Payment_ID: r.paymentId
+          }))
+        : [{ Credit_Note_Ref: 'No refunds recorded in selected period' }];
+
+      const expenseSheetRows = ds.expenses.length
+        ? ds.expenses.map(e => ({
+            Date: e.date,
+            Category: e.category,
+            Vendor: e.vendor,
+            Vendor_GSTIN: e.gstin || '',
+            Invoice_Ref: e.invoiceRef || '',
+            Base_Amount_INR: Number(e.baseAmount) || 0,
+            GST_Paid_ITC_INR: Number(e.gstAmount) || 0,
+            Total_Paid_INR: Number(((Number(e.baseAmount) || 0) + (Number(e.gstAmount) || 0)).toFixed(2))
+          }))
+        : [{ Category: 'No expenses logged yet' }];
+
+      const grantSheetRows = ds.grantRows.length
+        ? ds.grantRows.map(r => ({
+            Date_IST: r.dateIst,
+            FY: r.fy,
+            Student_Name: r.studentName,
+            Email: r.email,
+            Phone: r.phone,
+            Test_ID: r.testId,
+            Test_Title: r.testTitle,
+            Recorded_Amount_INR: r.unitPrice,
+            Grant_Tag: r.paymentId,
+            Note: 'Excluded from taxable gross turnover'
+          }))
+        : [{ Note: 'No complimentary or manual grants recorded in selected filter' }];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), 'Summary');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(testSheetRows), 'Test_Wise_Sales');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ledgerSheetRows), 'Student_Sales_Ledger');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(refundSheetRows), 'Refunds_Credit_Notes');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(expenseSheetRows), 'Expenses_ITC');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(grantSheetRows), 'Manual_Grants_NonTax');
+      const safePeriod = ds.fyFilter.replace(/[^A-Za-z0-9_-]+/g, '_');
+      XLSX.writeFile(wb, `Galati_Se_Professor_IncomeTax_Sales_${safePeriod}.xlsx`);
+      state.toastMessage = `Downloaded 6-sheet Income Tax Excel (${ds.totals.paidOrders} orders, ${ds.expenses.length} expenses).`;
+      render();
+    }
+
+    function exportSalesTaxCsv() {
+      const ds = collectSalesTaxDataset();
+      const headers = ['Ref_No', 'Credit_Note_Ref', 'Status', 'Date_IST', 'FY', 'Quarter', 'Student_Name', 'Email', 'Phone', 'College', 'Billing_State', 'Place_Of_Supply', 'Test_ID', 'Test_Title', 'Unit_Price_INR', 'Refund_INR', 'Net_Collected_INR', 'Taxable_Value_INR', 'Output_GST_18_INR', 'Est_RZP_Fee_2pct_INR', 'Est_RZP_GST_ITC_INR', 'Order_ID', 'Razorpay_Payment_ID'];
+      const esc = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      const lines = [headers.join(',')];
+      ds.paidRows.forEach(r => {
+        lines.push([r.refNo, r.creditNoteRef, r.isRefunded ? 'Refunded' : 'Paid', r.dateIst, r.fy, r.quarter, r.studentName, r.email, r.phone, r.college, r.billingState, r.placeOfSupply, r.testId, r.testTitle, r.unitPrice, r.refundAmt, r.netCollected, r.taxableVal, r.outputGst, r.rzpFee, r.rzpGst, r.orderId, r.paymentId].map(esc).join(','));
+      });
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Galati_Se_Professor_Sales_${ds.fyFilter.replace(/[^A-Za-z0-9_-]+/g, '_')}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function renderSalesTaxTab() {
+      const ds = collectSalesTaxDataset();
+      const thresholdPct = Math.min(100, Number(((ds.totals.netCollectedTotal / 2000000) * 100).toFixed(1)));
+      const barColor = ds.totals.netCollectedTotal >= 2000000 ? 'bg-rose-600' : (ds.totals.netCollectedTotal >= 1500000 ? 'bg-amber-500' : 'bg-emerald-600');
+      const thresholdNote = ds.totals.netCollectedTotal >= 2000000
+        ? 'Above ₹20,00,000 Maharashtra service threshold — ensure GST registration (SAC 999293) is active.'
+        : (ds.totals.netCollectedTotal >= 1500000
+            ? 'Approaching ₹20,00,000 threshold (above ₹15 lakh) — apply for GST registration ahead of crossing.'
+            : 'Under ₹20,00,000 Maharashtra PAN-wide GST service threshold.');
+
+      const testRowsHtml = ds.testSummary.length === 0
+        ? '<tr><td colspan="8" class="p-6 text-center text-xs text-slate-500">No paid test sales match this filter yet. Once students buy tests via Razorpay, each test and price tier (for example ₹19 × 1,000) rolls up here automatically.</td></tr>'
+        : ds.testSummary.map(r => `
+            <tr class="border-t border-slate-100 hover:bg-slate-50/70">
+              <td class="py-2.5 px-3 font-semibold text-slate-900">${escapeAttr(r.testTitle)}<span class="block text-[10px] font-normal text-slate-400">${escapeAttr(r.examTrack)}</span></td>
+              <td class="py-2.5 px-3 text-right font-semibold text-slate-800">₹${fmtInr(r.unitPrice)}</td>
+              <td class="py-2.5 px-3 text-right font-bold text-indigo-700">${r.unitsSold.toLocaleString('en-IN')}</td>
+              <td class="py-2.5 px-3 text-right text-rose-700">${r.refundedUnits}</td>
+              <td class="py-2.5 px-3 text-right font-bold text-emerald-700">₹${fmtInr(r.netCollected)}</td>
+              <td class="py-2.5 px-3 text-right text-slate-600">₹${fmtInr(Number((r.rzpFee + r.rzpGst).toFixed(2)))}</td>
+              <td class="py-2.5 px-3 text-right font-semibold text-slate-900">₹${fmtInr(Number((r.taxableValue - r.rzpFee).toFixed(2)))}</td>
+              <td class="py-2.5 px-3 text-right text-xs text-slate-500">${escapeAttr(r.lastSaleDate)}</td>
+            </tr>
+          `).join('');
+
+      const previewRows = ds.paidRows.slice().reverse().slice(0, 250);
+      const ledgerRowsHtml = previewRows.length === 0
+        ? '<tr><td colspan="8" class="p-6 text-center text-xs text-slate-500">No student purchase entries in this filter.</td></tr>'
+        : previewRows.map(r => `
+            <tr class="border-t border-slate-100 hover:bg-slate-50/70 text-xs ${r.isRefunded ? 'bg-rose-50/40' : ''}">
+              <td class="py-2 px-3 font-mono text-[11px] text-slate-600">${escapeAttr(r.refNo)}${r.creditNoteRef ? `<span class="block text-[10px] text-rose-700">${escapeAttr(r.creditNoteRef)}</span>` : ''}</td>
+              <td class="py-2 px-3 text-slate-600 whitespace-nowrap">${escapeAttr(r.dateIst)}</td>
+              <td class="py-2 px-3 text-slate-900 font-semibold">${escapeAttr(r.studentName)}<span class="block text-[10px] font-normal text-slate-500">${escapeAttr(r.email)}${r.phone ? ` · ${escapeAttr(r.phone)}` : ''}</span></td>
+              <td class="py-2 px-3 text-slate-700">${escapeAttr(r.testTitle)}</td>
+              <td class="py-2 px-3 text-right font-bold ${r.isRefunded ? 'line-through text-rose-700' : 'text-emerald-700'}">₹${fmtInr(r.unitPrice)}</td>
+              <td class="py-2 px-3 text-[11px] text-slate-600">${escapeAttr(r.placeOfSupply)}</td>
+              <td class="py-2 px-3 font-mono text-[11px] text-slate-500">${escapeAttr(r.paymentId)}</td>
+              <td class="py-2 px-3 text-right">
+                <button type="button" class="tax-toggle-refund-btn px-2 py-1 rounded-lg text-[10px] font-bold border ${r.isRefunded ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-700'}" data-rec-key="${escapeAttr(r.recordKey)}" data-p-idx="${r.pIdx}">${r.isRefunded ? 'Restore Paid' : 'Mark Refund'}</button>
+              </td>
+            </tr>
+          `).join('');
+
+      const expenseRowsHtml = ds.expenses.length === 0
+        ? '<tr><td colspan="6" class="p-4 text-center text-xs text-slate-500">No business expenses logged yet. Add Supabase, Gemini API, domain, ad spend, or CA bills above to include them in Expenses_ITC.</td></tr>'
+        : ds.expenses.map(ex => `
+            <tr class="border-t border-slate-100 text-xs">
+              <td class="py-2 px-3 text-slate-600 whitespace-nowrap">${escapeAttr(ex.date)}</td>
+              <td class="py-2 px-3 font-semibold text-slate-800">${escapeAttr(ex.category)}</td>
+              <td class="py-2 px-3 text-slate-700">${escapeAttr(ex.vendor)}${ex.gstin ? `<span class="block font-mono text-[10px] text-slate-400">${escapeAttr(ex.gstin)}</span>` : ''}</td>
+              <td class="py-2 px-3 text-right text-slate-800">₹${fmtInr(ex.baseAmount)}</td>
+              <td class="py-2 px-3 text-right text-indigo-700">₹${fmtInr(ex.gstAmount)}</td>
+              <td class="py-2 px-3 text-right"><button type="button" class="tax-del-expense-btn text-[11px] font-semibold text-rose-600 hover:underline" data-exp-id="${escapeAttr(ex.id)}">Remove</button></td>
+            </tr>
+          `).join('');
+
+      const settlementRowsHtml = ds.settlements.length === 0
+        ? '<p class="text-[11px] text-slate-500 mt-2">No bank settlement UTRs logged yet for this period.</p>'
+        : `<div class="mt-2 space-y-1">${ds.settlements.map(st => `
+            <div class="flex items-center justify-between text-xs bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-200">
+              <span><strong>${escapeAttr(st.date)}</strong> · UTR: <span class="font-mono">${escapeAttr(st.utr)}</span></span>
+              <span class="flex items-center gap-2"><strong class="text-emerald-700">₹${fmtInr(st.settledAmount)}</strong><button type="button" class="tax-del-settlement-btn text-[10px] text-rose-600 font-semibold" data-st-id="${escapeAttr(st.id)}">Remove</button></span>
+            </div>
+          `).join('')}</div>`;
+
+      return `
+        <div class="space-y-5">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900">Sales, Refunds, Expenses &amp; Income Tax Register</h2>
+                <p class="text-xs text-slate-500">GALATI SE PROFESSOR · UDYAM-MH-01-0331620 · NIC 85492 · SAC 999293 (when GST applies)</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="export-tax-xlsx-btn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition">Download 6-Sheet Tax Excel (.xlsx)</button>
+                <button id="export-tax-csv-btn" type="button" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">Download CSV</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-6 gap-2.5 mb-4">
+              <label class="text-[11px] font-semibold text-slate-600">Financial Year
+                <select id="tax-fy-select" class="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+                  ${['FY 2026-27', 'FY 2027-28', 'FY 2025-26', 'ALL'].map(fy => `<option value="${fy}" ${ds.fyFilter === fy ? 'selected' : ''}>${fy === 'ALL' ? 'All Time' : fy}</option>`).join('')}
+                </select>
+              </label>
+              <label class="text-[11px] font-semibold text-slate-600">Price Tier
+                <select id="tax-price-select" class="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+                  <option value="ALL" ${ds.priceFilter === 'ALL' ? 'selected' : ''}>All Prices</option>
+                  ${ds.availablePrices.map(pr => `<option value="${pr}" ${String(ds.priceFilter) === String(pr) ? 'selected' : ''}>₹${fmtInr(pr)} tests</option>`).join('')}
+                </select>
+              </label>
+              <label class="text-[11px] font-semibold text-slate-600">Tax Mode
+                <select id="tax-gst-select" class="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+                  <option value="pre_gst" ${!ds.gstInclusive ? 'selected' : ''}>Pre-GST (&lt; ₹20L)</option>
+                  <option value="inclusive_18" ${ds.gstInclusive ? 'selected' : ''}>18% GST Inclusive</option>
+                </select>
+              </label>
+              <label class="text-[11px] font-semibold text-slate-600">From Date
+                <input id="tax-from-input" type="date" value="${escapeAttr(ds.fromDate)}" class="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white" />
+              </label>
+              <label class="text-[11px] font-semibold text-slate-600">To Date
+                <input id="tax-to-input" type="date" value="${escapeAttr(ds.toDate)}" class="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white" />
+              </label>
+              <label class="text-[11px] font-semibold text-slate-600">Search Student / ID
+                <input id="tax-search-input" type="text" placeholder="Name, email, pay_..." value="${escapeAttr(ds.query)}" class="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white" />
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <p class="text-[10px] font-bold uppercase text-slate-500">Paid / Refunded</p>
+                <p class="text-xl font-bold text-slate-900 mt-0.5">${ds.totals.paidOrders.toLocaleString('en-IN')} / ${ds.totals.refundedOrders}</p>
+                <p class="text-[11px] text-slate-500">${ds.totals.uniqueBuyers.toLocaleString('en-IN')} buyers · ${ds.totals.manualGrants} free grants</p>
+              </div>
+              <div class="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3">
+                <p class="text-[10px] font-bold uppercase text-emerald-800">Net Collections</p>
+                <p class="text-xl font-bold text-emerald-800 mt-0.5">₹${fmtInr(ds.totals.netCollectedTotal)}</p>
+                <p class="text-[11px] text-emerald-700">Gross ₹${fmtInr(ds.totals.grossTotal)} − Refunds ₹${fmtInr(ds.totals.refundsTotal)}</p>
+              </div>
+              <div class="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3">
+                <p class="text-[10px] font-bold uppercase text-indigo-800">Fees &amp; Expenses</p>
+                <p class="text-xl font-bold text-indigo-800 mt-0.5">₹${fmtInr(Number((ds.totals.rzpFeeTotal + ds.totals.expenseBaseTotal).toFixed(2)))}</p>
+                <p class="text-[11px] text-indigo-700">Total GST ITC: ₹${fmtInr(ds.totals.totalItc)}</p>
+              </div>
+              <div class="rounded-xl bg-amber-50/70 border border-amber-200 p-3">
+                <p class="text-[10px] font-bold uppercase text-amber-900">Est. Taxable Profit</p>
+                <p class="text-xl font-bold text-amber-900 mt-0.5">₹${fmtInr(ds.totals.estTaxableProfit)}</p>
+                <p class="text-[11px] text-amber-800">Net GST cash: ₹${fmtInr(ds.totals.netGstCash)}</p>
+              </div>
+            </div>
+
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="font-semibold text-slate-700">Maharashtra ₹20,00,000 GST Threshold Tracker</span>
+                <span class="font-bold text-slate-900">₹${fmtInr(ds.totals.netCollectedTotal)} / ₹20,00,000 (${thresholdPct}%)</span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                <div class="${barColor} h-2.5 rounded-full" style="width:${thresholdPct}%"></div>
+              </div>
+              <p class="text-[11px] text-slate-600 mt-1.5">${thresholdNote}</p>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-900">Sales Count by Test &amp; Price Tier</h3>
+              <span class="text-xs text-slate-500">${ds.testSummary.length} tier row(s)</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs">
+                <thead class="bg-slate-50 text-slate-600 text-[11px] uppercase">
+                  <tr>
+                    <th class="text-left py-2.5 px-3">Test Title</th>
+                    <th class="text-right py-2.5 px-3">Unit Price</th>
+                    <th class="text-right py-2.5 px-3">Times Bought</th>
+                    <th class="text-right py-2.5 px-3">Refunded</th>
+                    <th class="text-right py-2.5 px-3">Net Sales</th>
+                    <th class="text-right py-2.5 px-3">Est. RZP + GST</th>
+                    <th class="text-right py-2.5 px-3">Net Pre-Exp</th>
+                    <th class="text-right py-2.5 px-3">Last Sale</th>
+                  </tr>
+                </thead>
+                <tbody>${testRowsHtml}</tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-900">Business Expenses &amp; GST ITC Log</h3>
+              <span class="text-xs text-slate-500">Base: ₹${fmtInr(ds.totals.expenseBaseTotal)} · GST ITC: ₹${fmtInr(ds.totals.expenseGstItcTotal)}</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-6 gap-2">
+              <input id="exp-date" type="date" value="${new Date().toISOString().slice(0, 10)}" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs" />
+              <select id="exp-cat" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+                <option value="Hosting / Supabase">Hosting / Supabase</option>
+                <option value="AI / Gemini API">AI / Gemini API</option>
+                <option value="Domain / Email">Domain / Email</option>
+                <option value="Meta / Google Ads">Meta / Google Ads</option>
+                <option value="Content / Contractors">Content / Contractors</option>
+                <option value="CA / Legal / Fees">CA / Legal / Fees</option>
+                <option value="Equipment / Other">Equipment / Other</option>
+              </select>
+              <input id="exp-vendor" type="text" placeholder="Vendor (e.g. Supabase)" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs" />
+              <input id="exp-gstin" type="text" placeholder="Vendor GSTIN (optional)" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs" />
+              <input id="exp-base" type="number" min="0" step="0.01" placeholder="Base ₹" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs" />
+              <div class="flex gap-1.5">
+                <input id="exp-gst" type="number" min="0" step="0.01" placeholder="GST ₹" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs" />
+                <button id="exp-add-btn" type="button" class="px-3 py-1.5 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-bold shrink-0">Add</button>
+              </div>
+            </div>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-xs">
+                <thead class="bg-slate-50 text-slate-600 text-[11px] uppercase">
+                  <tr>
+                    <th class="text-left py-2 px-3">Date</th>
+                    <th class="text-left py-2 px-3">Category</th>
+                    <th class="text-left py-2 px-3">Vendor / GSTIN</th>
+                    <th class="text-right py-2 px-3">Base ₹</th>
+                    <th class="text-right py-2 px-3">GST ITC ₹</th>
+                    <th class="text-right py-2 px-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody>${expenseRowsHtml}</tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h3 class="text-sm font-bold text-slate-900">Razorpay Bank Settlement UTR Check</h3>
+              <span class="text-xs text-slate-600">Bank settled logged: <strong>₹${fmtInr(ds.totals.settlementBankTotal)}</strong></span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <input id="st-date" type="date" value="${new Date().toISOString().slice(0, 10)}" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs" />
+              <input id="st-utr" type="text" placeholder="Bank UTR / Settlement ID" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs" />
+              <input id="st-amt" type="number" min="0" step="0.01" placeholder="Net credited to bank ₹" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs" />
+              <button id="st-add-btn" type="button" class="px-3 py-1.5 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-bold">Log Settlement</button>
+            </div>
+            ${settlementRowsHtml}
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-900">Student Purchase Ledger</h3>
+              <span class="text-xs text-slate-500">Showing ${previewRows.length} of ${ds.paidRows.length} order(s) (Excel exports all ${ds.paidRows.length})</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs">
+                <thead class="bg-slate-50 text-slate-600 text-[11px] uppercase">
+                  <tr>
+                    <th class="text-left py-2.5 px-3">Ref / CN</th>
+                    <th class="text-left py-2.5 px-3">Date (IST)</th>
+                    <th class="text-left py-2.5 px-3">Student</th>
+                    <th class="text-left py-2.5 px-3">Test</th>
+                    <th class="text-right py-2.5 px-3">Amount</th>
+                    <th class="text-left py-2.5 px-3">Place of Supply</th>
+                    <th class="text-left py-2.5 px-3">Payment ID</th>
+                    <th class="text-right py-2.5 px-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody>${ledgerRowsHtml}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function attachSalesTaxListeners() {
+      const fyEl = document.getElementById('tax-fy-select');
+      const prEl = document.getElementById('tax-price-select');
+      const gstEl = document.getElementById('tax-gst-select');
+      const fromEl = document.getElementById('tax-from-input');
+      const toEl = document.getElementById('tax-to-input');
+      const searchEl = document.getElementById('tax-search-input');
+      const xlsxBtn = document.getElementById('export-tax-xlsx-btn');
+      const csvBtn = document.getElementById('export-tax-csv-btn');
+      if (fyEl) fyEl.addEventListener('change', () => { state.taxFyFilter = fyEl.value; render(); });
+      if (prEl) prEl.addEventListener('change', () => { state.taxPriceFilter = prEl.value; render(); });
+      if (gstEl) gstEl.addEventListener('change', () => { state.taxGstMode = gstEl.value; render(); });
+      if (fromEl) fromEl.addEventListener('change', () => { state.taxFromDate = fromEl.value; render(); });
+      if (toEl) toEl.addEventListener('change', () => { state.taxToDate = toEl.value; render(); });
+      if (searchEl) searchEl.addEventListener('input', () => { state.taxSearch = searchEl.value; render(); });
+      if (xlsxBtn) xlsxBtn.addEventListener('click', exportSalesTaxExcel);
+      if (csvBtn) csvBtn.addEventListener('click', exportSalesTaxCsv);
+
+      document.querySelectorAll('.tax-toggle-refund-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const rk = btn.dataset.recKey;
+          const idx = Number(btn.dataset.pIdx);
+          const rec = state.studentRecords && state.studentRecords[rk];
+          if (!rec || !Array.isArray(rec.paymentHistory) || !rec.paymentHistory[idx]) return;
+          const item = rec.paymentHistory[idx];
+          if (String(item.status || '').toLowerCase() === 'refunded') {
+            item.status = 'Paid';
+            item.refundAmount = 0;
+            item.refundedAt = '';
+            state.toastMessage = 'Order restored to Paid status.';
+          } else {
+            item.status = 'Refunded';
+            item.refundAmount = Number(item.amount) || 0;
+            item.refundedAt = new Date().toISOString();
+            state.toastMessage = 'Order marked Refunded (credit note added to tax ledger).';
+          }
+          _localSaveProgress();
+          if (typeof syncStudentsToCloud === 'function') syncStudentsToCloud(rk);
+          render();
+        });
+      });
+
+      const expAddBtn = document.getElementById('exp-add-btn');
+      if (expAddBtn) {
+        expAddBtn.addEventListener('click', () => {
+          const base = Number((document.getElementById('exp-base') || {}).value) || 0;
+          const gst = Number((document.getElementById('exp-gst') || {}).value) || 0;
+          const vendor = String((document.getElementById('exp-vendor') || {}).value || '').trim();
+          if (base <= 0 || !vendor) {
+            state.toastMessage = 'Enter a vendor name and base expense amount above ₹0.';
+            render();
+            return;
+          }
+          const list = loadTaxExpenses();
+          list.unshift({
+            id: `exp_${Date.now()}`,
+            date: String((document.getElementById('exp-date') || {}).value || new Date().toISOString().slice(0, 10)),
+            category: String((document.getElementById('exp-cat') || {}).value || 'Equipment / Other'),
+            vendor,
+            gstin: String((document.getElementById('exp-gstin') || {}).value || '').trim().toUpperCase(),
+            baseAmount: Number(base.toFixed(2)),
+            gstAmount: Number(gst.toFixed(2))
+          });
+          saveTaxExpenses(list);
+          state.toastMessage = 'Saved expense entry to Income Tax & ITC register.';
+          render();
+        });
+      }
+
+      document.querySelectorAll('.tax-del-expense-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const next = loadTaxExpenses().filter(e => e.id !== btn.dataset.expId);
+          saveTaxExpenses(next);
+          render();
+        });
+      });
+
+      const stAddBtn = document.getElementById('st-add-btn');
+      if (stAddBtn) {
+        stAddBtn.addEventListener('click', () => {
+          const utr = String((document.getElementById('st-utr') || {}).value || '').trim();
+          const amt = Number((document.getElementById('st-amt') || {}).value) || 0;
+          if (!utr || amt <= 0) {
+            state.toastMessage = 'Enter a valid bank UTR / settlement ID and credited amount.';
+            render();
+            return;
+          }
+          const list = loadTaxSettlements();
+          list.unshift({
+            id: `st_${Date.now()}`,
+            date: String((document.getElementById('st-date') || {}).value || new Date().toISOString().slice(0, 10)),
+            utr,
+            settledAmount: Number(amt.toFixed(2))
+          });
+          saveTaxSettlements(list);
+          state.toastMessage = 'Logged bank settlement UTR.';
+          render();
+        });
+      }
+
+      document.querySelectorAll('.tax-del-settlement-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const next = loadTaxSettlements().filter(x => x.id !== btn.dataset.stId);
+          saveTaxSettlements(next);
+          render();
+        });
+      });
     }
 
     function renderStudentRecordsTab() {
@@ -4602,6 +5471,7 @@
         { id: 'analytics', label: 'Analytics' },
         { id: 'students', label: 'Registered Students' },
         { id: 'records', label: 'Payments' },
+        { id: 'tax', label: 'Sales & Tax' },
         { id: 'tests', label: 'Manage Tests' },
         { id: 'results', label: 'Student Results' }
       ];
@@ -4650,6 +5520,11 @@
       }
       if (state.dashboardTab === 'students' && state.isTeacherMode) { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderRegisteredStudentsTab()}`; return; }
       if (state.dashboardTab === 'records' && state.isTeacherMode) { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderStudentRecordsTab()}`; return; }
+      if (state.dashboardTab === 'tax' && state.isTeacherMode) {
+        appEl.innerHTML = `${toastHtml}${tabsHtml}${renderSalesTaxTab()}`;
+        attachSalesTaxListeners();
+        return;
+      }
 
       // Teacher-Only Quiz Mode Switch
       const modeSwitchHtml = state.isTeacherMode ? `
@@ -5775,7 +6650,7 @@
         }
       }
       if (action === 'view-student-detail') {
-        const rec = state.studentRecords[btn.dataset.email];
+        const rec = ensureTeacherStudentRecord(btn.dataset.email);
         if (!rec) return;
         sdBodyEl.innerHTML = `
           <div class="flex items-center gap-3">
@@ -5921,40 +6796,57 @@
         if (a) openAnswerSheetModal(a);
       }
       if (action === 'teacher-unlock-student-test') {
-        const emailKey = btn.dataset.email;
-        const safeKey = btn.dataset.safekey;
-        const sel = document.getElementById(`unlock-sel-${safeKey}`);
-        const rec = state.studentRecords[emailKey];
-        if (sel && sel.value && rec) {
-          const tObj = tests.find(t => t.id === sel.value);
-          if (!Array.isArray(rec.unlockedTestIds)) rec.unlockedTestIds = [];
-          if (!rec.unlockedTestIds.includes(sel.value)) rec.unlockedTestIds.push(sel.value);
-          if (!Array.isArray(rec.paymentHistory)) rec.paymentHistory = [];
-          rec.paymentHistory.unshift({
-            testId: sel.value,
-            testTitle: tObj ? tObj.title : sel.value,
-            amount: 0,
-            codeUsed: 'TEACHER-UNLOCK',
-            unlockedAt: new Date().toISOString()
-          });
-          const testTitleLabel = tObj ? tObj.title : sel.value;
-          logStudentActivity(emailKey, 'Teacher Granted Unlock', testTitleLabel);
-          if (state.currentUser && state.currentUser.email.toLowerCase() === emailKey) applyCurrentUserUnlocks();
-          _localSaveProgress();
-          btn.disabled = true;
-          btn.textContent = 'Saving...';
-          syncStudentsToCloud(emailKey).then((syncRes) => {
-            state.toastMessage = syncRes.ok
-              ? `Saved to cloud: "${testTitleLabel}" unlocked for ${rec.name || emailKey}! Ask them to tap Refresh.`
-              : `Saved locally ONLY (cloud sync failed: ${syncRes.error}). Check internet and tap Refresh Cloud.`;
-            render();
-          });
+        const emailKey = String(btn.dataset.email || '').trim().toLowerCase();
+        const safeKey = btn.dataset.safekey || '';
+        const localSel = btn.parentElement ? btn.parentElement.querySelector('select') : null;
+        const sel = localSel || document.getElementById(`unlock-sel-${safeKey}`);
+        const selectedTestId = sel ? String(sel.value || '').trim() : '';
+        const rec = ensureTeacherStudentRecord(emailKey);
+        if (!rec || !selectedTestId) {
+          state.toastMessage = !rec
+            ? 'Could not locate student email record. Tap Refresh Cloud and try again.'
+            : 'Please select a paid test from the dropdown first.';
+          render();
+          return;
         }
+        const tObj = tests.find(t => String(t.id) === selectedTestId);
+        if (!rec.unlockedTestIds.includes(selectedTestId)) {
+          rec.unlockedTestIds.push(selectedTestId);
+        }
+        const testTitleLabel = tObj ? tObj.title : selectedTestId;
+        rec.paymentHistory.unshift({
+          testId: selectedTestId,
+          testTitle: testTitleLabel,
+          amount: 0,
+          codeUsed: 'TEACHER-UNLOCK',
+          orderId: 'TEACHER-UNLOCK',
+          billingState: '',
+          status: 'Paid',
+          refundAmount: 0,
+          refundedAt: '',
+          unlockedAt: new Date().toISOString()
+        });
+        logStudentActivity(emailKey, 'Teacher Granted Unlock', testTitleLabel);
+        if (state.currentUser && String(state.currentUser.email || '').trim().toLowerCase() === emailKey) {
+          applyCurrentUserUnlocks();
+        }
+        _localSaveProgress();
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+        syncStudentsToCloud(emailKey).then((syncRes) => {
+          btn.disabled = false;
+          btn.textContent = 'Unlock Test';
+          state.toastMessage = syncRes.ok
+            ? `Saved to cloud: "${testTitleLabel}" unlocked for ${rec.name || emailKey}! Ask them to tap Refresh.`
+            : `Unlocked locally ONLY (cloud sync failed: ${syncRes.error}). Check connection and tap Refresh Cloud.`;
+          render();
+        });
       }
       if (action === 'teacher-reset-pw') {
-        const emailKey = btn.dataset.email;
-        const safeKey = btn.dataset.safekey;
-        const inp = document.getElementById(`tpw-${safeKey}`);
+        const emailKey = String(btn.dataset.email || '').trim().toLowerCase();
+        const safeKey = btn.dataset.safekey || '';
+        const localInp = btn.parentElement ? btn.parentElement.querySelector('input') : null;
+        const inp = localInp || document.getElementById(`tpw-${safeKey}`);
         const newPw = inp ? inp.value.trim() : '';
         if (!newPw || newPw.length < 4) {
           state.toastMessage = 'Enter a temporary password of at least 4 characters.';
@@ -5962,10 +6854,10 @@
           return;
         }
         hashPassword(newPw).then(async (pwHash) => {
-          const rec = state.studentRecords[emailKey];
+          const rec = ensureTeacherStudentRecord(emailKey);
           if (rec) {
             rec.passwordHash = pwHash;
-            const acc = state.accounts.find(a => (a.email || '').toLowerCase() === emailKey);
+            const acc = state.accounts.find(a => (a.email || '').trim().toLowerCase() === emailKey);
             if (acc) acc.passwordHash = pwHash;
             _localSaveProgress();
             const syncRes = await syncStudentsToCloud(emailKey);
