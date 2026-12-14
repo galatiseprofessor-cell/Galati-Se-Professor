@@ -72,7 +72,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 68 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 70 · Admin Portal</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -1803,38 +1803,50 @@
       paymentErrorEl.classList.remove('hidden');
     }
 
-    function finalizeVerifiedUnlock(item, kind, studentEmail, studentName, paymentId) {
+    function finalizeVerifiedUnlock(item, kind, studentEmail, studentName, paymentId, orderId = '') {
+      const cleanEmail = String(studentEmail || '').trim().toLowerCase();
+      const resolvedOrderId = String(orderId || state.lastRazorpayOrderId || '').trim();
+      state.lastRazorpayOrderId = resolvedOrderId;
       if (kind === 'event') {
         if (!Array.isArray(item.registeredEmails)) item.registeredEmails = [];
-        if (!item.registeredEmails.includes(studentEmail)) item.registeredEmails.push(studentEmail);
+        if (!item.registeredEmails.includes(cleanEmail)) item.registeredEmails.push(cleanEmail);
       } else {
         item.unlocked = true;
       }
 
-      const rec = ensureStudentRecord({ name: studentName, email: studentEmail });
+      const rec = ensureStudentRecord({ name: studentName, email: cleanEmail });
       if (rec) {
+        if (!Array.isArray(rec.unlockedTestIds)) rec.unlockedTestIds = [];
         if (kind === 'test' && !rec.unlockedTestIds.includes(item.id)) {
           rec.unlockedTestIds.push(item.id);
-          logStudentActivity(studentEmail, 'Test Opted / Unlocked', item.title || item.id);
+          logStudentActivity(cleanEmail, 'Test Opted / Unlocked', item.title || item.id);
         }
-        const paidAmt = kind === 'event' ? item.price : getDiscountedPrice(item);
+        const paidAmt = kind === 'event' ? Number(item.price) || 0 : Number(getDiscountedPrice(item)) || 0;
         const inferredLoc = String((state.checkoutBillingState || (rec && rec.location) || '')).trim();
-        rec.paymentHistory.unshift({
+        const entry = {
           testId: item.id,
           testTitle: kind === 'event' ? `[Event] ${item.title}` : item.title,
           amount: paidAmt,
           billingState: inferredLoc,
-          orderId: String(state.lastRazorpayOrderId || '').trim(),
+          orderId: resolvedOrderId,
           status: 'Paid',
           refundAmount: 0,
           refundedAt: '',
           codeUsed: paymentId || 'RAZORPAY-VERIFIED',
           unlockedAt: new Date().toISOString()
+        };
+        rec.paymentHistory = mergeUniquePayments([entry], rec.paymentHistory);
+      }
+      pushTeacherAlert('New Paid Unlock', `${studentName} (${cleanEmail}) unlocked "${item.title}" via Razorpay.`);
+      _localSaveProgress();
+      const syncPromise = syncRankingToCloud({ name: studentName, email: cleanEmail, college: rec ? rec.college : '', studentRecord: rec });
+      if (syncPromise && typeof syncPromise.then === 'function') {
+        syncPromise.catch(() => {
+          setTimeout(() => {
+            syncRankingToCloud({ name: studentName, email: cleanEmail, college: rec ? rec.college : '', studentRecord: rec });
+          }, 2500);
         });
       }
-      pushTeacherAlert('New Paid Unlock', `${studentName} (${studentEmail}) unlocked "${item.title}" via Razorpay.`);
-      _localSaveProgress();
-      syncRankingToCloud({ name: studentName, email: studentEmail, college: rec ? rec.college : '', studentRecord: rec });
       state.toastMessage = `Payment verified (${paymentId})! "${item.title}" is now unlocked.`;
       closePaymentModal();
       render();
@@ -1872,6 +1884,7 @@
           body: JSON.stringify({ testId: item.id, testTitle: item.title, amountInr: kind === 'event' ? item.price : getDiscountedPrice(item), studentEmail })
         });
         const orderData = await orderRes.json();
+        state.lastRazorpayOrderId = orderData.order_id || '';
         if (!orderRes.ok || !orderData.order_id) {
           throw new Error(orderData.error || `Order setup failed (HTTP ${orderRes.status})`);
         }
@@ -1904,7 +1917,7 @@
               });
               const verifyData = await verifyRes.json();
               if (!verifyRes.ok || !verifyData.verified) throw new Error(verifyData.error || 'Signature verification failed');
-              finalizeVerifiedUnlock(item, kind, studentEmail, studentName, response.razorpay_payment_id);
+              finalizeVerifiedUnlock(item, kind, studentEmail, studentName, response.razorpay_payment_id, response.razorpay_order_id || orderData.order_id || '');
             } catch (verErr) {
               modalConfirmBtnEl.disabled = false;
               modalConfirmBtnEl.textContent = `Pay ₹${item.price} & Unlock`;
@@ -5351,10 +5364,15 @@
     }
 
     function renderStudentRecordsTab() {
-      const mergedMap = { ...state.studentRecords };
+      const mergedMap = {};
+      Object.entries(state.studentRecords || {}).forEach(([k, v]) => {
+        if (k === 'records' || !v || typeof v !== 'object') return;
+        const norm = String(v.email || v.loginId || k).trim().toLowerCase();
+        if (norm) mergedMap[norm] = v;
+      });
       (state.cloudRankings || []).forEach(cr => {
         if (cr && cr.email) {
-          const k = cr.email.toLowerCase();
+          const k = cr.email.trim().toLowerCase();
           if (!mergedMap[k]) {
             mergedMap[k] = {
               name: cr.name || k.split('@')[0],
@@ -6684,19 +6702,82 @@
     }
 
 
+    function _paymentUniqueKey(p) {
+      if (!p || typeof p !== 'object') return '';
+      const code = String(p.codeUsed || '').trim();
+      if (code && code !== 'RAZORPAY-VERIFIED' && code !== 'TEACHER-UNLOCK') return `id:${code}`;
+      const oid = String(p.orderId || '').trim();
+      if (oid && oid !== 'TEACHER-UNLOCK') return `ord:${oid}:${p.testId || ''}`;
+      return `fb:${p.testId || ''}:${Number(p.amount) || 0}:${p.unlockedAt || p.paidAt || ''}`;
+    }
+
+    function mergeUniquePayments(localList, cloudList) {
+      const byKey = new Map();
+      const ordered = [...(Array.isArray(localList) ? localList : []), ...(Array.isArray(cloudList) ? cloudList : [])];
+      ordered.forEach(item => {
+        if (!item || typeof item !== 'object') return;
+        const k = _paymentUniqueKey(item);
+        if (!k) return;
+        const prev = byKey.get(k);
+        if (!prev) {
+          byKey.set(k, { ...item });
+        } else {
+          // Preserve refund/credit-note state and richer metadata
+          const isRefunded = String(item.status || '').toLowerCase() === 'refunded' || String(prev.status || '').toLowerCase() === 'refunded';
+          byKey.set(k, {
+            ...prev,
+            ...item,
+            orderId: item.orderId || prev.orderId || '',
+            billingState: item.billingState || prev.billingState || '',
+            status: isRefunded ? 'Refunded' : (item.status || prev.status || 'Paid'),
+            refundAmount: isRefunded ? Math.max(Number(item.refundAmount) || 0, Number(prev.refundAmount) || 0) : 0,
+            refundedAt: isRefunded ? (item.refundedAt || prev.refundedAt || '') : ''
+          });
+        }
+      });
+      return Array.from(byKey.values()).sort((a, b) => new Date(b.unlockedAt || b.paidAt || 0) - new Date(a.unlockedAt || a.paidAt || 0));
+    }
+
+    function mergeUniqueAttempts(localList, cloudList) {
+      const byKey = new Map();
+      [...(Array.isArray(localList) ? localList : []), ...(Array.isArray(cloudList) ? cloudList : [])].forEach(a => {
+        if (!a || typeof a !== 'object') return;
+        const k = `${a.testId || ''}:${a.date || a.completedAt || ''}:${a.score ?? ''}`;
+        if (!byKey.has(k)) byKey.set(k, a);
+      });
+      return Array.from(byKey.values()).sort((a, b) => new Date(b.date || b.completedAt || 0) - new Date(a.date || a.completedAt || 0));
+    }
+
+    function mergeUniqueActivity(localList, cloudList) {
+      const byKey = new Map();
+      [...(Array.isArray(localList) ? localList : []), ...(Array.isArray(cloudList) ? cloudList : [])].forEach(act => {
+        if (!act || typeof act !== 'object') return;
+        const k = `${act.type || ''}:${act.detail || ''}:${act.at || ''}`;
+        if (!byKey.has(k)) byKey.set(k, act);
+      });
+      return Array.from(byKey.values()).sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)).slice(0, 80);
+    }
+
     function mergeCloudStudentRecords(incoming) {
       if (!incoming || typeof incoming !== 'object') return;
       Object.entries(incoming).forEach(([k, cloudRec]) => {
         if (!cloudRec || typeof cloudRec !== 'object' || k === 'records') return;
-        const key = (cloudRec.email || k).toLowerCase();
+        const key = String(cloudRec.email || cloudRec.loginId || k).trim().toLowerCase();
+        if (!key) return;
         const localRec = state.studentRecords[key];
         if (!localRec) {
-          state.studentRecords[key] = cloudRec;
+          state.studentRecords[key] = {
+            ...cloudRec,
+            unlockedTestIds: Array.isArray(cloudRec.unlockedTestIds) ? Array.from(new Set(cloudRec.unlockedTestIds)) : [],
+            paymentHistory: mergeUniquePayments([], cloudRec.paymentHistory),
+            attempts: mergeUniqueAttempts([], cloudRec.attempts),
+            activityLog: mergeUniqueActivity([], cloudRec.activityLog)
+          };
         } else {
           const unlocked = Array.from(new Set([...(localRec.unlockedTestIds || []), ...(cloudRec.unlockedTestIds || [])]));
-          const attempts = (cloudRec.attempts?.length || 0) >= (localRec.attempts?.length || 0) ? (cloudRec.attempts || []) : (localRec.attempts || []);
-          const payments = (cloudRec.paymentHistory?.length || 0) >= (localRec.paymentHistory?.length || 0) ? (cloudRec.paymentHistory || []) : (localRec.paymentHistory || []);
-          const activity = (cloudRec.activityLog?.length || 0) >= (localRec.activityLog?.length || 0) ? (cloudRec.activityLog || []) : (localRec.activityLog || []);
+          const attempts = mergeUniqueAttempts(localRec.attempts, cloudRec.attempts);
+          const payments = mergeUniquePayments(localRec.paymentHistory, cloudRec.paymentHistory);
+          const activity = mergeUniqueActivity(localRec.activityLog, cloudRec.activityLog);
           state.studentRecords[key] = {
             ...localRec,
             ...cloudRec,
@@ -6799,6 +6880,46 @@
     }
 
 
+    function reconcileLiveRazorpayPaymentsIntoRecords(payments) {
+      if (!Array.isArray(payments)) return;
+      payments.forEach(lp => {
+        if (!lp || !lp.id) return;
+        const st = String(lp.status || '').toLowerCase();
+        if (st === 'failed' || st === 'created') return;
+        const notes = (lp.notes && typeof lp.notes === 'object') ? lp.notes : {};
+        const email = String(notes.studentEmail || lp.email || '').trim().toLowerCase();
+        if (!email || !email.includes('@')) return;
+        const rec = ensureTeacherStudentRecord(email);
+        if (!rec) return;
+        const amtInr = lp.amount ? Number((Number(lp.amount) / 100).toFixed(2)) : 0;
+        const testId = String(notes.testId || notes.testTitle || lp.description || 'razorpay-payment').trim();
+        const matchedTest = tests.find(t => String(t.id) === testId || String(t.title || '').toLowerCase() === String(notes.testTitle || lp.description || '').toLowerCase());
+        const resolvedTestId = matchedTest ? matchedTest.id : testId;
+        const resolvedTitle = String(notes.testTitle || (matchedTest ? matchedTest.title : '') || lp.description || 'Razorpay Payment').trim();
+        const isRefunded = st === 'refunded' || (Number(lp.amount_refunded) || 0) > 0;
+        const refundInr = isRefunded
+          ? ((Number(lp.amount_refunded) || 0) > 0 ? Number((Number(lp.amount_refunded) / 100).toFixed(2)) : amtInr)
+          : 0;
+        const isoAt = lp.created_at ? new Date(Number(lp.created_at) * 1000).toISOString() : new Date().toISOString();
+        const entry = {
+          testId: resolvedTestId,
+          testTitle: resolvedTitle,
+          amount: amtInr,
+          billingState: String(notes.billingState || rec.location || '').trim(),
+          orderId: String(lp.order_id || '').trim(),
+          status: isRefunded ? 'Refunded' : 'Paid',
+          refundAmount: refundInr,
+          refundedAt: isRefunded ? isoAt : '',
+          codeUsed: String(lp.id).trim(),
+          unlockedAt: isoAt
+        };
+        rec.paymentHistory = mergeUniquePayments([entry], rec.paymentHistory);
+        if (matchedTest && !rec.unlockedTestIds.includes(matchedTest.id)) {
+          rec.unlockedTestIds.push(matchedTest.id);
+        }
+      });
+    }
+
     async function fetchLiveRazorpayPayments(silent = false) {
       if (!state.isTeacherMode || !state.teacherPinSession) return;
       try {
@@ -6812,6 +6933,7 @@
           throw new Error(data.error || 'Add fetch_razorpay_payments support to teacher-action Edge Function.');
         }
         state.liveRazorpayPayments = data.payments;
+        reconcileLiveRazorpayPaymentsIntoRecords(data.payments);
         if (!silent) state.toastMessage = `Loaded ${data.payments.length} live Razorpay payment(s)!`;
         render();
       } catch (err) {
@@ -6872,6 +6994,7 @@
         teacherModalEl.classList.add('hidden');
         teacherModalEl.classList.remove('flex');
         updateTeacherFooterBtn();
+        fetchLiveRazorpayPayments(true);
         render();
       } catch (err) {
         teacherErrorEl.textContent = err.message || 'Incorrect PIN.';
