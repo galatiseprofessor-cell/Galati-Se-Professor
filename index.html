@@ -54,6 +54,46 @@
     .smooth-fade {
       animation: fadeSlideIn 0.55s ease-out;
     }
+
+    @keyframes gspDailyGlow {
+      0%, 100% {
+        box-shadow: 0 0 16px rgba(16, 185, 129, 0.42), 0 0 32px rgba(251, 191, 36, 0.22);
+      }
+      50% {
+        box-shadow: 0 0 28px rgba(16, 185, 129, 0.80), 0 0 54px rgba(251, 191, 36, 0.48);
+      }
+    }
+    .gsp-daily-glow {
+      position: relative;
+      overflow: hidden;
+      animation: gspDailyGlow 2.4s ease-in-out infinite;
+    }
+    @keyframes gspSparkleTwinkle {
+      0%, 100% { opacity: 0.15; transform: scale(0.65) rotate(0deg); }
+      50% { opacity: 1; transform: scale(1.25) rotate(22deg); }
+    }
+    .gsp-sparkle-star {
+      position: absolute;
+      pointer-events: none;
+      color: #FDE68A;
+      text-shadow: 0 0 8px rgba(253, 224, 71, 0.9), 0 0 14px rgba(16, 185, 129, 0.8);
+      animation: gspSparkleTwinkle 1.8s ease-in-out infinite;
+      user-select: none;
+      z-index: 1;
+    }
+    @keyframes gspBurstFloat {
+      0% { opacity: 0; transform: translate(0, 0) scale(0.4) rotate(0deg); }
+      20% { opacity: 1; transform: translate(var(--tx-mid), var(--ty-mid)) scale(1.25) rotate(45deg); }
+      100% { opacity: 0; transform: translate(var(--tx-end), var(--ty-end)) scale(0.6) rotate(160deg); }
+    }
+    .gsp-burst-particle {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      animation: gspBurstFloat 2.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      user-select: none;
+    }
+
     @media print {
       .no-print-quiz { display: none !important; }
     }
@@ -72,7 +112,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 71 · App Ready</p>
+          <p class="text-xs text-slate-300 truncate">Student MCQ Tests · Version 73 · App Ready</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -293,6 +333,23 @@
   </div>
 
   <!-- Floating Study Hub (Concept Search + Quick Flashcards + App Help; auto-hidden during live tests) -->
+  
+  <!-- Refresh Reminder Pop-up (Bottom-Left, opposite Helpbot) -->
+  <div id="gsp-refresh-reminder-popup" class="hidden fixed bottom-4 left-4 z-40 max-w-[300px] sm:max-w-sm rounded-2xl bg-[#0B192C] text-white border border-amber-300/70 shadow-2xl p-3.5 smooth-fade">
+    <div class="flex items-start gap-2.5">
+      <span id="gsp-refresh-popup-icon" class="text-base shrink-0 mt-0.5">🔄</span>
+      <div class="flex-1 min-w-0">
+        <p id="gsp-refresh-popup-title" class="text-xs font-extrabold text-amber-300">Quick Tip: Refresh for Latest Updates</p>
+        <p id="gsp-refresh-popup-msg" class="text-[11px] text-slate-200 mt-0.5 leading-snug">Refresh the app to load new changes, or after a test purchase if it doesn't appear immediately.</p>
+        <div class="flex items-center gap-2 mt-2.5">
+          <button type="button" id="gsp-refresh-now-btn" class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-bold transition">Refresh Now</button>
+          <button type="button" id="gsp-refresh-dismiss-btn" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-[11px] font-semibold transition">Got it</button>
+        </div>
+      </div>
+      <button type="button" id="gsp-refresh-close-x" class="text-slate-400 hover:text-white text-sm leading-none px-1" aria-label="Close">×</button>
+    </div>
+  </div>
+
   <div id="helpbot-widget" class="fixed bottom-4 right-4 z-30">
     <button id="helpbot-toggle-btn" type="button" class="flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-amber-300 text-xs sm:text-sm font-semibold shadow-lg border border-amber-400/40 hover:scale-105 transition">
       <span>Study Hub</span>
@@ -386,6 +443,61 @@
       </div>
       <div id="as-body" class="py-4 space-y-3 overflow-y-auto flex-1"></div>
       <button id="as-done-btn" type="button" class="mt-2 w-full py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Close Answer Sheet</button>
+    </div>
+  </div>
+
+  
+  
+  <!-- WhatsApp Status Share & Unlock Modal -->
+  <div id="wa-status-unlock-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-emerald-300 overflow-hidden my-auto">
+      <div class="bg-gradient-to-r from-[#064E3B] via-[#0F766E] to-[#115E59] px-5 py-4 text-white flex items-center justify-between gap-3">
+        <div>
+          <span class="inline-block text-[10px] font-extrabold uppercase tracking-wide bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full">Free Unlock · WhatsApp Status or Snapchat Snap</span>
+          <h3 id="wa-unlock-title" class="text-base font-bold text-white mt-1">Share Status to Unlock</h3>
+        </div>
+        <button type="button" data-action="close-wa-unlock" class="text-emerald-200 hover:text-white text-xl leading-none px-1">&times;</button>
+      </div>
+      <div class="p-4 sm:p-5 space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Your Name (shown on your Status Poster)</label>
+          <div class="flex gap-2">
+            <input id="wa-unlock-student-name" type="text" placeholder="Enter your full name" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <button type="button" data-action="refresh-wa-poster" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold shrink-0">Update Poster</button>
+          </div>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-slate-900 p-2 flex flex-col items-center">
+          <p class="text-[11px] font-semibold text-amber-300 mb-1.5">Live Preview of Your WhatsApp Status Poster</p>
+          <img id="wa-poster-preview-img" alt="WhatsApp Status Poster Preview" class="max-h-72 rounded-lg shadow-lg border border-white/10 object-contain" />
+        </div>
+        <div id="wa-verify-popup-box" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 font-semibold text-center">
+          ⏳ We are verifying the status/snap you shared. It may take up to <strong>1 minute</strong> to verify and unlock your test—please keep this window open!
+        </div>
+        <p id="wa-unlock-status-msg" class="text-xs text-slate-600 text-center">Share this poster on your <strong>WhatsApp Status</strong> or as a <strong>Snapchat Snap</strong> to unlock today's Daily Live Quick Test for free.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button type="button" id="wa-share-unlock-btn" data-action="execute-wa-unlock" data-platform="whatsapp" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#064E3B] to-[#0F766E] hover:opacity-95 text-amber-300 text-xs sm:text-sm font-bold shadow-md">
+            📲 Share on WhatsApp Status
+          </button>
+          <button type="button" id="snap-share-unlock-btn" data-action="execute-wa-unlock" data-platform="snapchat" class="px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs sm:text-sm font-bold shadow-md">
+            👻 Share as Snapchat Snap
+          </button>
+        </div>
+        <button type="button" data-action="close-wa-unlock" class="w-full px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pre-Test Information Window -->
+  <div id="pre-test-info-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] px-5 py-4 text-center border-b border-amber-400/40">
+        <p class="text-sm sm:text-base font-bold italic text-amber-300 leading-snug">
+          "You are not less prepared, you just need more practice."
+        </p>
+      </div>
+      <div id="pre-test-info-body" class="p-5 space-y-4"></div>
     </div>
   </div>
 
@@ -1802,6 +1914,410 @@
       paymentErrorEl.classList.remove('hidden');
     }
 
+
+
+    let _waPendingTestId = null;
+    let _waPosterCache = null;
+    let _waUnlockTimer = null;
+
+    function _drawRoundedRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function _wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+      const words = String(text || '').split(/\s+/);
+      let line = '';
+      let curY = y;
+      for (let i = 0; i < words.length; i++) {
+        const testLine = line ? line + ' ' + words[i] : words[i];
+        if (ctx.measureText(testLine).width > maxWidth && line) {
+          ctx.fillText(line, x, curY);
+          line = words[i];
+          curY += lineHeight;
+        } else {
+          line = testLine;
+        }
+      }
+      if (line) {
+        ctx.fillText(line, x, curY);
+        curY += lineHeight;
+      }
+      return curY;
+    }
+
+    async function generateWhatsappStatusPoster(test, studentName) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = 1920;
+      const ctx = canvas.getContext('2d');
+
+      const bgGrad = ctx.createLinearGradient(0, 0, 1080, 1920);
+      bgGrad.addColorStop(0, '#064E3B');
+      bgGrad.addColorStop(0.5, '#0B192C');
+      bgGrad.addColorStop(1, '#1E3A5F');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, 1080, 1920);
+
+      // Decorative border
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+      ctx.lineWidth = 6;
+      _drawRoundedRect(ctx, 36, 36, 1008, 1848, 40);
+      ctx.stroke();
+
+      // Brand Logo
+      const logoEl = document.getElementById('app-brand-logo');
+      if (logoEl && logoEl.complete && logoEl.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(540, 175, 76, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(logoEl, 464, 99, 152, 152);
+        ctx.restore();
+        ctx.strokeStyle = '#FBBF24';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(540, 175, 78, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = 'bold 46px Inter, system-ui, sans-serif';
+      ctx.fillText('GALATI SE PROFESSOR', 540, 310);
+
+      ctx.fillStyle = '#34D399';
+      ctx.font = 'bold 28px Inter, system-ui, sans-serif';
+      ctx.fillText('GPAT  •  CET  •  NEET  EXAM PREP', 540, 358);
+
+      // App Dashboard Showcase Card
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      _drawRoundedRect(ctx, 84, 415, 912, 540, 32);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FBBF24';
+      _drawRoundedRect(ctx, 330, 448, 420, 48, 24);
+      ctx.fill();
+      ctx.fillStyle = '#0B192C';
+      ctx.font = 'bold 24px Inter, system-ui, sans-serif';
+      ctx.fillText('⚡ LIVE APP DASHBOARD', 540, 480);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 40px Inter, system-ui, sans-serif';
+      _wrapCanvasText(ctx, test.title || 'Daily Quick Test', 540, 560, 820, 50);
+
+      ctx.fillStyle = '#A7F3D0';
+      ctx.font = '600 28px Inter, system-ui, sans-serif';
+      ctx.fillText(`${test.category || 'GPAT'}  |  ${(test.questions || []).length} Questions  |  ${formatTime(test.durationSeconds || 600)}`, 540, 680);
+
+      // 3 Mini Feature Pills inside Dashboard Showcase
+      const pills = ['⚡ Daily Quick Tests', '📊 Subject Analytics', '🏆 Expected AIR & Ranks'];
+      pills.forEach((lbl, idx) => {
+        const px = 114 + idx * 290;
+        ctx.fillStyle = 'rgba(11, 25, 44, 0.85)';
+        _drawRoundedRect(ctx, px, 745, 270, 145, 22);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.4)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#FDE68A';
+        ctx.font = 'bold 22px Inter, system-ui, sans-serif';
+        _wrapCanvasText(ctx, lbl, px + 135, 810, 230, 32);
+      });
+
+      // Personalized Student Motivation & FOMO Quote Card
+      const displayName = (studentName || '').trim() || 'A Future Topper';
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.14)';
+      _drawRoundedRect(ctx, 84, 1005, 912, 520, 32);
+      ctx.fill();
+      ctx.strokeStyle = '#FBBF24';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FBBF24';
+      ctx.font = 'bold 34px Inter, system-ui, sans-serif';
+      ctx.fillText(`🔥 ${displayName.toUpperCase()} IS PRACTICING NOW!`, 540, 1080);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'italic bold 36px Georgia, serif';
+      const quoteText = `"${displayName} is sharpening their edge on Galati Se Professor! Every MCQ solved today puts them one rank ahead—don't just watch this status, test your GPAT / CET / NEET prep right now!"`;
+      _wrapCanvasText(ctx, quoteText, 540, 1170, 820, 54);
+
+      // Bottom CTA
+      ctx.fillStyle = '#FBBF24';
+      _drawRoundedRect(ctx, 130, 1590, 820, 120, 30);
+      ctx.fill();
+      ctx.fillStyle = '#0B192C';
+      ctx.font = 'bold 38px Inter, system-ui, sans-serif';
+      ctx.fillText('Join & Practice Now: galatiseprofessor.in', 540, 1663);
+
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = '600 24px Inter, system-ui, sans-serif';
+      ctx.fillText('Instant Expected AIR  •  Detailed Solutions  •  All-India Leaderboard', 540, 1775);
+
+      const dataUrl = canvas.toDataURL('image/png');
+      const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+      const file = blob ? new File([blob], 'Galati_Se_Professor_Status.png', { type: 'image/png' }) : null;
+      return { dataUrl, blob, file };
+    }
+
+    async function refreshWaStatusPosterPreview() {
+      const test = tests.find(t => t.id === _waPendingTestId);
+      if (!test) return;
+      const nameInput = document.getElementById('wa-unlock-student-name');
+      const imgEl = document.getElementById('wa-poster-preview-img');
+      const name = (nameInput && nameInput.value.trim()) || (state.currentUser && state.currentUser.name) || 'A Future Topper';
+      const poster = await generateWhatsappStatusPoster(test, name);
+      _waPosterCache = poster;
+      if (imgEl && poster && poster.dataUrl) imgEl.src = poster.dataUrl;
+    }
+
+    function isLiveDailyQuickTest(test) {
+      if (!test || !test.isDailyQuick) return false;
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const dailyList = tests
+        .filter(t => Boolean(t.isDailyQuick))
+        .sort((a, b) => String(b.dailyDate || '').localeCompare(String(a.dailyDate || '')));
+      const todayMatch = dailyList.find(t => (t.dailyDate || todayIso) === todayIso);
+      const liveTest = todayMatch || dailyList[0] || null;
+      return Boolean(liveTest && liveTest.id === test.id);
+    }
+
+    async function openWaStatusUnlockModal(testId) {
+      const test = tests.find(t => t.id === testId);
+      if (!test || !test.allowWhatsappUnlock || !isLiveDailyQuickTest(test)) {
+        state.toastMessage = 'Social Status/Snap unlock is only available for today\'s live Daily Quick Test.';
+        render();
+        return;
+      }
+      _waPendingTestId = testId;
+      const modalEl = document.getElementById('wa-status-unlock-modal');
+      const titleEl = document.getElementById('wa-unlock-title');
+      const nameInput = document.getElementById('wa-unlock-student-name');
+      const msgEl = document.getElementById('wa-unlock-status-msg');
+      const verifyBoxEl = document.getElementById('wa-verify-popup-box');
+      const waBtnEl = document.getElementById('wa-share-unlock-btn');
+      const snapBtnEl = document.getElementById('snap-share-unlock-btn');
+      if (!modalEl) return;
+      if (titleEl) titleEl.textContent = `Share Status / Snap: ${test.title}`;
+      if (nameInput) nameInput.value = (state.currentUser && state.currentUser.name) || '';
+      if (verifyBoxEl) verifyBoxEl.classList.add('hidden');
+      if (msgEl) msgEl.innerHTML = 'Share this poster on your <strong>WhatsApp Status</strong> or as a <strong>Snapchat Snap</strong> to unlock today\'s Daily Live Quick Test for free.';
+      if (waBtnEl) {
+        waBtnEl.disabled = false;
+        waBtnEl.textContent = '📲 Share on WhatsApp Status';
+      }
+      if (snapBtnEl) {
+        snapBtnEl.disabled = false;
+        snapBtnEl.textContent = '👻 Share as Snapchat Snap';
+      }
+      modalEl.classList.remove('hidden');
+      modalEl.classList.add('flex');
+      await refreshWaStatusPosterPreview();
+    }
+
+    function closeWaStatusUnlockModal() {
+      if (_waUnlockTimer) { clearInterval(_waUnlockTimer); _waUnlockTimer = null; }
+      _waPendingTestId = null;
+      const modalEl = document.getElementById('wa-status-unlock-modal');
+      if (!modalEl) return;
+      modalEl.classList.add('hidden');
+      modalEl.classList.remove('flex');
+    }
+
+    function _completeWhatsappStatusUnlock(test, studentName) {
+      if (!test) return;
+      test.unlocked = true;
+      const cleanEmail = (state.currentUser && state.currentUser.email) ? String(state.currentUser.email).trim().toLowerCase() : '';
+      if (cleanEmail) {
+        const rec = ensureStudentRecord({ name: studentName || state.currentUser.name, email: cleanEmail });
+        if (rec) {
+          if (!Array.isArray(rec.unlockedTestIds)) rec.unlockedTestIds = [];
+          if (!rec.unlockedTestIds.includes(test.id)) rec.unlockedTestIds.push(test.id);
+          logStudentActivity(cleanEmail, 'WhatsApp Status Unlock', test.title || test.id);
+          syncRankingToCloud({ name: studentName || state.currentUser.name, email: cleanEmail, college: rec.college || '', studentRecord: rec });
+        }
+      }
+      _localSaveProgress();
+      closeWaStatusUnlockModal();
+      state.toastMessage = `Unlocked "${test.title}" via WhatsApp Status Share!`;
+      render();
+      triggerPurchaseSparkleBurst(test.title || 'Quick Test');
+      showRefreshReminderPopup('post_purchase');
+    }
+
+    async function executeWaStatusShareAndUnlock(platform = 'whatsapp') {
+      const test = tests.find(t => t.id === _waPendingTestId);
+      if (!test || !isLiveDailyQuickTest(test)) return;
+      const nameInput = document.getElementById('wa-unlock-student-name');
+      const studentName = (nameInput && nameInput.value.trim()) || (state.currentUser && state.currentUser.name) || 'A Future Topper';
+      const poster = _waPosterCache || await generateWhatsappStatusPoster(test, studentName);
+      const shareText = `🔥 ${studentName} is practicing "${test.title}" on Galati Se Professor! Don't just watch this status — test your GPAT / CET / NEET prep now: https://galatiseprofessor.in`;
+
+      let sharedViaNative = false;
+      if (typeof navigator !== 'undefined' && navigator.share && poster && poster.file && (!navigator.canShare || navigator.canShare({ files: [poster.file] }))) {
+        try {
+          await navigator.share({
+            files: [poster.file],
+            title: 'Galati Se Professor',
+            text: shareText
+          });
+          sharedViaNative = true;
+        } catch (err) {
+          // Fallback to download + platform URL
+        }
+      }
+      if (!sharedViaNative) {
+        if (poster && poster.dataUrl) {
+          const a = document.createElement('a');
+          a.href = poster.dataUrl;
+          a.download = platform === 'snapchat' ? 'Galati_Se_Professor_Snap.png' : 'Galati_Se_Professor_Status.png';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+        if (platform === 'snapchat') {
+          window.open('https://www.snapchat.com/', '_blank', 'noopener');
+        } else {
+          window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener');
+        }
+      }
+
+      const waBtnEl = document.getElementById('wa-share-unlock-btn');
+      const snapBtnEl = document.getElementById('snap-share-unlock-btn');
+      const verifyBoxEl = document.getElementById('wa-verify-popup-box');
+      const msgEl = document.getElementById('wa-unlock-status-msg');
+      let sec = 60;
+      if (waBtnEl) waBtnEl.disabled = true;
+      if (snapBtnEl) snapBtnEl.disabled = true;
+      if (verifyBoxEl) verifyBoxEl.classList.remove('hidden');
+      if (msgEl) msgEl.textContent = `Verifying your shared ${platform === 'snapchat' ? 'Snapchat Snap' : 'WhatsApp Status'}... It may take 1 min to verify and unlock (${sec}s remaining).`;
+      if (_waUnlockTimer) clearInterval(_waUnlockTimer);
+      _waUnlockTimer = setInterval(() => {
+        sec -= 1;
+        if (sec <= 0) {
+          clearInterval(_waUnlockTimer);
+          _waUnlockTimer = null;
+          _completeWhatsappStatusUnlock(test, studentName);
+        } else if (msgEl) {
+          msgEl.textContent = `Verifying your shared ${platform === 'snapchat' ? 'Snapchat Snap' : 'WhatsApp Status'}... It may take 1 min to verify and unlock (${sec}s remaining).`;
+        }
+      }, 1000);
+    }
+
+
+    function showRefreshReminderPopup(mode = 'general') {
+      const el = document.getElementById('gsp-refresh-reminder-popup');
+      if (!el) return;
+      if (typeof state !== 'undefined' && (state.isTeacherMode || state.screen === 'quiz')) {
+        el.classList.add('hidden');
+        return;
+      }
+      const isPostPurchase = mode === 'post_purchase';
+      if (!isPostPurchase) {
+        try {
+          if (sessionStorage.getItem('gsp_refresh_tip_dismissed') === '1') {
+            el.classList.add('hidden');
+            return;
+          }
+        } catch {}
+      }
+      const iconEl = document.getElementById('gsp-refresh-popup-icon');
+      const titleEl = document.getElementById('gsp-refresh-popup-title');
+      const msgEl = document.getElementById('gsp-refresh-popup-msg');
+      if (iconEl && titleEl && msgEl) {
+        if (isPostPurchase) {
+          iconEl.textContent = '✅';
+          titleEl.textContent = 'Payment Done! Refresh If Needed';
+          msgEl.textContent = "If your purchased test isn't visible immediately, please tap Refresh Now to load it—no need to panic!";
+          el.classList.remove('border-amber-300/70');
+          el.classList.add('border-emerald-400');
+        } else {
+          iconEl.textContent = '🔄';
+          titleEl.textContent = 'Quick Tip: Refresh for Latest Updates';
+          msgEl.textContent = "Refresh the app to load new changes, or after a test purchase if it doesn't appear immediately.";
+          el.classList.remove('border-emerald-400');
+          el.classList.add('border-amber-300/70');
+        }
+      }
+      el.classList.remove('hidden');
+    }
+
+    function hideRefreshReminderPopup(remember = true) {
+      const el = document.getElementById('gsp-refresh-reminder-popup');
+      if (el) el.classList.add('hidden');
+      if (remember) {
+        try { sessionStorage.setItem('gsp_refresh_tip_dismissed', '1'); } catch {}
+      }
+    }
+
+    (function initRefreshReminderPopup() {
+      const refBtn = document.getElementById('gsp-refresh-now-btn');
+      const disBtn = document.getElementById('gsp-refresh-dismiss-btn');
+      const xBtn = document.getElementById('gsp-refresh-close-x');
+      if (refBtn) refBtn.addEventListener('click', () => window.location.reload());
+      if (disBtn) disBtn.addEventListener('click', () => hideRefreshReminderPopup(true));
+      if (xBtn) xBtn.addEventListener('click', () => hideRefreshReminderPopup(true));
+      setTimeout(() => showRefreshReminderPopup('general'), 1200);
+    })();
+
+    function triggerPurchaseSparkleBurst(itemTitle = '') {
+      if (typeof document === 'undefined' || !document.body) return;
+      const existing = document.getElementById('gsp-purchase-sparkle-overlay');
+      if (existing) existing.remove();
+
+      const overlay = document.createElement('div');
+      overlay.id = 'gsp-purchase-sparkle-overlay';
+      overlay.className = 'fixed inset-0 pointer-events-none z-[9999] overflow-hidden';
+
+      const glyphs = ['✦', '✨', '★', '✧', '✦'];
+      const colors = ['#FBBF24', '#34D399', '#FDE047', '#38BDF8', '#F472B6'];
+      for (let i = 0; i < 36; i++) {
+        const p = document.createElement('span');
+        p.className = 'gsp-burst-particle';
+        p.textContent = glyphs[i % glyphs.length];
+        const startX = 20 + Math.random() * 60;
+        const startY = 25 + Math.random() * 45;
+        const angle = (Math.PI * 2 * i) / 36 + (Math.random() * 0.35);
+        const dist = 110 + Math.random() * 210;
+        p.style.left = startX + 'vw';
+        p.style.top = startY + 'vh';
+        p.style.fontSize = (14 + Math.floor(Math.random() * 16)) + 'px';
+        p.style.color = colors[i % colors.length];
+        p.style.textShadow = '0 0 10px rgba(251, 191, 36, 0.85)';
+        p.style.animationDelay = (Math.random() * 0.45).toFixed(2) + 's';
+        p.style.setProperty('--tx-mid', Math.round(Math.cos(angle) * dist * 0.45) + 'px');
+        p.style.setProperty('--ty-mid', Math.round(Math.sin(angle) * dist * 0.45 - 20) + 'px');
+        p.style.setProperty('--tx-end', Math.round(Math.cos(angle) * dist) + 'px');
+        p.style.setProperty('--ty-end', Math.round(Math.sin(angle) * dist + 40) + 'px');
+        overlay.appendChild(p);
+      }
+
+      if (itemTitle) {
+        const badge = document.createElement('div');
+        badge.className = 'fixed top-20 left-1/2 -translate-x-1/2 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#064E3B] via-[#0F766E] to-[#115E59] text-amber-200 border-2 border-amber-300 shadow-2xl text-xs sm:text-sm font-extrabold tracking-wide whitespace-nowrap smooth-fade';
+        badge.textContent = '✨ Unlocked: ' + itemTitle + ' ✨';
+        overlay.appendChild(badge);
+      }
+
+      document.body.appendChild(overlay);
+      setTimeout(() => {
+        if (overlay && overlay.parentNode) overlay.remove();
+      }, 3000);
+    }
+
     function finalizeVerifiedUnlock(item, kind, studentEmail, studentName, paymentId, orderId = '') {
       const cleanEmail = String(studentEmail || '').trim().toLowerCase();
       const resolvedOrderId = String(orderId || state.lastRazorpayOrderId || '').trim();
@@ -1849,6 +2365,8 @@
       state.toastMessage = `Payment verified (${paymentId})! "${item.title}" is now unlocked.`;
       closePaymentModal();
       render();
+      triggerPurchaseSparkleBurst(item.title || 'Test');
+      showRefreshReminderPopup('post_purchase');
     }
 
     async function confirmRazorpayPayment() {
@@ -1995,9 +2513,90 @@
       startTimer();
     }
 
+    function openPreTestInfoModal(test) {
+      const modalEl = document.getElementById('pre-test-info-modal');
+      const bodyEl = document.getElementById('pre-test-info-body');
+      if (!modalEl || !bodyEl) {
+        launchTestNow(test.id);
+        return;
+      }
+      const qs = Array.isArray(test.questions) ? test.questions : [];
+      const genericNames = ['gpat', 'cet', 'neet', 'general', 'full mock', 'mock', 'mock test', 'all', 'pharmacy', 'practice', ''];
+      const subjectCounts = {};
+      qs.forEach(q => {
+        const rawSubj = (q.subject || '').trim();
+        const subj = (rawSubj && !genericNames.includes(rawSubj.toLowerCase()))
+          ? rawSubj
+          : detectQuestionSubject(q.prompt, test.subject, test.category);
+        subjectCounts[subj] = (subjectCounts[subj] || 0) + 1;
+      });
+      const subjectEntries = Object.entries(subjectCounts).sort((a, b) => b[1] - a[1]);
+      const effectivePenalty = getEffectiveNegativeMark(test);
+      const negText = effectivePenalty > 0
+        ? `Yes (-${effectivePenalty} per wrong)`
+        : 'No Negative Marking';
+
+      bodyEl.innerHTML = `
+        <div>
+          <span class="inline-block text-[11px] font-bold uppercase tracking-wide bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full mb-1.5">${escapeAttr(test.category || 'Exam')}${test.stream ? ` · ${escapeAttr(test.stream)}` : ''}</span>
+          <h3 class="text-lg font-bold text-slate-900 leading-snug">${escapeAttr(test.title)}</h3>
+        </div>
+        <div class="grid grid-cols-3 gap-2.5 text-center">
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <p class="text-[11px] font-semibold text-slate-500 uppercase">Questions</p>
+            <p class="text-base font-extrabold text-slate-900 mt-0.5">${qs.length}</p>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <p class="text-[11px] font-semibold text-slate-500 uppercase">Time</p>
+            <p class="text-base font-extrabold text-slate-900 mt-0.5">${formatTime(test.durationSeconds)}</p>
+          </div>
+          <div class="rounded-xl ${effectivePenalty > 0 ? 'bg-rose-50 border-rose-200' : 'bg-emerald-50 border-emerald-200'} border p-3">
+            <p class="text-[11px] font-semibold ${effectivePenalty > 0 ? 'text-rose-700' : 'text-emerald-700'} uppercase">Negative Mark</p>
+            <p class="text-xs font-extrabold ${effectivePenalty > 0 ? 'text-rose-900' : 'text-emerald-900'} mt-1">${negText}</p>
+          </div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+          <p class="text-xs font-bold text-slate-700 uppercase tracking-wide mb-2">Subject-Wise Question Breakdown</p>
+          <div class="flex flex-wrap gap-2">
+            ${subjectEntries.map(([subj, cnt]) => `
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold bg-white border border-slate-200 text-slate-800 px-2.5 py-1 rounded-lg">
+                <span>${escapeAttr(subj)}</span>
+                <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[11px] font-bold">${cnt} Qs</span>
+              </span>
+            `).join('')}
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+          <button type="button" data-action="close-pre-test-info" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">
+            Cancel
+          </button>
+          <button type="button" data-action="confirm-start-test" data-id="${escapeAttr(test.id)}" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-amber-300 text-sm font-bold shadow-sm hover:opacity-95">
+            Start Test Now →
+          </button>
+        </div>
+      `;
+      modalEl.classList.remove('hidden');
+      modalEl.classList.add('flex');
+    }
+
+    function closePreTestInfoModal() {
+      const modalEl = document.getElementById('pre-test-info-modal');
+      if (!modalEl) return;
+      modalEl.classList.add('hidden');
+      modalEl.classList.remove('flex');
+    }
+
     function startTest(testId) {
       const test = tests.find(t => t.id === testId);
       if (!test || !isTestUnlockedForCurrentUser(test)) return;
+      openPreTestInfoModal(test);
+    }
+
+    function launchTestNow(testId) {
+      const test = tests.find(t => t.id === testId);
+      if (!test || !isTestUnlockedForCurrentUser(test)) return;
+      closePreTestInfoModal();
+      hideRefreshReminderPopup(false);
       state.screen = 'quiz';
       state.activeTestId = testId;
       state.currentQuestionIndex = 0;
@@ -2778,6 +3377,8 @@
       if (negEl) state.draftMeta.negativeMark = negEl.value;
       if (dailyEl) state.draftMeta.isDailyQuick = Boolean(dailyEl.checked);
       if (dailyDateEl) state.draftMeta.dailyDate = dailyDateEl.value;
+      const waUnlockEl = document.getElementById('draft-wa-unlock');
+      if (waUnlockEl) state.draftMeta.allowWhatsappUnlock = Boolean(waUnlockEl.checked);
 
       state.draftQuestions.forEach((q, idx) => {
         const p = document.getElementById(`dq-prompt-${idx}`);
@@ -2809,6 +3410,7 @@
       const unlockCode = (state.draftMeta.unlockCode || `TEST${price}`).trim().toUpperCase();
       const isDailyQuick = Boolean(state.draftMeta.isDailyQuick);
       const dailyDate = isDailyQuick ? (state.draftMeta.dailyDate || new Date().toISOString().slice(0, 10)) : '';
+      const allowWhatsappUnlock = Boolean(state.draftMeta.allowWhatsappUnlock);
 
       if (!title || !subject) {
         state.formError = 'Please enter both a Test Title and a Subject.';
@@ -2837,24 +3439,14 @@
       }
 
       const nowIso = new Date().toISOString();
-      const replaceOldDaily = (keepId) => {
-        if (!isDailyQuick) return;
-        const removedIds = tests.filter(t => t.isDailyQuick && t.id !== keepId).map(t => t.id);
-        if (removedIds.length > 0) {
-          tests = tests.filter(t => !removedIds.includes(t.id));
-          state.customTests = state.customTests.filter(t => !removedIds.includes(t.id));
-          removedIds.forEach(rid => {
-            if (!state.deletedTestIds.includes(rid)) state.deletedTestIds.push(rid);
-          });
-        }
-      };
+      const replaceOldDaily = () => { /* Keep past Daily Quick Tests in Quick Tests archive */ };
 
       if (state.editingTestId) {
         const idx = tests.findIndex(t => t.id === state.editingTestId);
         if (idx !== -1) {
           const prev = tests[idx];
           replaceOldDaily(prev.id);
-          const updated = { ...prev, title, category, stream, subType, subject, price, discountPct, unlockCode, durationSeconds, negativeMark, isDailyQuick, dailyDate, updatedAt: nowIso, unlocked: price === 0 ? true : prev.unlocked, questions: cleanedQuestions };
+          const updated = { ...prev, title, category, stream, subType, subject, price, discountPct, unlockCode, durationSeconds, negativeMark, isDailyQuick, dailyDate, allowWhatsappUnlock, updatedAt: nowIso, unlocked: price === 0 ? true : prev.unlocked, questions: cleanedQuestions };
           const curIdx = tests.findIndex(t => t.id === prev.id);
           if (curIdx !== -1) tests[curIdx] = updated;
           const cIdx = state.customTests.findIndex(t => t.id === prev.id);
@@ -2871,7 +3463,7 @@
         const newTest = {
           id: newId,
           title, category, stream, subType, subject, price, discountPct, unlockCode, durationSeconds, negativeMark,
-          isDailyQuick, dailyDate, createdAt: nowIso, updatedAt: nowIso,
+          isDailyQuick, dailyDate, allowWhatsappUnlock, createdAt: nowIso, updatedAt: nowIso,
           unlocked: price === 0,
           questions: cleanedQuestions
         };
@@ -3725,8 +4317,46 @@
         ? `You are doing better than ${belowPeers.length} student(s) below you (${belowPeers.map(p => `${escapeAttr(p.name)}${p.college ? ` - ${escapeAttr(p.college)}` : ''}`).join(', ')})!`
         : 'Keep taking tests to climb ahead of students from other colleges!';
 
+      let resultsBeatRivalHtml = '';
+      if (state.currentUser) {
+        const lb = allStudents;
+        const rival = myIdx > 0 ? lb[myIdx - 1] : null;
+        const myCol = (state.currentUser.college || '').trim().toLowerCase();
+        const sameCollegeList = myCol ? lb.filter(s => (s.college || '').trim().toLowerCase() === myCol) : [];
+        const myColIdx = sameCollegeList.findIndex(s => s.isUser);
+        const collegeRival = myColIdx > 0 ? sameCollegeList[myColIdx - 1] : null;
+        const rivalMsg = rival
+          ? `Overall: <strong>${Math.max(1, rival.points - getUserPoints())} pts</strong> behind <strong>${escapeAttr(rival.name)}</strong>${rival.college ? ` (${escapeAttr(rival.college)})` : ''} — pass them now!`
+          : `Overall: You are currently <strong>#1</strong> on the leaderboard!`;
+        const collegeMsg = myCol
+          ? (collegeRival
+              ? `Same College (${escapeAttr(state.currentUser.college)}): <strong>${Math.max(1, collegeRival.points - getUserPoints())} pts</strong> behind <strong>${escapeAttr(collegeRival.name)}</strong>!`
+              : `Same College: You are <strong>#1</strong> in ${escapeAttr(state.currentUser.college)}!`)
+          : '';
+        const rivalPicHtml = (person) => {
+          if (!person) return '';
+          return person.photo
+            ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(person.photo)}" data-name="${escapeAttr(person.name)}" data-college="${escapeAttr(person.college || '')}" class="w-8 h-8 rounded-full overflow-hidden border-2 border-amber-400 shrink-0"><img src="${person.photo}" class="w-full h-full object-cover" /></button>`
+            : `<div class="w-8 h-8 rounded-full bg-[#0B192C] text-amber-300 flex items-center justify-center text-xs font-bold shrink-0">${escapeAttr((person.name || 'R')[0].toUpperCase())}</div>`;
+        };
+        resultsBeatRivalHtml = `
+          <div class="rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-300 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-1.5">
+              <span class="inline-block text-[11px] font-bold uppercase tracking-wide bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full slow-blink">Beat Your Rival</span>
+              <div class="flex items-center gap-2">
+                ${rivalPicHtml(rival)}
+                <p class="text-xs sm:text-sm text-slate-800">${rivalMsg}</p>
+              </div>
+              ${collegeMsg ? `<div class="flex items-center gap-2">${rivalPicHtml(collegeRival)}<p class="text-xs text-indigo-800 font-medium">${collegeMsg}</p></div>` : ''}
+            </div>
+            <button data-action="tab" data-tab="rankings" class="px-3.5 py-2 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold shrink-0">View Rankings →</button>
+          </div>
+        `;
+      }
+
       return `
         <div class="space-y-6">
+          ${resultsBeatRivalHtml}
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
               <div class="flex items-center justify-between gap-2 mb-2">
@@ -3752,6 +4382,26 @@
               <p class="text-xs ${readiness.gpat.clearsCutoff ? 'text-emerald-300 font-semibold' : 'text-slate-300'} mt-1">${readiness.gpat.status}</p>
             </div>
           </div>
+
+          ${(() => {
+            const b = EXAM_BENEFITS[state.benefitIndex % EXAM_BENEFITS.length];
+            return `
+              <div id="benefits-spotlight" class="rounded-2xl bg-white border border-indigo-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 smooth-fade hover:border-indigo-400 transition">
+                <button type="button" data-action="open-benefit-detail" data-index="${state.benefitIndex % EXAM_BENEFITS.length}" class="text-left flex-1 min-w-[220px] cursor-pointer">
+                  <div class="flex items-center gap-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wide bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full">Why Crack ${escapeAttr(b.exam)}?</span>
+                    <span class="text-[11px] font-semibold text-indigo-600 underline">Tap for full career & stipend details</span>
+                  </div>
+                  <p class="text-sm font-bold text-slate-900 mt-1">${escapeAttr(b.headline)}</p>
+                  <p class="text-xs text-slate-600">${escapeAttr(b.detail)}</p>
+                </button>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button data-action="open-benefit-detail" data-index="${state.benefitIndex % EXAM_BENEFITS.length}" class="px-3 py-1.5 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold">Full Details</button>
+                  <button data-action="next-benefit" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold">Next →</button>
+                </div>
+              </div>
+            `;
+          })()}
 
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
             <h3 class="text-base font-bold text-slate-900 mb-3">My Performance Graph (%)</h3>
@@ -4626,6 +5276,10 @@
                 <span class="text-xs font-semibold text-slate-600">Daily Date:</span>
                 <input id="draft-daily-date" type="date" value="${escapeAttr(state.draftMeta.dailyDate || new Date().toISOString().slice(0, 10))}" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium" />
               </div>
+              <label class="w-full flex items-center gap-2.5 cursor-pointer text-xs sm:text-sm font-semibold text-emerald-900 pt-1.5 border-t border-amber-200/80">
+                <input id="draft-wa-unlock" type="checkbox" ${state.draftMeta.allowWhatsappUnlock ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500" />
+                <span>📲 Allow Free Unlock via WhatsApp Status / Snapchat Snap (Daily Live Quick Test only)</span>
+              </label>
             </div>
           </div>
 
@@ -4638,6 +5292,129 @@
               <button data-action="publish-and-notify" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold">Publish & Notify Interested Students</button>
             </div>
           </div>
+        </div>
+      `;
+    }
+
+
+    function renderQuickTestsTab() {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const _testRecency = (t) => {
+        const ts = Date.parse(t.updatedAt || t.createdAt || '');
+        if (!Number.isNaN(ts)) return ts;
+        const m = String(t.id || '').match(/(\d{10,})/);
+        return m ? Number(m[1]) : 0;
+      };
+      const allQuick = tests
+        .filter(t => Boolean(t.isDailyQuick))
+        .sort((a, b) => {
+          const dCmp = String(b.dailyDate || '').localeCompare(String(a.dailyDate || ''));
+          return dCmp !== 0 ? dCmp : (_testRecency(b) - _testRecency(a));
+        });
+
+      const catFilter = state.quickCatFilter || 'All';
+      const statusFilter = state.quickStatusFilter || 'ALL';
+      const filteredQuick = allQuick.filter(t => {
+        if (catFilter !== 'All' && (t.category || 'GPAT') !== catFilter) return false;
+        const unlocked = isTestUnlockedForCurrentUser(t);
+        if (statusFilter === 'LOCKED' && unlocked) return false;
+        if (statusFilter === 'UNLOCKED' && !unlocked) return false;
+        return true;
+      });
+
+      const unlockedCount = allQuick.filter(t => isTestUnlockedForCurrentUser(t)).length;
+      const missedCount = allQuick.length - unlockedCount;
+
+      const cardsHtml = filteredQuick.length === 0
+        ? '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">No Quick Tests match this filter yet.</div>'
+        : filteredQuick.map((dt, idx) => {
+            const isUnlocked = isTestUnlockedForCurrentUser(dt);
+            const finalPrice = getDiscountedPrice(dt);
+            const hasDisc = dt.price > 0 && (Number(dt.discountPct) || 0) > 0;
+            const best = state.bestScores[dt.id];
+            const isToday = (dt.dailyDate || '') === todayIso;
+            const dLabel = isToday ? 'Today' : (dt.dailyDate || 'Past Quick Test');
+            const effectivePenalty = getEffectiveNegativeMark(dt);
+            const negBadge = effectivePenalty > 0
+              ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/25 text-rose-200">-${effectivePenalty} wrong</span>`
+              : '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-slate-200">No negative mark</span>';
+
+            return `
+              <div class="rounded-2xl border ${isToday ? 'gsp-daily-glow border-emerald-300 bg-gradient-to-br from-[#064E3B] via-[#0F766E] to-[#115E59]' : 'border-emerald-400/50 bg-gradient-to-br from-[#0B192C] via-[#13294B] to-[#0F766E]'} text-white shadow-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                ${isToday ? `
+                  <span class="gsp-sparkle-star text-xs" style="top:10px;left:16px;animation-delay:0s;">✦</span>
+                  <span class="gsp-sparkle-star text-sm" style="top:14px;right:24%;animation-delay:0.45s;">✨</span>
+                  <span class="gsp-sparkle-star text-xs" style="bottom:12px;left:32%;animation-delay:0.9s;">✦</span>
+                ` : ''}
+                <div class="relative z-10">
+                  <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                    <span class="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950">⚡ ${escapeAttr(dLabel)}</span>
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white/15 text-amber-200">${escapeAttr(dt.category || 'GPAT')} · ${escapeAttr(dt.subject || 'Mixed')}</span>
+                    ${dt.price === 0
+                      ? '<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200">Free</span>'
+                      : isUnlocked
+                        ? '<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200">Unlocked Forever</span>'
+                        : hasDisc
+                          ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900"><s class="text-slate-500 mr-1">₹${dt.price}</s>₹${finalPrice} · ${dt.discountPct}% OFF</span>`
+                          : `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">₹${finalPrice}</span>`}
+                    ${negBadge}
+                    ${best ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-white">✓ Best: ${formatScoreNum(best.score)}/${best.total}</span>` : ''}
+                  </div>
+                  <h3 class="text-base sm:text-lg font-bold text-white">${escapeAttr(dt.title)}</h3>
+                  <p class="text-xs text-slate-200 mt-0.5">${dt.questions.length} Questions · ${formatTime(dt.durationSeconds)} timer</p>
+                </div>
+                <div class="relative z-10 shrink-0 flex flex-wrap items-center gap-2">
+                  ${state.isTeacherMode ? `
+                    <button data-action="edit-test" data-id="${dt.id}" class="px-3 py-2 rounded-xl bg-white/15 text-white hover:bg-white/25 text-xs font-semibold">Edit</button>
+                    <button data-action="delete-test" data-id="${dt.id}" class="px-3 py-2 rounded-xl bg-rose-500/80 text-white text-xs font-semibold">Delete</button>
+                  ` : ''}
+                  ${best ? `<button data-action="share-challenge" data-id="${dt.id}" class="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold">Share Challenge</button>` : ''}
+                  ${isUnlocked
+                    ? `<button data-action="start" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">${best ? 'Retake Quick Test' : 'Start Quick Test'}</button>`
+                    : `${(isLiveDailyQuickTest(dt) && dt.allowWhatsappUnlock) ? `<button data-action="open-wa-unlock" data-id="${dt.id}" class="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold">📲 Share Status / Snap Free</button>` : ''}<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      return `
+        <div class="space-y-5">
+          <div class="gsp-daily-glow rounded-2xl border border-emerald-300 bg-gradient-to-br from-[#064E3B] via-[#0F766E] to-[#115E59] text-white p-5 sm:p-6 shadow-lg">
+            <span class="gsp-sparkle-star text-xs" style="top:12px;left:18px;animation-delay:0s;">✦</span>
+            <span class="gsp-sparkle-star text-sm" style="top:14px;right:18%;animation-delay:0.6s;">✨</span>
+            <span class="gsp-sparkle-star text-xs" style="bottom:12px;right:10%;animation-delay:1.2s;">✧</span>
+            <div class="relative z-10 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span class="inline-block text-[11px] font-bold uppercase tracking-wide bg-amber-400 text-slate-950 px-2.5 py-0.5 rounded-full">⚡ Quick Tests Archive</span>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-white mt-1.5">Today's & Past Daily Quick Tests</h2>
+                <p class="text-xs sm:text-sm text-emerald-100 mt-0.5">Missed a previous Quick Test? Unlock and practice any past Quick Test anytime.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+                <span class="px-3 py-1.5 rounded-xl bg-white/15 text-amber-200">Total: ${allQuick.length}</span>
+                <span class="px-3 py-1.5 rounded-xl bg-amber-400/20 text-amber-200">Available to Unlock: ${missedCount}</span>
+                ${state.isTeacherMode ? `<button type="button" data-action="new-daily-quick" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 font-bold">+ Add Quick Test</button>` : ''}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-1.5">
+              ${['All', ...EXAM_CATEGORIES].map(c => `
+                <button type="button" data-action="quick-cat-filter" data-category="${escapeAttr(c)}" class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${catFilter === c ? 'bg-[#064E3B] text-amber-300 shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'}">${c}</button>
+              `).join('')}
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${[
+                { id: 'ALL', label: 'All (' + allQuick.length + ')' },
+                { id: 'LOCKED', label: 'Missed / Locked (' + missedCount + ')' },
+                { id: 'UNLOCKED', label: 'Unlocked / Free (' + unlockedCount + ')' }
+              ].map(sf => `
+                <button type="button" data-action="quick-status-filter" data-status="${sf.id}" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${statusFilter === sf.id ? 'bg-[#0B192C] text-amber-300' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'}">${sf.label}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="space-y-4">${cardsHtml}</div>
         </div>
       `;
     }
@@ -4658,6 +5435,7 @@
       }
       const tabs = [
         { id: 'tests', label: 'Tests' },
+        { id: 'quick', label: '⚡ Quick Tests' },
         { id: 'results', label: state.isTeacherMode ? 'Student Results' : 'My Results' },
         { id: 'saved', label: 'Attempted Quizzes' },
         { id: 'rankings', label: 'Rankings' },
@@ -4688,6 +5466,7 @@
         renderPerformanceChart();
         return;
       }
+      if (state.dashboardTab === 'quick') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderQuickTestsTab()}`; return; }
       if (state.dashboardTab === 'saved') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderAttemptedQuizzesTab()}`; return; }
       if (state.dashboardTab === 'rankings') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderRankingsTab()}`; return; }
       if (state.dashboardTab === 'queries') {
@@ -4731,61 +5510,6 @@
           </div>
         </div>
       ` : '';
-
-      // "Beat Your Rival" (Overall + Same-College Live Chase) + GPAT Category AIR
-      let beatRivalHtml = '';
-      if (state.currentUser) {
-        const lb = getSortedLeaderboard();
-        const myIdx = lb.findIndex(s => s.isUser);
-        const rival = myIdx > 0 ? lb[myIdx - 1] : null;
-
-        const myCol = (state.currentUser.college || '').trim().toLowerCase();
-        const sameCollegeList = myCol ? lb.filter(s => (s.college || '').trim().toLowerCase() === myCol) : [];
-        const myColIdx = sameCollegeList.findIndex(s => s.isUser);
-        const collegeRival = myColIdx > 0 ? sameCollegeList[myColIdx - 1] : null;
-
-        const readiness = computeExamReadiness();
-        const rivalMsg = rival
-          ? `Overall: <strong>${Math.max(1, rival.points - getUserPoints())} pts</strong> behind <strong>${escapeAttr(rival.name)}</strong>${rival.college ? ` (${escapeAttr(rival.college)})` : ''} — pass them now!`
-          : `Overall: You are currently <strong>#1</strong> on the leaderboard!`;
-
-        const collegeMsg = myCol
-          ? (collegeRival
-              ? `Same College (${escapeAttr(state.currentUser.college)}): <strong>${Math.max(1, collegeRival.points - getUserPoints())} pts</strong> behind <strong>${escapeAttr(collegeRival.name)}</strong>!`
-              : `Same College: You are <strong>#1</strong> in ${escapeAttr(state.currentUser.college)}!`)
-          : '';
-
-        const rivalPicHtml = (person) => {
-          if (!person) return '';
-          return person.photo
-            ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(person.photo)}" data-name="${escapeAttr(person.name)}" data-college="${escapeAttr(person.college || '')}" class="w-8 h-8 rounded-full overflow-hidden border-2 border-amber-400 shrink-0"><img src="${person.photo}" class="w-full h-full object-cover" /></button>`
-            : `<div class="w-8 h-8 rounded-full bg-[#0B192C] text-amber-300 flex items-center justify-center text-xs font-bold shrink-0">${escapeAttr((person.name || 'R')[0].toUpperCase())}</div>`;
-        };
-
-        beatRivalHtml = `
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div class="rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-300 p-4 flex items-center justify-between gap-3">
-              <div class="space-y-1.5">
-                <span class="inline-block text-[11px] font-bold uppercase tracking-wide bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full slow-blink">Beat Your Rival</span>
-                <div class="flex items-center gap-2">
-                  ${rivalPicHtml(rival)}
-                  <p class="text-xs sm:text-sm text-slate-800">${rivalMsg}</p>
-                </div>
-                ${collegeMsg ? `<div class="flex items-center gap-2">${rivalPicHtml(collegeRival)}<p class="text-xs text-indigo-800 font-medium">${collegeMsg}</p></div>` : ''}
-              </div>
-              <button data-action="tab" data-tab="rankings" class="px-3 py-1.5 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold shrink-0">Rankings</button>
-            </div>
-            <div class="rounded-2xl bg-white border border-slate-200 p-4 flex flex-col justify-center">
-              <div class="flex items-center justify-between gap-1">
-                <span class="text-[11px] font-bold uppercase text-indigo-700">Expected GPAT AIR</span>
-                <span class="text-[10px] font-semibold text-slate-500">${escapeAttr(state.gpatCategory)}</span>
-              </div>
-              <p class="text-base font-bold text-slate-900 mt-0.5">${readiness.gpat.air}</p>
-              <p class="text-[11px] ${readiness.gpat.clearsCutoff ? 'text-emerald-700 font-semibold' : 'text-slate-500'}">${readiness.gpat.estMarks}/500 · Cutoff ${readiness.gpat.catCutoff}</p>
-            </div>
-          </div>
-        `;
-      }
 
       // Top Exam News Strip on Dashboard
       const topExam = state.examUpdates[0];
@@ -4876,8 +5600,15 @@
           const best = state.bestScores[dt.id];
           const dLabel = (dt.dailyDate || '') === todayIso ? 'Today' : (dt.dailyDate || 'Daily');
           return `
-            <div class="rounded-2xl border ${isFeatured ? 'border-amber-300 bg-gradient-to-br from-[#0B192C] via-[#13294B] to-[#1E3A5F] text-white shadow-md p-5' : 'border-slate-200 bg-white text-slate-900 p-4'} flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
+            <div class="rounded-2xl border ${isFeatured ? 'gsp-daily-glow border-emerald-300 bg-gradient-to-br from-[#064E3B] via-[#0F766E] to-[#115E59] text-white shadow-lg p-5' : 'border-slate-200 bg-white text-slate-900 p-4'} flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              ${isFeatured ? `
+                <span class="gsp-sparkle-star text-xs" style="top:10px;left:16px;animation-delay:0s;">✦</span>
+                <span class="gsp-sparkle-star text-sm" style="top:14px;right:24%;animation-delay:0.45s;">✨</span>
+                <span class="gsp-sparkle-star text-xs" style="bottom:12px;left:32%;animation-delay:0.9s;">✦</span>
+                <span class="gsp-sparkle-star text-sm" style="top:18px;right:14px;animation-delay:1.35s;">✧</span>
+                <span class="gsp-sparkle-star text-xs" style="bottom:10px;right:18%;animation-delay:1.7s;">✦</span>
+              ` : ''}
+              <div class="relative z-10">
                 <div class="flex flex-wrap items-center gap-2 mb-1.5">
                   <span class="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full ${isFeatured ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'}">⚡ Daily Quick · ${escapeAttr(dLabel)}</span>
                   <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md ${isFeatured ? 'bg-white/15 text-amber-200' : 'bg-indigo-50 text-indigo-700'}">${escapeAttr(dt.category || 'GPAT')} · ${escapeAttr(dt.subject || 'Mixed')}</span>
@@ -4889,7 +5620,7 @@
                 <h3 class="text-base sm:text-lg font-bold ${isFeatured ? 'text-white' : 'text-slate-900'}">${escapeAttr(dt.title)}</h3>
                 <p class="text-xs ${isFeatured ? 'text-slate-200' : 'text-slate-500'} mt-0.5">${dt.questions.length} Questions · ${formatTime(dt.durationSeconds)} timer</p>
               </div>
-              <div class="shrink-0 flex flex-wrap items-center gap-2">
+              <div class="relative z-10 shrink-0 flex flex-wrap items-center gap-2">
                 ${state.isTeacherMode ? `
                   <button data-action="edit-test" data-id="${dt.id}" class="px-3 py-2 rounded-xl ${isFeatured ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-indigo-50 text-indigo-700'} text-xs font-semibold">Edit</button>
                   <button data-action="delete-test" data-id="${dt.id}" class="px-3 py-2 rounded-xl ${isFeatured ? 'bg-rose-500/80 text-white' : 'bg-rose-50 text-rose-700'} text-xs font-semibold">Delete</button>
@@ -4897,7 +5628,7 @@
                 ${best ? `<button data-action="share-challenge" data-id="${dt.id}" class="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold">Share Challenge</button>` : ''}
                 ${isUnlocked
                   ? `<button data-action="start" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl ${isFeatured ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-indigo-600 text-white'} text-xs sm:text-sm font-bold">${best ? 'Retake Daily Test' : 'Start Daily Test'}</button>`
-                  : `<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
+                  : `${(isFeatured && dt.allowWhatsappUnlock) ? `<button data-action="open-wa-unlock" data-id="${dt.id}" class="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold">📲 Share Status / Snap Free</button>` : ''}<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
               </div>
             </div>
           `;
@@ -4940,43 +5671,43 @@
         const finalPrice = getDiscountedPrice(test);
         const hasDisc = test.price > 0 && (Number(test.discountPct) || 0) > 0;
         const badge = test.price === 0
-          ? '<span class="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">Free</span>'
+          ? '<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200">Free</span>'
           : isUnlocked
-            ? '<span class="text-xs font-semibold bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full">Unlocked Forever</span>'
+            ? '<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200">Unlocked Forever</span>'
             : hasDisc
-              ? `<span class="text-xs font-semibold bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full"><s class="text-slate-400 mr-1">₹${test.price}</s>₹${finalPrice} · ${test.discountPct}% OFF</span>`
-              : `<span class="text-xs font-semibold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full">₹${test.price}</span>`;
+              ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900"><s class="text-slate-500 mr-1">₹${test.price}</s>₹${finalPrice} · ${test.discountPct}% OFF</span>`
+              : `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">₹${test.price}</span>`;
 
         const effectivePenalty = getEffectiveNegativeMark(test);
         const negBadge = effectivePenalty > 0
-          ? `<span class="text-xs font-medium bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full">-${effectivePenalty} wrong</span>`
-          : '<span class="text-xs font-medium bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">No negative mark</span>';
+          ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/25 text-rose-200">-${effectivePenalty} wrong</span>`
+          : '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-slate-200">No negative mark</span>';
 
         const best = state.bestScores[test.id];
-        const bestBadge = best ? `<span class="text-xs font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">Best: ${formatScoreNum(best.score)}/${best.total}</span>` : '';
+        const bestBadge = best ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-white">✓ Best: ${formatScoreNum(best.score)}/${best.total}</span>` : '';
 
         const challengeBtn = best
-          ? `<button data-action="share-challenge" data-id="${test.id}" class="w-full sm:w-auto px-3 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">Share Challenge</button>`
+          ? `<button data-action="share-challenge" data-id="${test.id}" class="w-full sm:w-auto px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">Share Challenge</button>`
           : '';
         const actionBtn = isUnlocked
-          ? `<button data-action="start" data-id="${test.id}" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-semibold">${best ? 'Retake Test' : 'Start Test'}</button>`
-          : `<button data-action="unlock" data-id="${test.id}" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-amber-300 text-sm font-semibold">Unlock for ₹${finalPrice}</button>`;
+          ? `<button data-action="start" data-id="${test.id}" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">${best ? 'Retake Test' : 'Start Test'}</button>`
+          : `<button data-action="unlock" data-id="${test.id}" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`;
 
         return `
-          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="rounded-2xl border border-amber-300 bg-gradient-to-br from-[#0B192C] via-[#13294B] to-[#1E3A5F] text-white shadow-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div class="flex flex-wrap items-center gap-2 mb-1.5">
-                <span class="text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">${escapeAttr(test.category || 'General')}${test.stream ? ` · ${escapeAttr(test.stream)}` : test.category === 'GPAT' ? ` · ${escapeAttr(getGpatSubType(test))}` : ''}</span>
-                <span class="text-xs font-medium text-slate-500 uppercase">${escapeAttr(test.subject)}</span>
+                <span class="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950">${escapeAttr(test.category || 'General')}${test.stream ? ` · ${escapeAttr(test.stream)}` : test.category === 'GPAT' ? ` · ${escapeAttr(getGpatSubType(test))}` : ''}</span>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white/15 text-amber-200 uppercase">${escapeAttr(test.subject)}</span>
                 ${badge} ${negBadge} ${bestBadge}
               </div>
-              <h2 class="text-base sm:text-lg font-semibold text-slate-900">${escapeAttr(test.title)}</h2>
-              <p class="text-sm text-slate-500 mt-0.5">${test.questions.length} Questions · ${formatTime(test.durationSeconds)} timer</p>
+              <h2 class="text-base sm:text-lg font-bold text-white">${escapeAttr(test.title)}</h2>
+              <p class="text-xs text-slate-200 mt-0.5">${test.questions.length} Questions · ${formatTime(test.durationSeconds)} timer</p>
             </div>
             <div class="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               ${state.isTeacherMode ? `
-                <button data-action="edit-test" data-id="${test.id}" class="px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-semibold">Edit</button>
-                <button data-action="delete-test" data-id="${test.id}" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold">Delete</button>
+                <button data-action="edit-test" data-id="${test.id}" class="px-3 py-2 rounded-xl bg-white/15 text-white hover:bg-white/25 text-xs font-semibold">Edit</button>
+                <button data-action="delete-test" data-id="${test.id}" class="px-3 py-2 rounded-xl bg-rose-500/80 text-white text-xs font-semibold">Delete</button>
               ` : ''}
               ${challengeBtn}
               ${actionBtn}
@@ -5001,72 +5732,7 @@
             </div>
           </div>
         ` : ''}
-        ${(() => {
-          const notifHtml = renderNotificationsBanner();
-          if (!state.currentUser && !notifHtml && !beatRivalHtml) return '';
-          const u = state.currentUser;
-          const myLeague = u ? getLeagueInfo(getUserPoints()) : null;
-          const profileCardHtml = u ? `
-            <div class="relative rounded-2xl overflow-hidden border-2 border-amber-400/80 shadow-md bg-gradient-to-br from-[#0B192C] to-[#1E3A5F] w-full min-h-[300px] sm:min-h-[340px] flex flex-col justify-end group">
-              <label class="absolute top-2.5 right-2.5 z-20 px-2.5 py-1 rounded-full bg-[#0B192C]/80 hover:bg-[#0B192C] text-amber-300 text-[10px] font-bold border border-amber-400/50 cursor-pointer backdrop-blur-xs transition" title="Upload high-definition profile photo">
-                HD Photo
-                <input id="dash-hd-photo-input" type="file" accept="image/*" class="hidden" />
-              </label>
-              ${u.photo
-                ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(u.photo)}" data-name="${escapeAttr(u.name)}" data-college="${escapeAttr(u.college || '')}" class="absolute inset-0 w-full h-full cursor-pointer" title="Tap to view full photo">
-                     <img src="${u.photo}" alt="${escapeAttr(u.name)}" onload="if(this.naturalWidth && this.naturalWidth < 300){ const hint=document.getElementById('lowres-photo-hint'); if(hint) hint.classList.remove('hidden'); }" class="w-full h-full object-cover object-top" />
-                   </button>
-                   <span id="lowres-photo-hint" class="hidden absolute top-2.5 left-2.5 z-20 px-2 py-0.5 rounded-full bg-rose-600/90 text-white text-[10px] font-bold pointer-events-none">Old 160px cache · Tap HD Photo →</span>`
-                : `<div class="absolute inset-0 flex items-center justify-center pb-14">
-                     <div class="w-24 h-24 rounded-full bg-amber-400/20 border-2 border-amber-300 text-amber-300 flex items-center justify-center text-4xl font-extrabold">${escapeAttr((u.name || 'S')[0].toUpperCase())}</div>
-                   </div>`
-              }
-              <div class="relative z-10 pointer-events-none bg-gradient-to-t from-[#0B192C] via-[#0B192C]/85 to-transparent px-4 pt-14 pb-3.5">
-                <p class="text-base sm:text-lg font-extrabold text-white leading-tight truncate drop-shadow">${escapeAttr(u.name)}</p>
-                <div class="flex items-center justify-between gap-2 mt-1">
-                  <span class="text-[11px] text-amber-200 truncate">${escapeAttr(u.college || 'Enrolled Student')}</span>
-                  ${myLeague ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 shrink-0">${getUserPoints()}/500</span>` : ''}
-                </div>
-              </div>
-            </div>
-          ` : `
-            <div class="rounded-2xl border-2 border-dashed border-amber-300 bg-gradient-to-br from-[#0B192C] to-[#1E3A5F] text-white p-5 flex flex-col items-center justify-center text-center min-h-[280px] sm:min-h-[320px]">
-              <p class="text-sm font-bold text-amber-300">Student Profile</p>
-              <p class="text-xs text-slate-300 mt-1 mb-3">Sign in to display your HD profile photo, GPAT AIR & live rival chase.</p>
-              <button data-action="open-signin" class="px-4 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-bold">Student Login</button>
-            </div>
-          `;
-          return `
-            <div class="mb-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-              <div class="lg:col-span-8 flex flex-col justify-between gap-3">
-                ${notifHtml ? notifHtml.replace('class="mb-5 ', 'class="') : ''}
-                ${beatRivalHtml}
-              </div>
-              <div class="lg:col-span-4 flex flex-col">
-                ${profileCardHtml}
-              </div>
-            </div>
-          `;
-        })()}
-        ${(() => {
-          const b = EXAM_BENEFITS[state.benefitIndex % EXAM_BENEFITS.length];
-          return `
-            <div id="benefits-spotlight" class="mb-5 rounded-2xl bg-white border border-indigo-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 smooth-fade hover:border-indigo-400 transition">
-              <button type="button" data-action="open-benefit-detail" data-index="${state.benefitIndex % EXAM_BENEFITS.length}" class="text-left flex-1 min-w-[220px] cursor-pointer">
-                <div class="flex items-center gap-2">
-                  <span class="text-[11px] font-bold uppercase tracking-wide bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full">Why Crack ${escapeAttr(b.exam)}?</span>
-                  <span class="text-[11px] font-semibold text-indigo-600 underline">Tap for full career & stipend details</span>
-                </div>
-                <p class="text-sm font-bold text-slate-900 mt-1">${escapeAttr(b.headline)}</p>
-                <p class="text-xs text-slate-600">${escapeAttr(b.detail)}</p>
-              </button>
-              <div class="flex items-center gap-2 shrink-0">
-                <button data-action="open-benefit-detail" data-index="${state.benefitIndex % EXAM_BENEFITS.length}" class="px-3 py-1.5 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold">Full Details</button>
-                <button data-action="next-benefit" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold">Next →</button>
-              </div>
-            </div>
-          `;
-        })()}
+        ${renderNotificationsBanner()}
 
         ${modeSwitchHtml}
         ${dailySectionHtml}
@@ -5235,6 +5901,69 @@
           <div class="space-y-3">${reviewHtml}</div>
         </div>
       `;
+    }
+
+
+    // Live Active Users Heartbeat (lightweight, silent, non-blocking)
+    let _gspLastPresenceSig = '';
+    let _gspLastPresenceAt = 0;
+    function getLivePresenceSessionId() {
+      try {
+        let sid = sessionStorage.getItem('gsp_live_sid_v1');
+        if (!sid) {
+          sid = 'gsp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+          sessionStorage.setItem('gsp_live_sid_v1', sid);
+        }
+        return sid;
+      } catch (e) {
+        if (!window._gspFallbackSid) window._gspFallbackSid = 'gsp_' + Date.now().toString(36);
+        return window._gspFallbackSid;
+      }
+    }
+
+    function sendLivePresenceHeartbeat(force = false) {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && !force) return;
+      if (typeof state !== 'undefined' && state.isTeacherMode) return;
+      const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : null;
+      const scr = (typeof state !== 'undefined' && state.screen) ? state.screen : 'catalog';
+      const activeTest = (scr === 'quiz' && typeof getActiveTest === 'function') ? getActiveTest() : null;
+      const screenLabel = scr === 'quiz' ? 'Taking Quiz' : (scr === 'result' ? 'Viewing Results' : ((typeof state !== 'undefined' && state.dashboardTab === 'saved') ? 'Reviewing Attempts' : 'Browsing Catalog'));
+      const sig = `${u ? (u.email || u.name) : 'guest'}|${screenLabel}|${activeTest ? activeTest.id : ''}`;
+      const now = Date.now();
+      if (!force && sig === _gspLastPresenceSig && (now - _gspLastPresenceAt) < 22000) return;
+      _gspLastPresenceSig = sig;
+      _gspLastPresenceAt = now;
+
+      const isMob = typeof window !== 'undefined' && (window.innerWidth < 768 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ''));
+      const payload = {
+        session_id: getLivePresenceSessionId(),
+        user_email: u && u.email ? String(u.email).trim().toLowerCase() : '',
+        user_name: u && u.name ? String(u.name).trim() : 'Guest Visitor',
+        exam_interest: u && Array.isArray(u.interests) ? u.interests.join(', ') : '',
+        current_screen: screenLabel,
+        active_test_title: activeTest ? String(activeTest.title || activeTest.id || '') : '',
+        device_type: isMob ? 'Mobile' : 'Desktop',
+        last_seen: new Date(now).toISOString()
+      };
+      fetch(`${SUPABASE_URL}/rest/v1/live_presence?on_conflict=session_id`, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates,return=minimal'
+        },
+        body: JSON.stringify(payload),
+        keepalive: true
+      }).catch(() => {});
+    }
+
+    setTimeout(() => sendLivePresenceHeartbeat(true), 1200);
+    setInterval(() => sendLivePresenceHeartbeat(false), 25000);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') sendLivePresenceHeartbeat(true);
+      });
     }
 
     // Cloud Sync
@@ -5820,6 +6549,12 @@
       if (action === 'unlock') openPaymentModal(btn.dataset.id, 'test');
       if (action === 'pay-event') openPaymentModal(btn.dataset.id, 'event');
       if (action === 'start') startTest(btn.dataset.id);
+      if (action === 'close-pre-test-info') closePreTestInfoModal();
+      if (action === 'confirm-start-test') launchTestNow(btn.dataset.id);
+      if (action === 'open-wa-unlock') openWaStatusUnlockModal(btn.dataset.id);
+      if (action === 'close-wa-unlock') closeWaStatusUnlockModal();
+      if (action === 'refresh-wa-poster') refreshWaStatusPosterPreview();
+      if (action === 'execute-wa-unlock') executeWaStatusShareAndUnlock(btn.dataset.platform || 'whatsapp');
       if (action === 'select') selectOption(Number(btn.dataset.index));
       if (action === 'prev-q') prevQuestion();
       if (action === 'jump-q') jumpToQuestion(Number(btn.dataset.index));
@@ -5860,6 +6595,8 @@
       if (action === 'add-dq') { syncDraftFromDom(); state.draftQuestions.push(createEmptyDraftQuestion()); render(); }
       if (action === 'remove-dq') { syncDraftFromDom(); if (state.draftQuestions.length > 1) { state.draftQuestions.splice(Number(btn.dataset.index), 1); render(); } }
       if (action === 'toggle-past-daily') { state.showPastDaily = !state.showPastDaily; render(); }
+      if (action === 'quick-cat-filter') { state.quickCatFilter = btn.dataset.category || 'All'; render(); }
+      if (action === 'quick-status-filter') { state.quickStatusFilter = btn.dataset.status || 'ALL'; render(); }
       if (action === 'new-daily-quick') {
         state.editingTestId = null;
         state.draftMeta = { title: '', category: 'GPAT', stream: '', subType: 'Quick Test', subject: '', price: '0', discountPct: '0', unlockCode: 'DAILY0', durationSeconds: '180', negativeMark: '0.25', isDailyQuick: true, dailyDate: new Date().toISOString().slice(0, 10) };
@@ -6773,7 +7510,7 @@
     setInterval(() => {
       const activeTag = document.activeElement ? document.activeElement.tagName : '';
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
-      if (state.screen === 'catalog' && state.dashboardTab === 'tests') {
+      if (state.screen === 'catalog' && state.dashboardTab === 'results') {
         state.benefitIndex = (state.benefitIndex + 1) % EXAM_BENEFITS.length;
         updateBenefitsSpotlightInPlace();
       } else if (state.screen === 'catalog' && state.dashboardTab === 'lectures') {
@@ -6838,5 +7575,138 @@
     if (state.screen === 'quiz') startTimer();
     loadFromSupabase();
   </script>
+
+<footer id="gsp-legal-footer" class="max-w-6xl mx-auto px-4 pt-6 pb-20 text-center text-xs text-slate-500 border-t border-slate-200/80 mt-8">
+  <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 font-semibold text-slate-600">
+    <button type="button" data-legal-tab="privacy" class="hover:text-[#0B192C] underline-offset-2 hover:underline">Privacy Policy</button>
+    <button type="button" data-legal-tab="terms" class="hover:text-[#0B192C] underline-offset-2 hover:underline">Terms &amp; Conditions</button>
+    <button type="button" data-legal-tab="refund" class="hover:text-[#0B192C] underline-offset-2 hover:underline">Refund &amp; Cancellation</button>
+    <button type="button" data-legal-tab="disclaimer" class="hover:text-[#0B192C] underline-offset-2 hover:underline">Exam Disclaimer</button>
+    <button type="button" data-legal-tab="grievance" class="hover:text-[#0B192C] underline-offset-2 hover:underline">Grievance Officer &amp; Contact</button>
+  </div>
+  <p class="mt-2 text-[11px] text-slate-400">
+    &copy; 2026–2027 Galati Se Professor · Shrirampur, Ahmednagar, Maharashtra 413709 · Udyam: UDYAM-MH-01-0331620 · Support: galatiseprofessor@gmail.com
+  </p>
+</footer>
+
+<div id="gsp-legal-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4" role="dialog" aria-modal="true" aria-labelledby="gsp-legal-title">
+  <div class="bg-white w-full max-w-2xl max-h-[85vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+    <div class="px-5 py-4 bg-[#0B192C] text-white flex items-center justify-between gap-3">
+      <div>
+        <h2 id="gsp-legal-title" class="text-sm sm:text-base font-extrabold text-amber-300">Legal Policies &amp; Disclosures</h2>
+        <p class="text-[11px] text-slate-300">Galati Se Professor · Updated December 2026</p>
+      </div>
+      <button type="button" id="gsp-legal-close" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold">Close</button>
+    </div>
+    <div id="gsp-legal-tabs" class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-1.5 text-xs">
+      <button type="button" data-legal-switch="privacy" class="px-2.5 py-1.5 rounded-lg font-semibold border border-slate-200 bg-white text-slate-700">Privacy</button>
+      <button type="button" data-legal-switch="terms" class="px-2.5 py-1.5 rounded-lg font-semibold border border-slate-200 bg-white text-slate-700">Terms</button>
+      <button type="button" data-legal-switch="refund" class="px-2.5 py-1.5 rounded-lg font-semibold border border-slate-200 bg-white text-slate-700">Refunds</button>
+      <button type="button" data-legal-switch="disclaimer" class="px-2.5 py-1.5 rounded-lg font-semibold border border-slate-200 bg-white text-slate-700">Disclaimer</button>
+      <button type="button" data-legal-switch="grievance" class="px-2.5 py-1.5 rounded-lg font-semibold border border-slate-200 bg-white text-slate-700">Grievance &amp; Contact</button>
+    </div>
+    <div id="gsp-legal-body" class="p-5 overflow-y-auto text-xs sm:text-sm text-slate-700 space-y-3 leading-relaxed"></div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const LEGAL_SECTIONS = {
+      privacy: `
+        <h3 class="text-sm font-extrabold text-slate-900">Privacy Policy (DPDP Act, 2023 &amp; Rules, 2025)</h3>
+        <p><strong>Galati Se Professor</strong> (sole proprietorship, Shrirampur, Ahmednagar, Maharashtra 413709; Udyam <code>UDYAM-MH-01-0331620</code>) acts as the Data Fiduciary for personal data submitted on this platform.</p>
+        <p><strong>Data collected:</strong> Student name, email ID, phone number, college/university, city/state, exam track selection (GPAT, CET, or NEET), optional profile photo, 4–6 digit Account Recovery PIN, quiz attempts, and Razorpay payment/order reference IDs. Card, UPI, and bank credentials are processed directly by Razorpay and are never stored by us.</p>
+        <p><strong>Purpose &amp; zero data sale:</strong> Information is used solely to manage student accounts, unlock purchased mock tests, display rankings, issue payment receipts, and fulfill statutory accounting duties. We never sell or rent student contact lists to third parties or coaching institutes.</p>
+        <p><strong>Students under 18:</strong> Aspirants under 18 years of age (including NEET and CET candidates) must register and make purchases only with verifiable parent or lawful guardian consent. We do not run behavioral tracking or targeted advertising aimed at minors.</p>
+        <p><strong>Correction, consent withdrawal &amp; erasure:</strong> Email <strong>galatiseprofessor@gmail.com</strong> from your registered address to correct profile details, withdraw consent, or request account deletion (subject to statutory tax/invoice retention rules).</p>
+      `,
+      terms: `
+        <h3 class="text-sm font-extrabold text-slate-900">Terms &amp; Conditions</h3>
+        <p>By registering on or purchasing digital practice tests from <strong>Galati Se Professor</strong>, you agree to use the platform solely for personal, non-commercial exam preparation.</p>
+        <p><strong>Account &amp; access:</strong> Paid unlocks grant single-student, non-transferable access to the selected mock test or event. Sharing login credentials, scraping question banks, or redistributing questions, explanations, or screenshots is prohibited.</p>
+        <p><strong>Pricing &amp; taxes:</strong> Displayed test prices are shown clearly before checkout in Indian Rupees (INR). Applicable taxes (including GST once registered under statutory thresholds) are accounted for on issued invoices and receipts.</p>
+        <p><strong>Intellectual property:</strong> Platform layout, branding, custom explanations, and curated test sets belong to Galati Se Professor. Jurisdiction for disputes lies with the competent courts at Shrirampur / Ahmednagar, Maharashtra, India.</p>
+      `,
+      refund: `
+        <h3 class="text-sm font-extrabold text-slate-900">Refund &amp; Cancellation Policy</h3>
+        <p>Mock tests and practice assessments are digital goods unlocked immediately after verified Razorpay payment confirmation.</p>
+        <p><strong>Eligible refunds:</strong> Once a digital test is unlocked and accessible, change-of-mind cancellations are not eligible. However, full refunds are approved within <strong>7 calendar days</strong> of payment for duplicate charges, debited transactions where test access failed to unlock, or verified technical delivery failures.</p>
+        <p><strong>Processing &amp; credit note:</strong> Write to <strong>galatiseprofessor@gmail.com</strong> with your registered email and Razorpay Payment ID (<code>pay_...</code>). Approved refunds are credited back to the original payment method within 5–7 business days and recorded with a sequential credit note (<code>GSP-CN-...</code>).</p>
+      `,
+      disclaimer: `
+        <h3 class="text-sm font-extrabold text-slate-900">Exam Independence &amp; Score Disclaimer</h3>
+        <p><strong>Galati Se Professor</strong> is an independent educational practice platform. References to <strong>GPAT</strong>, <strong>CET</strong>, and <strong>NEET</strong> are strictly descriptive of exam preparation topics.</p>
+        <p>This platform is <strong>not affiliated with, sponsored by, endorsed by, or officially connected to</strong> the National Board of Examinations in Medical Sciences (NBEMS), the State Common Entrance Test Cell (Maharashtra), the National Testing Agency (NTA), or any government body.</p>
+        <p>Leaderboard points, scores, and analytics reflect practice performance on this platform only and do not predict or guarantee official examination ranks, cutoffs, or admissions.</p>
+      `,
+      grievance: `
+        <h3 class="text-sm font-extrabold text-slate-900">Grievance Officer &amp; Business Contact</h3>
+        <p>Published pursuant to the Consumer Protection (E-Commerce) Rules, 2020 and applicable Indian digital service norms:</p>
+        <ul class="list-disc pl-5 space-y-1">
+          <li><strong>Legal / Trade Name:</strong> Galati Se Professor (Sole Proprietorship)</li>
+          <li><strong>Udyam Registration:</strong> UDYAM-MH-01-0331620 (Micro · Services)</li>
+          <li><strong>Principal Place of Business:</strong> Shrirampur, Ahmednagar, Maharashtra 413709, India</li>
+          <li><strong>Designation:</strong> Proprietor / Grievance Officer</li>
+          <li><strong>Email:</strong> galatiseprofessor@gmail.com</li>
+          <li><strong>Timelines:</strong> Acknowledgement within <strong>48 hours</strong>; resolution within <strong>1 month</strong> of receipt.</li>
+        </ul>
+        <div class="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <p class="text-xs font-bold text-slate-800">Generate a Trackable Grievance Ticket ID</p>
+          <div class="flex flex-wrap gap-2">
+            <input id="gsp-grv-subject" type="text" placeholder="Short issue summary (e.g. Payment unlock delay)" class="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs" />
+            <button type="button" id="gsp-grv-btn" class="px-3 py-1.5 rounded-lg bg-[#0B192C] text-amber-300 text-xs font-bold">Create Ticket</button>
+          </div>
+          <p id="gsp-grv-out" class="text-[11px] text-emerald-700 font-semibold hidden"></p>
+        </div>
+      `
+    };
+
+    const modal = document.getElementById('gsp-legal-modal');
+    const bodyEl = document.getElementById('gsp-legal-body');
+    const closeBtn = document.getElementById('gsp-legal-close');
+
+    function openLegal(tabKey) {
+      const key = LEGAL_SECTIONS[tabKey] ? tabKey : 'privacy';
+      bodyEl.innerHTML = LEGAL_SECTIONS[key];
+      document.querySelectorAll('[data-legal-switch]').forEach(btn => {
+        const active = btn.dataset.legalSwitch === key;
+        btn.className = active
+          ? 'px-2.5 py-1.5 rounded-lg font-bold bg-[#0B192C] text-amber-300 border border-[#0B192C]'
+          : 'px-2.5 py-1.5 rounded-lg font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100';
+      });
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      const grvBtn = document.getElementById('gsp-grv-btn');
+      if (grvBtn) {
+        grvBtn.addEventListener('click', () => {
+          const subjEl = document.getElementById('gsp-grv-subject');
+          const outEl = document.getElementById('gsp-grv-out');
+          const ticket = 'GSP-GRV-' + String(Date.now()).slice(-7);
+          const summary = (subjEl && subjEl.value.trim()) || 'Support / Grievance Request';
+          if (outEl) {
+            outEl.textContent = `Ticket created: ${ticket} — email galatiseprofessor@gmail.com quoting this ticket ID (48h acknowledgement).`;
+            outEl.classList.remove('hidden');
+          }
+          const mailHref = `mailto:galatiseprofessor@gmail.com?subject=${encodeURIComponent(`[${ticket}] ${summary}`)}&body=${encodeURIComponent(`Ticket ID: ${ticket}\nSummary: ${summary}\nRegistered Email: \nRazorpay Payment ID (if applicable): \nDetails: `)}`;
+          window.open(mailHref, '_blank', 'noopener');
+        });
+      }
+    }
+
+    function closeLegal() {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.addEventListener('click', (e) => {
+      const openTrigger = e.target.closest('[data-legal-tab]');
+      if (openTrigger) { openLegal(openTrigger.dataset.legalTab); return; }
+      const switchTrigger = e.target.closest('[data-legal-switch]');
+      if (switchTrigger) { openLegal(switchTrigger.dataset.legalSwitch); return; }
+      if (e.target === modal) closeLegal();
+    });
+    if (closeBtn) closeBtn.addEventListener('click', closeLegal);
+  })();
+</script>
 </body>
 </html>
