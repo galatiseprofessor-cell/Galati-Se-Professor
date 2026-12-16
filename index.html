@@ -494,18 +494,6 @@
     </div>
   </div>
 
-  <!-- Pre-Test Information Window -->
-  <div id="pre-test-info-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
-    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
-      <div class="bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] px-5 py-4 text-center border-b border-amber-400/40">
-        <p class="text-sm sm:text-base font-bold italic text-amber-300 leading-snug">
-          "You are not less prepared, you just need more practice."
-        </p>
-      </div>
-      <div id="pre-test-info-body" class="p-5 space-y-4"></div>
-    </div>
-  </div>
-
   <!-- Profile Photo Lightbox Modal (Viewable by anyone on click/tap) -->
 
   <!-- Benefit Detail Modal -->
@@ -2331,6 +2319,22 @@
       }, 1000);
     }
 
+
+    (function bindWaStatusModalEvents() {
+      const waModalEl = document.getElementById('wa-status-unlock-modal');
+      if (!waModalEl) return;
+      waModalEl.addEventListener('click', (e) => {
+        if (e.target === waModalEl) { closeWaStatusUnlockModal(); return; }
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        if (action === 'close-wa-unlock') closeWaStatusUnlockModal();
+        if (action === 'download-wa-poster') downloadWaPosterNow('whatsapp');
+        if (action === 'refresh-wa-poster') refreshWaStatusPosterPreview();
+        if (action === 'execute-wa-unlock') executeWaStatusShareAndUnlock(btn.dataset.platform || 'whatsapp');
+      });
+    })();
+
     function showRefreshReminderPopup(mode = 'general') {
       const el = document.getElementById('gsp-refresh-reminder-popup');
       if (!el) return;
@@ -2626,90 +2630,10 @@
       startTimer();
     }
 
-    function openPreTestInfoModal(test) {
-      const modalEl = document.getElementById('pre-test-info-modal');
-      const bodyEl = document.getElementById('pre-test-info-body');
-      if (!modalEl || !bodyEl) {
-        launchTestNow(test.id);
-        return;
-      }
-      const qs = Array.isArray(test.questions) ? test.questions : [];
-      const genericNames = ['gpat', 'cet', 'neet', 'general', 'full mock', 'mock', 'mock test', 'all', 'pharmacy', 'practice', ''];
-      const subjectCounts = {};
-      qs.forEach(q => {
-        const rawSubj = (q.subject || '').trim();
-        const subj = (rawSubj && !genericNames.includes(rawSubj.toLowerCase()))
-          ? rawSubj
-          : detectQuestionSubject(q.prompt, test.subject, test.category);
-        subjectCounts[subj] = (subjectCounts[subj] || 0) + 1;
-      });
-      const subjectEntries = Object.entries(subjectCounts).sort((a, b) => b[1] - a[1]);
-      const effectivePenalty = getEffectiveNegativeMark(test);
-      const negText = effectivePenalty > 0
-        ? `Yes (-${effectivePenalty} per wrong)`
-        : 'No Negative Marking';
-
-      bodyEl.innerHTML = `
-        <div>
-          <span class="inline-block text-[11px] font-bold uppercase tracking-wide bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full mb-1.5">${escapeAttr(test.category || 'Exam')}${test.stream ? ` · ${escapeAttr(test.stream)}` : ''}</span>
-          <h3 class="text-lg font-bold text-slate-900 leading-snug">${escapeAttr(test.title)}</h3>
-        </div>
-        <div class="grid grid-cols-3 gap-2.5 text-center">
-          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
-            <p class="text-[11px] font-semibold text-slate-500 uppercase">Questions</p>
-            <p class="text-base font-extrabold text-slate-900 mt-0.5">${qs.length}</p>
-          </div>
-          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
-            <p class="text-[11px] font-semibold text-slate-500 uppercase">Time</p>
-            <p class="text-base font-extrabold text-slate-900 mt-0.5">${formatTime(test.durationSeconds)}</p>
-          </div>
-          <div class="rounded-xl ${effectivePenalty > 0 ? 'bg-rose-50 border-rose-200' : 'bg-emerald-50 border-emerald-200'} border p-3">
-            <p class="text-[11px] font-semibold ${effectivePenalty > 0 ? 'text-rose-700' : 'text-emerald-700'} uppercase">Negative Mark</p>
-            <p class="text-xs font-extrabold ${effectivePenalty > 0 ? 'text-rose-900' : 'text-emerald-900'} mt-1">${negText}</p>
-          </div>
-        </div>
-        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-          <p class="text-xs font-bold text-slate-700 uppercase tracking-wide mb-2">Subject-Wise Question Breakdown</p>
-          <div class="flex flex-wrap gap-2">
-            ${subjectEntries.map(([subj, cnt]) => `
-              <span class="inline-flex items-center gap-1.5 text-xs font-semibold bg-white border border-slate-200 text-slate-800 px-2.5 py-1 rounded-lg">
-                <span>${escapeAttr(subj)}</span>
-                <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[11px] font-bold">${cnt} Qs</span>
-              </span>
-            `).join('')}
-          </div>
-        </div>
-        <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-          <button type="button" data-action="close-pre-test-info" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">
-            Cancel
-          </button>
-          <button type="button" data-action="confirm-start-test" data-id="${escapeAttr(test.id)}" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-amber-300 text-sm font-bold shadow-sm hover:opacity-95">
-            Start Test Now →
-          </button>
-        </div>
-      `;
-      modalEl.classList.remove('hidden');
-      modalEl.classList.add('flex');
-    }
-
-    function closePreTestInfoModal() {
-      const modalEl = document.getElementById('pre-test-info-modal');
-      if (!modalEl) return;
-      modalEl.classList.add('hidden');
-      modalEl.classList.remove('flex');
-    }
-
     function startTest(testId) {
       const test = tests.find(t => t.id === testId);
       if (!test || !isTestUnlockedForCurrentUser(test)) return;
-      openPreTestInfoModal(test);
-    }
-
-    function launchTestNow(testId) {
-      const test = tests.find(t => t.id === testId);
-      if (!test || !isTestUnlockedForCurrentUser(test)) return;
-      closePreTestInfoModal();
-      hideRefreshReminderPopup(false);
+      if (typeof hideRefreshReminderPopup === 'function') hideRefreshReminderPopup(false);
       state.screen = 'quiz';
       state.activeTestId = testId;
       state.currentQuestionIndex = 0;
@@ -6662,8 +6586,6 @@
       if (action === 'unlock') openPaymentModal(btn.dataset.id, 'test');
       if (action === 'pay-event') openPaymentModal(btn.dataset.id, 'event');
       if (action === 'start') startTest(btn.dataset.id);
-      if (action === 'close-pre-test-info') closePreTestInfoModal();
-      if (action === 'confirm-start-test') launchTestNow(btn.dataset.id);
       if (action === 'open-wa-unlock') openWaStatusUnlockModal(btn.dataset.id);
       if (action === 'close-wa-unlock') closeWaStatusUnlockModal();
       if (action === 'download-wa-poster') downloadWaPosterNow('whatsapp');
