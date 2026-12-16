@@ -477,15 +477,20 @@
         <p id="wa-unlock-status-msg" class="text-xs text-slate-600 text-center">Share this poster on your <strong>WhatsApp Status</strong> or as a <strong>Snapchat Snap</strong> to unlock today's Daily Live Quick Test for free.</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button type="button" id="wa-share-unlock-btn" data-action="execute-wa-unlock" data-platform="whatsapp" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#064E3B] to-[#0F766E] hover:opacity-95 text-amber-300 text-xs sm:text-sm font-bold shadow-md">
-            📲 Share on WhatsApp Status
+            📲 Share for Free Test (WhatsApp)
           </button>
           <button type="button" id="snap-share-unlock-btn" data-action="execute-wa-unlock" data-platform="snapchat" class="px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs sm:text-sm font-bold shadow-md">
-            👻 Share as Snapchat Snap
+            👻 Share for Free Test (Snapchat)
           </button>
         </div>
-        <button type="button" data-action="close-wa-unlock" class="w-full px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50">
-          Cancel
-        </button>
+        <div class="flex gap-2">
+          <button type="button" data-action="download-wa-poster" class="flex-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">
+            ⬇ Download Dashboard Image
+          </button>
+          <button type="button" data-action="close-wa-unlock" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50">
+            Cancel
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -1962,115 +1967,213 @@
       canvas.height = 1920;
       const ctx = canvas.getContext('2d');
 
+      // Light app background (matches actual app body)
       const bgGrad = ctx.createLinearGradient(0, 0, 1080, 1920);
-      bgGrad.addColorStop(0, '#064E3B');
-      bgGrad.addColorStop(0.5, '#0B192C');
-      bgGrad.addColorStop(1, '#1E3A5F');
+      bgGrad.addColorStop(0, '#F1F5F9');
+      bgGrad.addColorStop(0.5, '#FEFCE8');
+      bgGrad.addColorStop(1, '#EEF2FF');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, 1080, 1920);
 
-      // Decorative border
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
-      ctx.lineWidth = 6;
-      _drawRoundedRect(ctx, 36, 36, 1008, 1848, 40);
+      // Phone / App Window Frame
+      ctx.fillStyle = '#FFFFFF';
+      _drawRoundedRect(ctx, 44, 48, 992, 1520, 36);
+      ctx.fill();
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 4;
       ctx.stroke();
 
-      // Brand Logo
+      // App Top Header Bar (#0B192C)
+      ctx.save();
+      _drawRoundedRect(ctx, 44, 48, 992, 160, 36);
+      ctx.clip();
+      ctx.fillStyle = '#0B192C';
+      ctx.fillRect(44, 48, 992, 160);
+      ctx.fillStyle = '#FBBF24';
+      ctx.fillRect(44, 200, 992, 8);
+      ctx.restore();
+
       const logoEl = document.getElementById('app-brand-logo');
       if (logoEl && logoEl.complete && logoEl.naturalWidth > 0) {
         ctx.save();
         ctx.beginPath();
-        ctx.arc(540, 175, 76, 0, Math.PI * 2);
+        ctx.arc(132, 128, 44, 0, Math.PI * 2);
         ctx.clip();
-        ctx.drawImage(logoEl, 464, 99, 152, 152);
+        ctx.drawImage(logoEl, 88, 84, 88, 88);
         ctx.restore();
         ctx.strokeStyle = '#FBBF24';
-        ctx.lineWidth = 5;
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(540, 175, 78, 0, Math.PI * 2);
+        ctx.arc(132, 128, 46, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      ctx.textAlign = 'center';
+      ctx.textAlign = 'left';
       ctx.fillStyle = '#FDE68A';
-      ctx.font = 'bold 46px Inter, system-ui, sans-serif';
-      ctx.fillText('GALATI SE PROFESSOR', 540, 310);
+      ctx.font = 'bold 34px Inter, system-ui, sans-serif';
+      ctx.fillText('Galati Se Professor', 198, 122);
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = '600 22px Inter, system-ui, sans-serif';
+      ctx.fillText('GPAT • CET • NEET  MCQ Practice Platform', 198, 160);
 
-      ctx.fillStyle = '#34D399';
-      ctx.font = 'bold 28px Inter, system-ui, sans-serif';
-      ctx.fillText('GPAT  •  CET  •  NEET  EXAM PREP', 540, 358);
-
-      // App Dashboard Showcase Card
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-      _drawRoundedRect(ctx, 84, 415, 912, 540, 32);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      ctx.fillStyle = '#FBBF24';
-      _drawRoundedRect(ctx, 330, 448, 420, 48, 24);
-      ctx.fill();
-      ctx.fillStyle = '#0B192C';
-      ctx.font = 'bold 24px Inter, system-ui, sans-serif';
-      ctx.fillText('⚡ LIVE APP DASHBOARD', 540, 480);
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 40px Inter, system-ui, sans-serif';
-      _wrapCanvasText(ctx, test.title || 'Daily Quick Test', 540, 560, 820, 50);
-
-      ctx.fillStyle = '#A7F3D0';
-      ctx.font = '600 28px Inter, system-ui, sans-serif';
-      ctx.fillText(`${test.category || 'GPAT'}  |  ${(test.questions || []).length} Questions  |  ${formatTime(test.durationSeconds || 600)}`, 540, 680);
-
-      // 3 Mini Feature Pills inside Dashboard Showcase
-      const pills = ['⚡ Daily Quick Tests', '📊 Subject Analytics', '🏆 Expected AIR & Ranks'];
-      pills.forEach((lbl, idx) => {
-        const px = 114 + idx * 290;
-        ctx.fillStyle = 'rgba(11, 25, 44, 0.85)';
-        _drawRoundedRect(ctx, px, 745, 270, 145, 22);
+      // Dashboard Nav Tabs Strip
+      const navTabs = [
+        { label: 'Tests', active: true },
+        { label: '⚡ Quick Tests', active: false },
+        { label: 'My Results', active: false },
+        { label: 'Rankings', active: false }
+      ];
+      let tabX = 76;
+      navTabs.forEach(nt => {
+        const w = nt.label.length * 16 + 44;
+        ctx.fillStyle = nt.active ? '#0B192C' : '#F8FAFC';
+        _drawRoundedRect(ctx, tabX, 238, w, 54, 16);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.4)';
+        ctx.strokeStyle = nt.active ? '#0B192C' : '#CBD5E1';
         ctx.lineWidth = 2;
         ctx.stroke();
-        ctx.fillStyle = '#FDE68A';
-        ctx.font = 'bold 22px Inter, system-ui, sans-serif';
-        _wrapCanvasText(ctx, lbl, px + 135, 810, 230, 32);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = nt.active ? '#FDE047' : '#475569';
+        ctx.font = 'bold 21px Inter, system-ui, sans-serif';
+        ctx.fillText(nt.label, tabX + w / 2, 273);
+        tabX += w + 14;
       });
 
-      // Personalized Student Motivation & FOMO Quote Card
-      const displayName = (studentName || '').trim() || 'A Future Topper';
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.14)';
-      _drawRoundedRect(ctx, 84, 1005, 912, 520, 32);
+      // Section Heading: Daily Quick Test
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 30px Inter, system-ui, sans-serif';
+      ctx.fillText('⚡ Daily Quick Test', 76, 355);
+
+      // Glowing Emerald-Teal Daily Quick Test Card
+      const dqGrad = ctx.createLinearGradient(76, 380, 1004, 660);
+      dqGrad.addColorStop(0, '#064E3B');
+      dqGrad.addColorStop(0.5, '#0F766E');
+      dqGrad.addColorStop(1, '#115E59');
+      ctx.fillStyle = dqGrad;
+      _drawRoundedRect(ctx, 76, 380, 928, 285, 28);
       ctx.fill();
-      ctx.strokeStyle = '#FBBF24';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#6EE7B7';
+      ctx.lineWidth = 4;
       ctx.stroke();
 
       ctx.fillStyle = '#FBBF24';
-      ctx.font = 'bold 34px Inter, system-ui, sans-serif';
-      ctx.fillText(`🔥 ${displayName.toUpperCase()} IS PRACTICING NOW!`, 540, 1080);
+      _drawRoundedRect(ctx, 110, 412, 230, 38, 19);
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 19px Inter, system-ui, sans-serif';
+      ctx.fillText('⚡ DAILY QUICK · LIVE', 225, 437);
 
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      _drawRoundedRect(ctx, 356, 412, 210, 38, 12);
+      ctx.fill();
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = 'bold 19px Inter, system-ui, sans-serif';
+      ctx.fillText((test.category || 'GPAT') + ' · ' + (test.subject || 'Mock'), 461, 437);
+
+      ctx.textAlign = 'left';
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'italic bold 36px Georgia, serif';
-      const quoteText = `"${displayName} is sharpening their edge on Galati Se Professor! Every MCQ solved today puts them one rank ahead—don't just watch this status, test your GPAT / CET / NEET prep right now!"`;
-      _wrapCanvasText(ctx, quoteText, 540, 1170, 820, 54);
+      ctx.font = 'bold 34px Inter, system-ui, sans-serif';
+      _wrapCanvasText(ctx, test.title || 'Daily Live Quick Test', 110, 498, 610, 42);
 
-      // Bottom CTA
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = '600 22px Inter, system-ui, sans-serif';
+      ctx.fillText(`${(test.questions || []).length} Questions  ·  ${formatTime(test.durationSeconds || 600)} timer`, 110, 615);
+
       ctx.fillStyle = '#FBBF24';
-      _drawRoundedRect(ctx, 130, 1590, 820, 120, 30);
+      _drawRoundedRect(ctx, 735, 505, 235, 64, 18);
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 23px Inter, system-ui, sans-serif';
+      ctx.fillText('Start Test →', 852, 545);
+
+      // Section Heading: Practice Tests
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 30px Inter, system-ui, sans-serif';
+      ctx.fillText('Practice Tests (GPAT · CET · NEET)', 76, 735);
+
+      // 3 Navy & Gold Practice Test Cards (Dashboard Screenshot Look)
+      const sampleCards = [
+        { tag: 'GPAT · Full Mock', title: 'GPAT Complete Syllabus Mock Test', sub: '100 Questions · 180m timer · Expected AIR' },
+        { tag: 'CET · Pharmacy', title: 'MHT-CET & Pharma Practice Series', sub: '50 Questions · 60m timer · Instant Solutions' },
+        { tag: 'NEET · Biology & Chem', title: 'NEET High-Yield MCQ Booster', sub: '90 Questions · 90m timer · Subject Analytics' }
+      ];
+      sampleCards.forEach((sc, idx) => {
+        const cy = 765 + idx * 245;
+        const cGrad = ctx.createLinearGradient(76, cy, 1004, cy + 215);
+        cGrad.addColorStop(0, '#0B192C');
+        cGrad.addColorStop(0.55, '#13294B');
+        cGrad.addColorStop(1, '#1E3A5F');
+        ctx.fillStyle = cGrad;
+        _drawRoundedRect(ctx, 76, cy, 928, 215, 26);
+        ctx.fill();
+        ctx.strokeStyle = '#FCD34D';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.fillStyle = '#FBBF24';
+        _drawRoundedRect(ctx, 110, cy + 28, 220, 36, 18);
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0F172A';
+        ctx.font = 'bold 18px Inter, system-ui, sans-serif';
+        ctx.fillText(sc.tag, 220, cy + 52);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 30px Inter, system-ui, sans-serif';
+        ctx.fillText(sc.title, 110, cy + 112);
+
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '500 21px Inter, system-ui, sans-serif';
+        ctx.fillText(sc.sub, 110, cy + 158);
+
+        ctx.fillStyle = '#FBBF24';
+        _drawRoundedRect(ctx, 765, cy + 80, 205, 58, 16);
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0F172A';
+        ctx.font = 'bold 21px Inter, system-ui, sans-serif';
+        ctx.fillText('Start Test', 867, cy + 116);
+      });
+
+      // Bottom Call-to-Action Strip: "Take the test now!" + Site Link
+      const ctaGrad = ctx.createLinearGradient(44, 1605, 1036, 1875);
+      ctaGrad.addColorStop(0, '#0B192C');
+      ctaGrad.addColorStop(1, '#1E3A5F');
+      ctx.fillStyle = ctaGrad;
+      _drawRoundedRect(ctx, 44, 1605, 992, 265, 34);
+      ctx.fill();
+      ctx.strokeStyle = '#FBBF24';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 52px Inter, system-ui, sans-serif';
+      ctx.fillText('Take the test now!', 540, 1705);
+
+      ctx.fillStyle = '#FBBF24';
+      _drawRoundedRect(ctx, 180, 1745, 720, 82, 24);
       ctx.fill();
       ctx.fillStyle = '#0B192C';
-      ctx.font = 'bold 38px Inter, system-ui, sans-serif';
-      ctx.fillText('Join & Practice Now: galatiseprofessor.in', 540, 1663);
-
-      ctx.fillStyle = '#CBD5E1';
-      ctx.font = '600 24px Inter, system-ui, sans-serif';
-      ctx.fillText('Instant Expected AIR  •  Detailed Solutions  •  All-India Leaderboard', 540, 1775);
+      ctx.font = 'bold 36px Inter, system-ui, sans-serif';
+      ctx.fillText('https://galatiseprofessor.in', 540, 1798);
 
       const dataUrl = canvas.toDataURL('image/png');
-      const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
-      const file = blob ? new File([blob], 'Galati_Se_Professor_Status.png', { type: 'image/png' }) : null;
+      let blob = null;
+      try {
+        blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+      } catch {}
+      let file = null;
+      try {
+        if (blob && typeof File === 'function') {
+          file = new File([blob], 'Galati_Se_Professor_Dashboard.png', { type: 'image/png' });
+        }
+      } catch {}
       return { dataUrl, blob, file };
     }
 
@@ -2098,7 +2201,7 @@
 
     async function openWaStatusUnlockModal(testId) {
       const test = tests.find(t => t.id === testId);
-      if (!test || !test.allowWhatsappUnlock || !isLiveDailyQuickTest(test)) {
+      if (!test || test.allowWhatsappUnlock === false || !isLiveDailyQuickTest(test)) {
         state.toastMessage = 'Social Status/Snap unlock is only available for today\'s live Daily Quick Test.';
         render();
         return;
@@ -2159,41 +2262,52 @@
       showRefreshReminderPopup('post_purchase');
     }
 
-    async function executeWaStatusShareAndUnlock(platform = 'whatsapp') {
+    function downloadWaPosterNow(platform = 'whatsapp') {
+      if (!_waPosterCache || !_waPosterCache.dataUrl) return;
+      const a = document.createElement('a');
+      a.href = _waPosterCache.dataUrl;
+      a.download = platform === 'snapchat' ? 'Galati_Se_Professor_Snap.png' : 'Galati_Se_Professor_Dashboard.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    function executeWaStatusShareAndUnlock(platform = 'whatsapp') {
       const test = tests.find(t => t.id === _waPendingTestId);
       if (!test || !isLiveDailyQuickTest(test)) return;
       const nameInput = document.getElementById('wa-unlock-student-name');
-      const studentName = (nameInput && nameInput.value.trim()) || (state.currentUser && state.currentUser.name) || 'A Future Topper';
-      const poster = _waPosterCache || await generateWhatsappStatusPoster(test, studentName);
-      const shareText = `🔥 ${studentName} is practicing "${test.title}" on Galati Se Professor! Don't just watch this status — test your GPAT / CET / NEET prep now: https://galatiseprofessor.in`;
+      const studentName = (nameInput && nameInput.value.trim()) || (state.currentUser && state.currentUser.name) || 'Student';
+      const shareText = `Take the test now! https://galatiseprofessor.in`;
 
-      let sharedViaNative = false;
-      if (typeof navigator !== 'undefined' && navigator.share && poster && poster.file && (!navigator.canShare || navigator.canShare({ files: [poster.file] }))) {
+      let usedNativeShare = false;
+      const cachedFile = _waPosterCache && _waPosterCache.file ? _waPosterCache.file : null;
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && cachedFile) {
+        let canShareFile = true;
         try {
-          await navigator.share({
-            files: [poster.file],
+          if (typeof navigator.canShare === 'function') canShareFile = navigator.canShare({ files: [cachedFile] });
+        } catch { canShareFile = false; }
+        if (canShareFile) {
+          usedNativeShare = true;
+          navigator.share({
+            files: [cachedFile],
             title: 'Galati Se Professor',
             text: shareText
+          }).catch(() => {
+            downloadWaPosterNow(platform);
+            const fallbackUrl = platform === 'snapchat'
+              ? 'https://www.snapchat.com/'
+              : `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`;
+            window.open(fallbackUrl, '_blank', 'noopener');
           });
-          sharedViaNative = true;
-        } catch (err) {
-          // Fallback to download + platform URL
         }
       }
-      if (!sharedViaNative) {
-        if (poster && poster.dataUrl) {
-          const a = document.createElement('a');
-          a.href = poster.dataUrl;
-          a.download = platform === 'snapchat' ? 'Galati_Se_Professor_Snap.png' : 'Galati_Se_Professor_Status.png';
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-        }
-        if (platform === 'snapchat') {
-          window.open('https://www.snapchat.com/', '_blank', 'noopener');
-        } else {
-          window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener');
-        }
+
+      if (!usedNativeShare) {
+        downloadWaPosterNow(platform);
+        const targetUrl = platform === 'snapchat'
+          ? 'https://www.snapchat.com/'
+          : `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`;
+        window.open(targetUrl, '_blank', 'noopener');
       }
 
       const waBtnEl = document.getElementById('wa-share-unlock-btn');
@@ -2217,7 +2331,6 @@
         }
       }, 1000);
     }
-
 
     function showRefreshReminderPopup(mode = 'general') {
       const el = document.getElementById('gsp-refresh-reminder-popup');
@@ -3216,7 +3329,7 @@
         state.draftMeta.subType = targetTotal <= 25 ? 'Quick Test' : 'GPAT Main';
       }
       if (targetTotal <= 25) {
-        state.draftMeta.isDailyQuick = true;
+        state.draftMeta.isDailyQuick = true; state.draftMeta.allowWhatsappUnlock = true;
         state.draftMeta.dailyDate = new Date().toISOString().slice(0, 10);
       }
       state.draftMeta.durationSeconds = String(targetTotal * 60);
@@ -6747,7 +6860,7 @@ create policy "Allow public presence select"
                   ${best ? `<button data-action="share-challenge" data-id="${dt.id}" class="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold">Share Challenge</button>` : ''}
                   ${isUnlocked
                     ? `<button data-action="start" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">${best ? 'Retake Quick Test' : 'Start Quick Test'}</button>`
-                    : `${(isLiveDailyQuickTest(dt) && dt.allowWhatsappUnlock) ? `<button data-action="open-wa-unlock" data-id="${dt.id}" class="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold">📲 Share Status / Snap Free</button>` : ''}<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
+                    : `${(isLiveDailyQuickTest(dt) && dt.allowWhatsappUnlock !== false) ? `<button data-action="open-wa-unlock" data-id="${dt.id}" class="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold">📲 Share for Free Test</button>` : ''}<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
                 </div>
               </div>
             `;
@@ -7042,7 +7155,7 @@ create policy "Allow public presence select"
                 ${best ? `<button data-action="share-challenge" data-id="${dt.id}" class="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold">Share Challenge</button>` : ''}
                 ${isUnlocked
                   ? `<button data-action="start" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl ${isFeatured ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-indigo-600 text-white'} text-xs sm:text-sm font-bold">${best ? 'Retake Daily Test' : 'Start Daily Test'}</button>`
-                  : `${(isFeatured && dt.allowWhatsappUnlock) ? `<button data-action="open-wa-unlock" data-id="${dt.id}" class="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold">📲 Share Status / Snap Free</button>` : ''}<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
+                  : `${(isFeatured && dt.allowWhatsappUnlock !== false) ? `<button data-action="open-wa-unlock" data-id="${dt.id}" class="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold">📲 Share for Free Test</button>` : ''}<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
               </div>
             </div>
           `;
@@ -8033,6 +8146,7 @@ create policy "Allow public presence select"
       if (action === 'confirm-start-test') launchTestNow(btn.dataset.id);
       if (action === 'open-wa-unlock') openWaStatusUnlockModal(btn.dataset.id);
       if (action === 'close-wa-unlock') closeWaStatusUnlockModal();
+      if (action === 'download-wa-poster') downloadWaPosterNow('whatsapp');
       if (action === 'refresh-wa-poster') refreshWaStatusPosterPreview();
       if (action === 'execute-wa-unlock') executeWaStatusShareAndUnlock(btn.dataset.platform || 'whatsapp');
       if (action === 'select') selectOption(Number(btn.dataset.index));
