@@ -113,7 +113,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 84 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 86 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -448,54 +448,7 @@
       <button id="as-done-btn" type="button" class="mt-2 w-full py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Close Answer Sheet</button>
     </div>
   </div>
-
-  
-  
-  <!-- WhatsApp Status Share & Unlock Modal -->
-  <div id="wa-status-unlock-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 overflow-y-auto">
-    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-emerald-300 overflow-hidden my-auto">
-      <div class="bg-gradient-to-r from-[#064E3B] via-[#0F766E] to-[#115E59] px-5 py-4 text-white flex items-center justify-between gap-3">
-        <div>
-          <span class="inline-block text-[10px] font-extrabold uppercase tracking-wide bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full">Free Unlock · WhatsApp Status or Snapchat Snap</span>
-          <h3 id="wa-unlock-title" class="text-base font-bold text-white mt-1">Share Status to Unlock</h3>
-        </div>
-        <button type="button" data-action="close-wa-unlock" class="text-emerald-200 hover:text-white text-xl leading-none px-1">&times;</button>
-      </div>
-      <div class="p-4 sm:p-5 space-y-3.5">
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Your Name (shown on your Status Poster)</label>
-          <div class="flex gap-2">
-            <input id="wa-unlock-student-name" type="text" placeholder="Enter your full name" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-            <button type="button" data-action="refresh-wa-poster" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold shrink-0">Update Poster</button>
-          </div>
-        </div>
-        <div class="rounded-xl border border-slate-200 bg-slate-900 p-2 flex flex-col items-center">
-          <p class="text-[11px] font-semibold text-amber-300 mb-1.5">Live Preview of Your WhatsApp Status Poster</p>
-          <img id="wa-poster-preview-img" alt="WhatsApp Status Poster Preview" class="max-h-72 rounded-lg shadow-lg border border-white/10 object-contain" />
-        </div>
-        <div id="wa-verify-popup-box" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 font-semibold text-center">
-          ⏳ We are verifying the status/snap you shared. It may take up to <strong>1 minute</strong> to verify and unlock your test—please keep this window open!
-        </div>
-        <p id="wa-unlock-status-msg" class="text-xs text-slate-600 text-center">Share this poster on your <strong>WhatsApp Status</strong> or as a <strong>Snapchat Snap</strong> to unlock today's Daily Live Quick Test for free.</p>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <button type="button" id="wa-share-unlock-btn" data-action="execute-wa-unlock" data-platform="whatsapp" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#064E3B] to-[#0F766E] hover:opacity-95 text-amber-300 text-xs sm:text-sm font-bold shadow-md">
-            📲 Share for Free Test (WhatsApp)
-          </button>
-          <button type="button" id="snap-share-unlock-btn" data-action="execute-wa-unlock" data-platform="snapchat" class="px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs sm:text-sm font-bold shadow-md">
-            👻 Share for Free Test (Snapchat)
-          </button>
-        </div>
-        <div class="flex gap-2">
-          <button type="button" data-action="download-wa-poster" class="flex-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">
-            ⬇ Download Dashboard Image
-          </button>
-          <button type="button" data-action="close-wa-unlock" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50">
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
+</div>
 
   <!-- Profile Photo Lightbox Modal (Viewable by anyone on click/tap) -->
 
@@ -1001,6 +954,7 @@
       currentUser: null,
       regPhotoTemp: '',
       teacherEmail: 'galatiseprofessor@gmail.com',
+      aboutProfile: { name: '', role: 'Founder & Educator · Galati Se Professor', photo: '', bio: '', expertise: '', achievements: '', careerPath: [] },
       isTeacherMode: false,
       teacherPinSession: '',
       quizMode: 'negative',
@@ -1039,7 +993,7 @@
       testEdits: {},
       deletedTestIds: [],
       editingTestId: null,
-      draftMeta: { title: '', category: 'GPAT', stream: '', subType: 'GPAT Main', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25', isDailyQuick: false, dailyDate: new Date().toISOString().slice(0, 10) },
+      draftMeta: { title: '', category: 'GPAT', stream: '', subType: 'GPAT Main', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationMinutes: '2', negativeMark: '0.25', isDailyQuick: false, dailyDate: new Date().toISOString().slice(0, 10) },
       showPastDaily: false,
       aiMcq: {
         topic: '',
@@ -1427,6 +1381,7 @@
         if (Array.isArray(saved.suggestions)) state.suggestions = saved.suggestions;
         if (Array.isArray(saved.meritCutoffs)) state.meritCutoffs = saved.meritCutoffs;
         if (Array.isArray(saved.stateColleges)) state.stateColleges = saved.stateColleges;
+        if (saved.aboutProfile && typeof saved.aboutProfile === 'object') state.aboutProfile = saved.aboutProfile;
         if (saved.gpatCategory && GPAT_CATEGORY_CUTOFFS_2026[saved.gpatCategory]) state.gpatCategory = saved.gpatCategory;
         if (saved.testEdits && typeof saved.testEdits === 'object') state.testEdits = saved.testEdits;
         if (Array.isArray(saved.deletedTestIds)) state.deletedTestIds = saved.deletedTestIds;
@@ -1480,6 +1435,7 @@
         suggestions: state.suggestions,
         meritCutoffs: state.meritCutoffs,
         stateColleges: state.stateColleges,
+        aboutProfile: state.aboutProfile,
         gpatCategory: state.gpatCategory
       });
     }
@@ -2400,9 +2356,14 @@
         }
       }
       el.classList.remove('hidden');
+      clearTimeout(window._gspRefreshTipTimer);
+      if (!isPostPurchase) {
+        window._gspRefreshTipTimer = setTimeout(() => hideRefreshReminderPopup(true), 5000);
+      }
     }
 
     function hideRefreshReminderPopup(remember = true) {
+      clearTimeout(window._gspRefreshTipTimer);
       const el = document.getElementById('gsp-refresh-reminder-popup');
       if (el) el.classList.add('hidden');
       if (remember) {
@@ -3261,7 +3222,7 @@
         return;
       }
 
-      const targetTotal = Math.min(150, Math.max(5, Number(state.aiMcq.count) || 25));
+      const targetTotal = Math.min(180, Math.max(5, Number(state.aiMcq.count) || 25));
       const batchSize = 25;
       const totalBatches = Math.ceil(targetTotal / batchSize);
 
@@ -3282,10 +3243,10 @@
         state.draftMeta.subType = targetTotal <= 25 ? 'Quick Test' : 'GPAT Main';
       }
       if (targetTotal <= 25) {
-        state.draftMeta.isDailyQuick = true; state.draftMeta.allowWhatsappUnlock = true;
+        state.draftMeta.isDailyQuick = true;
         state.draftMeta.dailyDate = new Date().toISOString().slice(0, 10);
       }
-      state.draftMeta.durationSeconds = String(targetTotal * 60);
+      state.draftMeta.durationMinutes = String(targetTotal);
 
       state.aiMcq.running = true;
       state.aiMcq.stopRequested = false;
@@ -3440,12 +3401,10 @@
       if (priceEl) state.draftMeta.price = priceEl.value;
       if (discEl) state.draftMeta.discountPct = discEl.value;
       if (codeEl) state.draftMeta.unlockCode = codeEl.value;
-      if (durEl) state.draftMeta.durationSeconds = durEl.value;
+      if (durEl) state.draftMeta.durationMinutes = durEl.value;
       if (negEl) state.draftMeta.negativeMark = negEl.value;
       if (dailyEl) state.draftMeta.isDailyQuick = Boolean(dailyEl.checked);
       if (dailyDateEl) state.draftMeta.dailyDate = dailyDateEl.value;
-      const waUnlockEl = document.getElementById('draft-wa-unlock');
-      if (waUnlockEl) state.draftMeta.allowWhatsappUnlock = Boolean(waUnlockEl.checked);
 
       state.draftQuestions.forEach((q, idx) => {
         const p = document.getElementById(`dq-prompt-${idx}`);
@@ -3472,12 +3431,12 @@
       const subject = state.draftMeta.subject.trim();
       const price = Math.max(0, Number(state.draftMeta.price) || 0);
       const discountPct = Math.min(90, Math.max(0, Number(state.draftMeta.discountPct) || 0));
-      const durationSeconds = Math.max(30, Number(state.draftMeta.durationSeconds) || 90);
+      const durationSeconds = Math.round(Math.max(1, Number(state.draftMeta.durationMinutes) || 1) * 60);
       const negativeMark = Math.max(0, Number(state.draftMeta.negativeMark) || 0);
       const unlockCode = (state.draftMeta.unlockCode || `TEST${price}`).trim().toUpperCase();
       const isDailyQuick = Boolean(state.draftMeta.isDailyQuick);
       const dailyDate = isDailyQuick ? (state.draftMeta.dailyDate || new Date().toISOString().slice(0, 10)) : '';
-      const allowWhatsappUnlock = Boolean(state.draftMeta.allowWhatsappUnlock);
+      const allowWhatsappUnlock = false;
 
       if (!title || !subject) {
         state.formError = 'Please enter both a Test Title and a Subject.';
@@ -3557,7 +3516,7 @@
       }
 
       saveProgress();
-      state.draftMeta = { title: '', category: 'GPAT', stream: '', subType: 'GPAT Main', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationSeconds: '90', negativeMark: '0.25', isDailyQuick: false, dailyDate: new Date().toISOString().slice(0, 10) };
+      state.draftMeta = { title: '', category: 'GPAT', stream: '', subType: 'GPAT Main', subject: '', price: '99', discountPct: '0', unlockCode: 'TEST99', durationMinutes: '2', negativeMark: '0.25', isDailyQuick: false, dailyDate: new Date().toISOString().slice(0, 10) };
       state.draftQuestions = [createEmptyDraftQuestion()];
       state.formError = '';
       state.dashboardTab = 'tests';
@@ -4689,6 +4648,261 @@
           <input id="saved-quiz-search" type="text" value="${escapeAttr(state.savedQuizSearch)}" placeholder="Search saved quizzes..." class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
         <div class="space-y-4">${cardsHtml}</div>
+      `;
+    }
+
+
+    function defaultAboutProfile() {
+      return {
+        name: '',
+        role: 'Founder & Educator · Galati Se Professor',
+        photo: '',
+        bio: '',
+        expertise: '',
+        achievements: '',
+        careerPath: []
+      };
+    }
+
+    function getAboutProfile() {
+      const base = defaultAboutProfile();
+      const raw = state.aboutProfile && typeof state.aboutProfile === 'object' ? state.aboutProfile : {};
+      return {
+        name: typeof raw.name === 'string' ? raw.name : base.name,
+        role: typeof raw.role === 'string' ? raw.role : base.role,
+        photo: typeof raw.photo === 'string' ? raw.photo : '',
+        bio: typeof raw.bio === 'string' ? raw.bio : '',
+        expertise: typeof raw.expertise === 'string' ? raw.expertise : '',
+        achievements: typeof raw.achievements === 'string' ? raw.achievements : '',
+        careerPath: Array.isArray(raw.careerPath) ? raw.careerPath.map(item => ({
+          period: String((item && item.period) || ''),
+          title: String((item && item.title) || ''),
+          org: String((item && item.org) || ''),
+          detail: String((item && item.detail) || '')
+        })) : []
+      };
+    }
+
+    function syncAboutFromDom() {
+      const p = getAboutProfile();
+      const nameEl = document.getElementById('about-name');
+      const roleEl = document.getElementById('about-role');
+      const bioEl = document.getElementById('about-bio');
+      const expEl = document.getElementById('about-expertise');
+      const achEl = document.getElementById('about-achievements');
+      if (nameEl) p.name = nameEl.value;
+      if (roleEl) p.role = roleEl.value;
+      if (bioEl) p.bio = bioEl.value;
+      if (expEl) p.expertise = expEl.value;
+      if (achEl) p.achievements = achEl.value;
+      p.careerPath = p.careerPath.map((step, idx) => {
+        const pe = document.getElementById(`about-cp-period-${idx}`);
+        const ti = document.getElementById(`about-cp-title-${idx}`);
+        const og = document.getElementById(`about-cp-org-${idx}`);
+        const de = document.getElementById(`about-cp-detail-${idx}`);
+        return {
+          period: pe ? pe.value : step.period,
+          title: ti ? ti.value : step.title,
+          org: og ? og.value : step.org,
+          detail: de ? de.value : step.detail
+        };
+      });
+      state.aboutProfile = p;
+      return p;
+    }
+
+    function renderAboutUsTab() {
+      const p = getAboutProfile();
+      const displayName = (p.name || '').trim() || 'Galati Se Professor';
+      const displayRole = (p.role || '').trim() || 'Founder & Educator · Galati Se Professor';
+      const initials = displayName
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 3)
+        .map(w => w[0].toUpperCase())
+        .join('.');
+      const expertiseTags = (p.expertise || '').split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+      const achievementLines = (p.achievements || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+      const careerItems = (p.careerPath || []).filter(c => (c.period || c.title || c.org || c.detail).trim());
+
+      const avatarHtml = p.photo
+        ? `<div class="w-full max-w-[380px] mx-auto md:mx-0 overflow-hidden bg-black">
+            <img src="${escapeAttr(p.photo)}" alt="${escapeAttr(displayName)}" class="w-full aspect-[4/5] object-cover object-top block" />
+          </div>`
+        : `<div class="w-full max-w-[380px] aspect-[4/5] mx-auto md:mx-0 bg-black flex flex-col items-center justify-center text-center px-6">
+            <span class="text-4xl font-light tracking-[0.25em] text-white/75">${escapeAttr(initials || 'G.S.P')}</span>
+            <span class="text-[11px] tracking-[0.2em] uppercase text-neutral-500 mt-4">${state.isTeacherMode ? 'Upload your portrait above' : 'Educator Portrait'}</span>
+          </div>`;
+
+      const editorHtml = state.isTeacherMode ? `
+        <div class="bg-white rounded-2xl border-2 border-amber-300 p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <span class="inline-block text-[10px] font-extrabold uppercase tracking-wide bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full">Teacher Editor · Syncs Live to Students</span>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900 mt-1">Edit About Us Profile</h3>
+            </div>
+            <button type="button" data-action="save-about-profile" class="px-4 py-2 rounded-xl bg-black hover:bg-neutral-800 text-white text-xs sm:text-sm font-bold shadow-sm transition">Save &amp; Publish</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+            ${p.photo
+              ? `<img src="${escapeAttr(p.photo)}" alt="Profile preview" class="w-16 h-20 object-cover object-top border border-neutral-800 shrink-0" />`
+              : `<div class="w-16 h-20 bg-neutral-900 text-white/70 flex items-center justify-center text-xs font-semibold tracking-widest shrink-0">${escapeAttr(initials || 'GSP')}</div>`}
+            <div class="flex-1 min-w-[200px]">
+              <p class="text-xs font-bold text-slate-800 mb-1">Your Portrait Photo</p>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-black hover:bg-neutral-800 text-white text-xs font-semibold">
+                  Upload Photo
+                  <input id="about-photo-input" type="file" accept="image/*" class="hidden" />
+                </label>
+                ${p.photo ? `<button type="button" data-action="remove-about-photo" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold border border-rose-200">Remove Photo</button>` : ''}
+              </div>
+              <p class="text-[11px] text-slate-500 mt-1">Vertical or square portrait looks best on the black gallery layout.</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Your Name</label>
+              <input id="about-name" type="text" value="${escapeAttr(p.name)}" placeholder="Enter your full name" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-800" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Role / Designation</label>
+              <input id="about-role" type="text" value="${escapeAttr(p.role)}" placeholder="e.g., Founder & Educator" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-800" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">About / Bio Story</label>
+            <textarea id="about-bio" rows="5" placeholder="Write your story, journey, and why you built Galati Se Professor..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-800">${escapeAttr(p.bio)}</textarea>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Areas of Expertise (comma-separated)</label>
+              <textarea id="about-expertise" rows="3" placeholder="e.g., Pharmacology, Pharmaceutics, GPAT Coaching, Exam Strategy" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-800">${escapeAttr(p.expertise)}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Achievements (one per line)</label>
+              <textarea id="about-achievements" rows="3" placeholder="Write each achievement on a new line..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-800">${escapeAttr(p.achievements)}</textarea>
+            </div>
+          </div>
+
+          <div class="border-t border-slate-100 pt-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-xs sm:text-sm font-bold text-slate-800">Career Path Timeline</label>
+              <button type="button" data-action="add-about-career" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200">+ Add Career Step</button>
+            </div>
+            ${(p.careerPath || []).length === 0 ? `<p class="text-xs text-slate-500 italic">No career milestones added yet. Click "+ Add Career Step" to add your education, teaching roles, or milestones.</p>` : ''}
+            ${(p.careerPath || []).map((step, idx) => `
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input id="about-cp-period-${idx}" type="text" value="${escapeAttr(step.period)}" placeholder="Year / Period (e.g., 2022–Present)" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm" />
+                  <input id="about-cp-title-${idx}" type="text" value="${escapeAttr(step.title)}" placeholder="Role / Degree" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm" />
+                  <input id="about-cp-org-${idx}" type="text" value="${escapeAttr(step.org)}" placeholder="Institution / Organization" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm" />
+                </div>
+                <div class="flex items-center gap-2">
+                  <input id="about-cp-detail-${idx}" type="text" value="${escapeAttr(step.detail)}" placeholder="Short description (optional)" class="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm" />
+                  <button type="button" data-action="remove-about-career" data-index="${idx}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold border border-rose-200 shrink-0">Remove</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="flex justify-end pt-2">
+            <button type="button" data-action="save-about-profile" class="px-5 py-2.5 rounded-xl bg-black hover:bg-neutral-800 text-white text-xs sm:text-sm font-bold shadow-sm transition">Save &amp; Publish About Us</button>
+          </div>
+        </div>
+      ` : '';
+
+      return `
+        <div class="max-w-5xl mx-auto space-y-6">
+          ${editorHtml}
+
+          <section class="bg-black text-white px-6 sm:px-12 lg:px-16 py-8 sm:py-12 rounded-2xl shadow-2xl">
+            <!-- Minimal top micro-header -->
+            <div class="flex items-center justify-between text-[10px] sm:text-[11px] font-medium tracking-[0.22em] uppercase text-white/80 pb-10 sm:pb-14">
+              <img src="https://galatiseprofessor.in/icon-192.png" alt="Galati Se Professor Logo" class="w-8 h-8 sm:w-9 sm:h-9 object-contain block" />
+              <div class="flex items-center gap-5 sm:gap-7">
+                <button type="button" data-action="tab" data-tab="tests" class="hover:text-white transition text-white/70">Tests</button>
+                <span class="text-white border-b border-white pb-0.5">About</span>
+                <a href="mailto:galatiseprofessor@gmail.com" class="hover:text-white transition text-white/70">Contact</a>
+              </div>
+            </div>
+
+            <!-- Centered wide-tracked name -->
+            <div class="text-center mb-10 sm:mb-14">
+              <h2 class="text-base sm:text-xl font-medium tracking-[0.3em] uppercase text-white">${escapeAttr(displayName)}</h2>
+              ${displayRole ? `<p class="text-[11px] sm:text-xs tracking-[0.18em] uppercase text-neutral-400 mt-2.5">${escapeAttr(displayRole)}</p>` : ''}
+            </div>
+
+            <!-- Editorial 2-column portrait + story -->
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-8 sm:gap-12 items-center max-w-4xl mx-auto">
+              <div class="md:col-span-5">
+                ${avatarHtml}
+              </div>
+              <div class="md:col-span-7">
+                ${p.bio.trim()
+                  ? `<p class="text-sm sm:text-[15px] leading-[1.85] text-neutral-200 font-light whitespace-pre-line">${escapeAttr(p.bio.trim())}</p>`
+                  : `<p class="text-sm sm:text-[15px] leading-[1.85] text-neutral-300 font-light">Built for GPAT, MHT CET, and NEET aspirants who deserve genuine, full-syllabus preparation without heavy coaching fees. Every test on Galati Se Professor is priced at just ₹9 — designed to build real exam confidence, reduce the financial burden on families, and help talented students grow and succeed.</p>`}
+              </div>
+            </div>
+
+            <!-- Subtle minimalist details below the fold -->
+            ${(expertiseTags.length > 0 || achievementLines.length > 0 || careerItems.length > 0) ? `
+              <div class="max-w-4xl mx-auto mt-14 pt-10 border-t border-white/10 space-y-12">
+                ${expertiseTags.length > 0 ? `
+                  <div>
+                    <h3 class="text-[11px] font-medium tracking-[0.28em] uppercase text-neutral-400 mb-5">Expertise</h3>
+                    <div class="flex flex-wrap gap-2.5">
+                      ${expertiseTags.map(tag => `<span class="px-3.5 py-1.5 border border-white/20 text-neutral-100 text-xs tracking-wide font-light">${escapeAttr(tag)}</span>`).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+
+                ${achievementLines.length > 0 ? `
+                  <div>
+                    <h3 class="text-[11px] font-medium tracking-[0.28em] uppercase text-neutral-400 mb-5">Achievements</h3>
+                    <ul class="divide-y divide-white/10 border-y border-white/10">
+                      ${achievementLines.map(ach => `
+                        <li class="py-3.5 text-sm text-neutral-200 font-light leading-relaxed flex items-start gap-3">
+                          <span class="text-neutral-500 text-xs mt-1 shrink-0">—</span>
+                          <span>${escapeAttr(ach)}</span>
+                        </li>
+                      `).join('')}
+                    </ul>
+                  </div>
+                ` : ''}
+
+                ${careerItems.length > 0 ? `
+                  <div>
+                    <h3 class="text-[11px] font-medium tracking-[0.28em] uppercase text-neutral-400 mb-5">Career Path</h3>
+                    <div class="divide-y divide-white/10 border-y border-white/10">
+                      ${careerItems.map(item => `
+                        <div class="py-4 grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-6 items-baseline">
+                          <div class="sm:col-span-3 text-[11px] tracking-[0.16em] uppercase text-neutral-400 font-medium">
+                            ${escapeAttr((item.period || '').trim())}
+                          </div>
+                          <div class="sm:col-span-9 space-y-0.5">
+                            ${item.title.trim() ? `<h4 class="text-sm sm:text-[15px] font-medium text-white">${escapeAttr(item.title.trim())}</h4>` : ''}
+                            ${item.org.trim() ? `<p class="text-xs tracking-wide text-neutral-400 uppercase">${escapeAttr(item.org.trim())}</p>` : ''}
+                            ${item.detail.trim() ? `<p class="text-xs sm:text-sm text-neutral-300 font-light leading-relaxed pt-1">${escapeAttr(item.detail.trim())}</p>` : ''}
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            ` : ''}
+
+            <!-- Minimalist footer contact -->
+            <div class="max-w-4xl mx-auto mt-14 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-[11px] tracking-[0.16em] uppercase text-neutral-400">
+              <a href="mailto:galatiseprofessor@gmail.com" class="hover:text-white transition">galatiseprofessor@gmail.com</a>
+              <a href="https://www.youtube.com/@galatiseprofessor" target="_blank" rel="noopener noreferrer" class="hover:text-white transition">YouTube · @galatiseprofessor</a>
+            </div>
+          </section>
+        </div>
       `;
     }
 
@@ -6629,8 +6843,8 @@ create policy "Allow public presence select"
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
               <span class="text-[11px] font-bold uppercase tracking-wide bg-amber-400 text-slate-950 px-2.5 py-0.5 rounded-full">AI Teacher Content Agent</span>
-              <h2 class="text-base sm:text-lg font-bold text-white mt-1.5">Generate 10 to 150 MCQs with Explanations &amp; Examples</h2>
-              <p class="text-xs text-slate-300">Generates in smart batches of 25 MCQs so even full 125–150 question mocks finish reliably without timeouts.</p>
+              <h2 class="text-base sm:text-lg font-bold text-white mt-1.5">Generate 10 to 180 MCQs with Explanations &amp; Examples</h2>
+              <p class="text-xs text-slate-300">Generates in smart batches of 25 MCQs so even full 125–180 question mocks (GPAT / MHT CET / NEET) finish reliably without timeouts.</p>
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
@@ -6639,7 +6853,7 @@ create policy "Allow public presence select"
               ${EXAM_CATEGORIES.map(c => `<option value="${c}" ${state.aiMcq.exam === c ? 'selected' : ''}>Exam: ${c}</option>`).join('')}
             </select>
             <select id="ai-mcq-count" class="px-3 py-2 rounded-xl bg-slate-900/80 border border-white/20 text-white text-sm">
-              ${['10', '25', '50', '100', '125', '150'].map(cnt => `<option value="${cnt}" ${state.aiMcq.count === cnt ? 'selected' : ''}>${cnt} Questions (${Math.ceil(Number(cnt) / 25)} batch${Number(cnt) > 25 ? 'es' : ''})</option>`).join('')}
+              ${['10', '25', '45', '50', '100', '125', '150', '180'].map(cnt => `<option value="${cnt}" ${state.aiMcq.count === cnt ? 'selected' : ''}>${cnt} Questions (${Math.ceil(Number(cnt) / 25)} batch${Number(cnt) > 25 ? 'es' : ''})</option>`).join('')}
             </select>
             <select id="ai-mcq-difficulty" class="sm:col-span-2 px-3 py-2 rounded-xl bg-slate-900/80 border border-white/20 text-white text-sm">
               ${['Exam-Level (GPAT/NTA)', 'Moderate Concept Builder', 'Hard / Numerical & Mechanism Heavy'].map(df => `<option value="${df}" ${state.aiMcq.difficulty === df ? 'selected' : ''}>Difficulty: ${df}</option>`).join('')}
@@ -6701,7 +6915,10 @@ create policy "Allow public presence select"
               <input id="draft-unlock-code" type="text" value="${escapeAttr(state.draftMeta.unlockCode)}" placeholder="Ref Code" class="px-3 py-2 rounded-xl border border-slate-300 text-sm uppercase" />
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <input id="draft-duration" type="number" min="30" value="${escapeAttr(state.draftMeta.durationSeconds)}" placeholder="Timer (sec)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <div class="relative">
+                <input id="draft-duration" type="number" min="1" step="1" value="${escapeAttr(state.draftMeta.durationMinutes)}" placeholder="Timer (mins)" title="Test duration in minutes" class="w-full px-3 py-2 pr-12 rounded-xl border border-slate-300 text-sm" />
+                <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">mins</span>
+              </div>
               <select id="draft-negative" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
                 <option value="0" ${state.draftMeta.negativeMark === '0' ? 'selected' : ''}>Neg: 0</option>
                 <option value="0.25" ${state.draftMeta.negativeMark === '0.25' ? 'selected' : ''}>Neg: -0.25</option>
@@ -6718,10 +6935,6 @@ create policy "Allow public presence select"
                 <span class="text-xs font-semibold text-slate-600">Daily Date:</span>
                 <input id="draft-daily-date" type="date" value="${escapeAttr(state.draftMeta.dailyDate || new Date().toISOString().slice(0, 10))}" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium" />
               </div>
-              <label class="w-full flex items-center gap-2.5 cursor-pointer text-xs sm:text-sm font-semibold text-emerald-900 pt-1.5 border-t border-amber-200/80">
-                <input id="draft-wa-unlock" type="checkbox" ${state.draftMeta.allowWhatsappUnlock ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500" />
-                <span>📲 Allow Free Unlock via WhatsApp Status / Snapchat Snap (Daily Live Quick Test only)</span>
-              </label>
             </div>
           </div>
 
@@ -6813,7 +7026,7 @@ create policy "Allow public presence select"
                   
                   ${isUnlocked
                     ? `<button data-action="start" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">${best ? 'Retake Quick Test' : 'Start Quick Test'}</button>`
-                    : `${(isLiveDailyQuickTest(dt) && dt.allowWhatsappUnlock !== false) ? `<button data-action="open-wa-unlock" data-id="${dt.id}" class="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold">📲 Share for Free Test</button>` : ''}<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
+                    : `<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
                 </div>
               </div>
             `;
@@ -6880,7 +7093,7 @@ create policy "Allow public presence select"
           <div class="max-w-md mx-auto my-12 bg-white rounded-2xl border border-slate-200 p-7 shadow-sm text-center">
             <span class="inline-block text-[11px] font-bold uppercase tracking-wide bg-[#0B192C] text-amber-300 px-3 py-1 rounded-full mb-3">Private Admin Portal</span>
             <h2 class="text-xl font-bold text-slate-900 mb-1.5">Teacher Dashboard Locked</h2>
-            <p class="text-xs sm:text-sm text-slate-600 mb-5">Enter your Teacher PIN to manage tests, run the AI MCQ generator (up to 150 Qs), unlock student accounts, and view live Razorpay payments.</p>
+            <p class="text-xs sm:text-sm text-slate-600 mb-5">Enter your Teacher PIN to manage tests, run the AI MCQ generator (up to 180 Qs), unlock student accounts, and view live Razorpay payments.</p>
             <button type="button" id="standalone-unlock-btn" class="w-full py-2.5 rounded-xl bg-[#0B192C] hover:bg-[#13294B] text-amber-300 text-sm font-bold transition">Enter Teacher PIN</button>
           </div>
         `;
@@ -6894,7 +7107,8 @@ create policy "Allow public presence select"
           items: [
             { id: 'create', label: state.editingTestId ? 'Edit Test' : '+ Create Test' },
             { id: 'tests', label: 'Manage Tests' },
-            { id: 'quick', label: '⚡ Quick Tests' }
+            { id: 'quick', label: '⚡ Quick Tests' },
+            { id: 'about', label: 'About Us' }
           ]
         },
         {
@@ -6942,6 +7156,7 @@ create policy "Allow public presence select"
       if (state.dashboardTab === 'quick') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderQuickTestsTab()}`; return; }
       if (state.dashboardTab === 'saved') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderAttemptedQuizzesTab()}`; return; }
       if (state.dashboardTab === 'rankings') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderRankingsTab()}`; return; }
+      if (state.dashboardTab === 'about') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderAboutUsTab()}`; return; }
       if (state.dashboardTab === 'queries') {
         appEl.innerHTML = `${toastHtml}${tabsHtml}
           <div class="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm max-w-xl mx-auto text-center">
@@ -7108,7 +7323,7 @@ create policy "Allow public presence select"
                 
                 ${isUnlocked
                   ? `<button data-action="start" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl ${isFeatured ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-indigo-600 text-white'} text-xs sm:text-sm font-bold">${best ? 'Retake Daily Test' : 'Start Daily Test'}</button>`
-                  : `${(isFeatured && dt.allowWhatsappUnlock !== false) ? `<button data-action="open-wa-unlock" data-id="${dt.id}" class="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold">📲 Share for Free Test</button>` : ''}<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
+                  : `<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
               </div>
             </div>
           `;
@@ -7510,6 +7725,7 @@ create policy "Allow public presence select"
               suggestions: state.suggestions,
               meritCutoffs: state.meritCutoffs,
               stateColleges: state.stateColleges,
+              aboutProfile: state.aboutProfile,
               teacherEmail: state.teacherEmail
             }
           })
@@ -7665,6 +7881,7 @@ create policy "Allow public presence select"
           }
           if (Array.isArray(catalogData.meritCutoffs)) state.meritCutoffs = catalogData.meritCutoffs;
           if (Array.isArray(catalogData.stateColleges)) state.stateColleges = catalogData.stateColleges;
+          if (catalogData.aboutProfile && typeof catalogData.aboutProfile === 'object') state.aboutProfile = catalogData.aboutProfile;
         }
         if (rankingsData && Array.isArray(rankingsData.leaderboard)) {
           state.cloudRankings = rankingsData.leaderboard;
@@ -8093,11 +8310,6 @@ create policy "Allow public presence select"
       if (action === 'unlock') openPaymentModal(btn.dataset.id, 'test');
       if (action === 'pay-event') openPaymentModal(btn.dataset.id, 'event');
       if (action === 'start') startTest(btn.dataset.id);
-      if (action === 'open-wa-unlock') openWaStatusUnlockModal(btn.dataset.id);
-      if (action === 'close-wa-unlock') closeWaStatusUnlockModal();
-      if (action === 'download-wa-poster') downloadWaPosterNow('whatsapp');
-      if (action === 'refresh-wa-poster') refreshWaStatusPosterPreview();
-      if (action === 'execute-wa-unlock') executeWaStatusShareAndUnlock(btn.dataset.platform || 'whatsapp');
       if (action === 'select') selectOption(Number(btn.dataset.index));
       if (action === 'prev-q') prevQuestion();
       if (action === 'jump-q') jumpToQuestion(Number(btn.dataset.index));
@@ -8142,11 +8354,40 @@ create policy "Allow public presence select"
       if (action === 'quick-status-filter') { state.quickStatusFilter = btn.dataset.status || 'ALL'; render(); }
       if (action === 'new-daily-quick') {
         state.editingTestId = null;
-        state.draftMeta = { title: '', category: 'GPAT', stream: '', subType: 'Quick Test', subject: '', price: '0', discountPct: '0', unlockCode: 'DAILY0', durationSeconds: '180', negativeMark: '0.25', isDailyQuick: true, dailyDate: new Date().toISOString().slice(0, 10) };
+        state.draftMeta = { title: '', category: 'GPAT', stream: '', subType: 'Quick Test', subject: '', price: '0', discountPct: '0', unlockCode: 'DAILY0', durationMinutes: '3', negativeMark: '0.25', isDailyQuick: true, dailyDate: new Date().toISOString().slice(0, 10) };
         state.draftQuestions = [createEmptyDraftQuestion()];
         state.dashboardTab = 'create';
         window.scrollTo(0, 0);
         render();
+      }
+      if (action === 'save-about-profile') {
+        syncAboutFromDom();
+        saveProgress();
+        state.toastMessage = 'About Us profile saved & synced to students!';
+        render();
+      }
+      if (action === 'remove-about-photo') {
+        const p = syncAboutFromDom();
+        p.photo = '';
+        state.aboutProfile = p;
+        saveProgress();
+        state.toastMessage = 'Profile photo removed.';
+        render();
+      }
+      if (action === 'add-about-career') {
+        const p = syncAboutFromDom();
+        p.careerPath.push({ period: '', title: '', org: '', detail: '' });
+        state.aboutProfile = p;
+        render();
+      }
+      if (action === 'remove-about-career') {
+        const p = syncAboutFromDom();
+        const idx = Number(btn.dataset.index);
+        if (!Number.isNaN(idx) && idx >= 0 && idx < p.careerPath.length) {
+          p.careerPath.splice(idx, 1);
+          state.aboutProfile = p;
+          render();
+        }
       }
       if (action === 'publish-test') publishCustomTest(false);
       if (action === 'publish-and-notify') publishCustomTest(true);
@@ -8155,7 +8396,7 @@ create policy "Allow public presence select"
         const test = tests.find(t => t.id === btn.dataset.id);
         if (!test) return;
         state.editingTestId = test.id;
-        state.draftMeta = { title: test.title, category: test.category || 'GPAT', stream: test.stream || '', subType: test.subType || 'GPAT Main', subject: test.subject, price: String(test.price), discountPct: String(test.discountPct || 0), unlockCode: test.unlockCode || '', durationSeconds: String(test.durationSeconds), negativeMark: String(test.negativeMark || 0), isDailyQuick: Boolean(test.isDailyQuick), dailyDate: test.dailyDate || new Date().toISOString().slice(0, 10) };
+        state.draftMeta = { title: test.title, category: test.category || 'GPAT', stream: test.stream || '', subType: test.subType || 'GPAT Main', subject: test.subject, price: String(test.price), discountPct: String(test.discountPct || 0), unlockCode: test.unlockCode || '', durationMinutes: String(Math.max(1, Math.round((Number(test.durationSeconds) || 60) / 60))), negativeMark: String(test.negativeMark || 0), isDailyQuick: Boolean(test.isDailyQuick), dailyDate: test.dailyDate || new Date().toISOString().slice(0, 10) };
         state.draftQuestions = test.questions.map(q => ({ prompt: q.prompt, options: [...q.options], correctIndex: q.correctIndex, explanation: q.explanation || '', topicUrl: q.topicUrl || '' }));
         state.dashboardTab = 'create';
         render();
@@ -8536,6 +8777,17 @@ create policy "Allow public presence select"
             updateHeaderUI();
             render();
           }
+        });
+      }
+      if (e.target && e.target.id === 'about-photo-input' && e.target.files[0]) {
+        syncAboutFromDom();
+        compressImageFile(e.target.files[0], (dataUrl) => {
+          const p = getAboutProfile();
+          p.photo = dataUrl;
+          state.aboutProfile = p;
+          saveProgress();
+          state.toastMessage = 'Profile photo uploaded & ready!';
+          render();
         });
       }
       if (e.target && e.target.id === 'draft-category') { syncDraftFromDom(); render(); }
