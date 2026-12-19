@@ -9,6 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Galati Se Professor" />
   <title>Galati Se Professor — Teacher Dashboard</title>
+  <meta name="robots" content="noindex, nofollow" />
   <meta name="description" content="Galati Se Professor — Practice MCQ tests, Daily Quick Tests, subject-wise performance analytics, and live rankings for GPAT, CET, and NEET aspirants." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Galati Se Professor" />
@@ -102,7 +103,7 @@
 <body class="bg-gradient-to-br from-slate-100 via-amber-50/30 to-indigo-50/40 text-slate-900 min-h-screen">
   <!-- Header -->
   <header class="bg-gradient-to-r from-[#0B192C] via-[#13294B] to-[#1E3A5F] border-b border-amber-400/30 sticky top-0 z-20 shadow-md">
-    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
       <div class="flex items-center gap-3 min-w-0">
         <img
           id="app-brand-logo"
@@ -112,10 +113,10 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 83 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 84 · Admin Portal</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
         <button id="pwa-install-btn" type="button" class="hidden text-xs font-semibold text-amber-300 bg-white/10 hover:bg-white/20 border border-amber-400/40 px-2.5 py-1.5 rounded-full transition">
           Install App
         </button>
@@ -192,6 +193,7 @@
       <h3 id="auth-modal-heading" class="text-lg font-bold text-slate-900">Student Login</h3>
       <p id="auth-modal-sub" class="text-xs text-slate-500 mt-0.5 mb-3">Sign in with your email ID and password.</p>
 
+      <div id="auth-onetime-banner" class="hidden mb-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-3 py-2 text-xs font-semibold"></div>
       <div id="auth-error" class="hidden mb-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 px-3 py-2 text-xs font-medium"></div>
 
       <!-- Registration-Only Fields -->
@@ -592,7 +594,7 @@
     const SUPABASE_KEY = 'sb_publishable_MCrDdZ84ThIDPqFTlvWqJw_NbuGRWGr';
     const RAZORPAY_KEY_ID = 'rzp_live_U7U4hKB9iN5lui';
 
-    const EXAM_CATEGORIES = ['GPAT', 'CET', 'NEET'];
+    const EXAM_CATEGORIES = ['CET', 'NEET', 'GPAT'];
     const EXAM_BENEFITS = [
       {
         exam: 'GPAT',
@@ -972,7 +974,7 @@
     const state = {
       screen: 'catalog', // 'catalog' | 'quiz' | 'result'
       dashboardTab: 'tests', // 'tests' | 'updates' | 'lectures' | 'results' | 'rankings' | 'suggestions' | 'create' | 'records'
-      categoryFilter: 'All',
+      categoryFilter: 'CET',
       gpatCategory: 'General (UR)',
       meritYearFilter: '2026',
       meritStateFilter: 'All',
@@ -1671,7 +1673,7 @@
         authModeRegisterBtn.className = 'py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition';
         authModeLoginBtn.className = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
         authHeadingEl.textContent = 'Student Registration';
-        authSubEl.textContent = 'All personal details remain private and visible only to your teacher.';
+        authSubEl.textContent = 'One-time process — register once to save all your unlocked tests, scores, and receipts forever. Your details remain private.';
         authRegisterFieldsEl.classList.remove('hidden');
         if (resetFieldsEl) resetFieldsEl.classList.add('hidden');
         if (pwLabelEl) pwLabelEl.textContent = 'Password *';
@@ -1700,8 +1702,17 @@
       }
     }
 
-    function openSigninModal() {
-      setAuthMode('login');
+    function openSigninModal(initialMode = 'login', bannerMsg = '') {
+      const bannerEl = document.getElementById('auth-onetime-banner');
+      if (bannerEl) {
+        if (bannerMsg) {
+          bannerEl.textContent = bannerMsg;
+          bannerEl.classList.remove('hidden');
+        } else {
+          bannerEl.classList.add('hidden');
+        }
+      }
+      setAuthMode(initialMode);
       studentEmailInputEl.value = state.currentUser ? state.currentUser.email : '';
       studentPasswordInputEl.value = '';
       state.regPhotoTemp = '';
@@ -1771,8 +1782,13 @@
         _localSaveProgress();
         syncRankingToCloud({ name, email, college, studentRecord: state.studentRecords[email] });
         closeSigninModal();
-        state.toastMessage = `Welcome, ${name}! Account registered and signed in.`;
+        const nextPayReg = state.pendingPaymentAfterAuth;
+        state.pendingPaymentAfterAuth = null;
+        state.toastMessage = `Welcome, ${name}! One-time registration complete.`;
         render();
+        if (nextPayReg && nextPayReg.itemId) {
+          setTimeout(() => openPaymentModal(nextPayReg.itemId, nextPayReg.kind || 'test'), 80);
+        }
       } else if (state.authMode === 'reset') {
         const phone = (document.getElementById('reset-phone-input').value || '').trim();
         const aadhaar = (document.getElementById('reset-aadhaar-input').value || '').replace(/\s+/g, '').trim();
@@ -1861,8 +1877,13 @@
         applyCurrentUserUnlocks();
         saveProgress();
         closeSigninModal();
+        const nextPayLogin = state.pendingPaymentAfterAuth;
+        state.pendingPaymentAfterAuth = null;
         state.toastMessage = `Logged in as ${profile.name}.`;
         render();
+        if (nextPayLogin && nextPayLogin.itemId) {
+          setTimeout(() => openPaymentModal(nextPayLogin.itemId, nextPayLogin.kind || 'test'), 80);
+        }
       }
     }
 
@@ -1877,6 +1898,14 @@
 
     // Razorpay Payment Modal (Tests & Events)
     function openPaymentModal(itemId, kind = 'test') {
+      if (!state.currentUser) {
+        state.pendingPaymentAfterAuth = { itemId, kind };
+        openSigninModal(
+          'register',
+          'One-time registration required before payment. Create your account once (or switch to Login if already registered) and you will be taken straight to payment right after.'
+        );
+        return;
+      }
       state.pendingUnlockId = itemId;
       state.pendingPaymentKind = kind;
       const item = kind === 'event'
@@ -6781,7 +6810,7 @@ create policy "Allow public presence select"
                     <button data-action="edit-test" data-id="${dt.id}" class="px-3 py-2 rounded-xl bg-white/15 text-white hover:bg-white/25 text-xs font-semibold">Edit</button>
                     <button data-action="delete-test" data-id="${dt.id}" class="px-3 py-2 rounded-xl bg-rose-500/80 text-white text-xs font-semibold">Delete</button>
                   ` : ''}
-                  ${best ? `<button data-action="share-challenge" data-id="${dt.id}" class="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold">Share Challenge</button>` : ''}
+                  
                   ${isUnlocked
                     ? `<button data-action="start" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">${best ? 'Retake Quick Test' : 'Start Quick Test'}</button>`
                     : `${(isLiveDailyQuickTest(dt) && dt.allowWhatsappUnlock !== false) ? `<button data-action="open-wa-unlock" data-id="${dt.id}" class="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold">📲 Share for Free Test</button>` : ''}<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
@@ -6840,8 +6869,8 @@ create policy "Allow public presence select"
            </div>`
         : '';
 
-      if (state.categoryFilter !== 'All' && !EXAM_CATEGORIES.includes(state.categoryFilter)) {
-        state.categoryFilter = 'All';
+      if (!EXAM_CATEGORIES.includes(state.categoryFilter)) {
+        state.categoryFilter = 'CET';
       }
       if (['updates', 'merit', 'lectures', 'suggestions'].includes(state.dashboardTab)) {
         state.dashboardTab = 'tests';
@@ -6976,7 +7005,7 @@ create policy "Allow public presence select"
         </div>
       ` : '';
 
-      const categoriesList = ['All', ...EXAM_CATEGORIES];
+      const categoriesList = [...EXAM_CATEGORIES];
       const categoryTabsHtml = categoriesList.map(cat => `
         <button data-action="cat-filter" data-category="${escapeAttr(cat)}" class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${state.categoryFilter === cat ? 'bg-[#0B192C] text-amber-300 shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'}">
           ${cat}
@@ -7076,7 +7105,7 @@ create policy "Allow public presence select"
                   <button data-action="edit-test" data-id="${dt.id}" class="px-3 py-2 rounded-xl ${isFeatured ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-indigo-50 text-indigo-700'} text-xs font-semibold">Edit</button>
                   <button data-action="delete-test" data-id="${dt.id}" class="px-3 py-2 rounded-xl ${isFeatured ? 'bg-rose-500/80 text-white' : 'bg-rose-50 text-rose-700'} text-xs font-semibold">Delete</button>
                 ` : ''}
-                ${best ? `<button data-action="share-challenge" data-id="${dt.id}" class="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold">Share Challenge</button>` : ''}
+                
                 ${isUnlocked
                   ? `<button data-action="start" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl ${isFeatured ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-indigo-600 text-white'} text-xs sm:text-sm font-bold">${best ? 'Retake Daily Test' : 'Start Daily Test'}</button>`
                   : `${(isFeatured && dt.allowWhatsappUnlock !== false) ? `<button data-action="open-wa-unlock" data-id="${dt.id}" class="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold">📲 Share for Free Test</button>` : ''}<button data-action="unlock" data-id="${dt.id}" class="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`}
@@ -7137,9 +7166,7 @@ create policy "Allow public presence select"
         const best = state.bestScores[test.id];
         const bestBadge = best ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-white">✓ Best: ${formatScoreNum(best.score)}/${best.total}</span>` : '';
 
-        const challengeBtn = best
-          ? `<button data-action="share-challenge" data-id="${test.id}" class="w-full sm:w-auto px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">Share Challenge</button>`
-          : '';
+        const challengeBtn = '';
         const actionBtn = isUnlocked
           ? `<button data-action="start" data-id="${test.id}" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">${best ? 'Retake Test' : 'Start Test'}</button>`
           : `<button data-action="unlock" data-id="${test.id}" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold">Unlock ₹${finalPrice}</button>`;
@@ -7340,7 +7367,7 @@ create policy "Allow public presence select"
 
           <div class="flex flex-wrap justify-center gap-2.5">
             <button data-action="download-cert" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-sm font-bold">Download Certificate</button>
-            <button data-action="share-challenge" data-id="${test.id}" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Share Challenge</button>
+            
             ${(state.wrongCount + state.skippedCount) > 0 ? `<button type="button" data-action="retry-wrong" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold">Retry ${state.wrongCount + state.skippedCount} Wrong/Skipped Qs</button>` : ''}
             ${test.id !== '__wrong_practice__' ? `<button data-action="start" data-id="${test.id}" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm font-semibold">Retake Test</button>` : ''}
             <button data-action="back" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold">Back to Dashboard</button>
@@ -8441,7 +8468,7 @@ create policy "Allow public presence select"
         state.lectureSlideIndex[lid] = (state.lectureSlideIndex[lid] || 0) + 1;
         render();
       }
-      if (action === 'share-challenge') {
+      if (false && action === 'share-challenge') {
         const test = tests.find(t => t.id === btn.dataset.id);
         const best = state.bestScores[btn.dataset.id];
         if (test && best) {
