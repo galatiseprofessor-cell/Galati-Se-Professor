@@ -174,7 +174,7 @@
   <footer class="max-w-4xl mx-auto px-4 pb-8 pt-2 flex items-center justify-between text-xs text-slate-400">
     <div class="flex flex-wrap items-center gap-2">
       <span>Galati Se Professor</span>
-      <span id="cloud-status-badge" class="px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-600 text-[11px] font-medium">Connecting...</span>
+      <span id="cloud-status-badge" class="hidden"></span>
       <span class="text-slate-300">·</span>
       <button id="open-policy-btn" type="button" class="hover:text-slate-700 underline">Terms, Privacy & Refund Policy</button>
     </div>
@@ -557,7 +557,7 @@
     const SUPABASE_KEY = 'sb_publishable_MCrDdZ84ThIDPqFTlvWqJw_NbuGRWGr';
     const RAZORPAY_KEY_ID = 'rzp_live_U7U4hKB9iN5lui';
 
-    const EXAM_CATEGORIES = ['CET', 'NEET', 'GPAT'];
+    const EXAM_CATEGORIES = ['CET', 'NEET', 'JEE Main', 'GPAT'];
     const EXAM_BENEFITS = [
       {
         exam: 'GPAT',
@@ -636,6 +636,10 @@
     const ENGINEERING_STREAMS = ['Civil', 'Mechanical', 'IT', 'Computer Science', 'Electrical', 'Electronics'];
     const GPAT_SUBTYPES = ['GPAT Main', 'Quick Test'];
     function getGpatSubType(t) { return t && t.subType === 'Quick Test' ? 'Quick Test' : 'GPAT Main'; }
+    const CET_SUBTYPES = ['CET Main', 'Physics', 'Chemistry', 'Biology', 'Maths'];
+    function getCetSubType(t) { return (t && CET_SUBTYPES.includes(t.subType)) ? t.subType : 'CET Main'; }
+    const JEE_SUBTYPES = ['JEE Main', 'Physics', 'Chemistry', 'Maths'];
+    function getJeeSubType(t) { return (t && JEE_SUBTYPES.includes(t.subType)) ? t.subType : 'JEE Main'; }
     const ALL_INDIA_STATES_UTS = [
       'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
       'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand',
@@ -951,6 +955,8 @@
       stateColleges: [...defaultStateColleges],
       streamFilter: 'All',
       gpatSubFilter: 'All',
+      cetSubFilter: 'CET Main',
+      jeeSubFilter: 'JEE Main',
       lastChallengeOutcome: null,
       liveRazorpayPayments: [],
       expandedSavedQuizKey: null,
@@ -3395,6 +3401,8 @@
       const catEl = document.getElementById('draft-category');
       const streamEl = document.getElementById('draft-stream');
       const gpatSubEl = document.getElementById('draft-gpat-sub');
+      const cetSubEl = document.getElementById('draft-cet-sub');
+      const jeeSubEl = document.getElementById('draft-jee-sub');
       const subjectEl = document.getElementById('draft-subject');
       const priceEl = document.getElementById('draft-price');
       const discEl = document.getElementById('draft-discount');
@@ -3407,6 +3415,8 @@
       if (catEl) state.draftMeta.category = catEl.value;
       if (streamEl) state.draftMeta.stream = streamEl.value;
       if (gpatSubEl) state.draftMeta.subType = gpatSubEl.value;
+      if (cetSubEl) state.draftMeta.subType = cetSubEl.value;
+      if (jeeSubEl) state.draftMeta.subType = jeeSubEl.value;
       if (subjectEl) state.draftMeta.subject = subjectEl.value;
       if (priceEl) state.draftMeta.price = priceEl.value;
       if (discEl) state.draftMeta.discountPct = discEl.value;
@@ -3437,7 +3447,13 @@
       const title = state.draftMeta.title.trim();
       const category = state.draftMeta.category || 'Engineering';
       const stream = category === 'Engineering' ? (state.draftMeta.stream || 'Computer Science') : '';
-      const subType = category === 'GPAT' ? (state.draftMeta.subType || 'GPAT Main') : '';
+      const subType = category === 'GPAT'
+        ? (state.draftMeta.subType || 'GPAT Main')
+        : category === 'CET'
+          ? (CET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'CET Main')
+          : category === 'JEE Main'
+            ? (JEE_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'JEE Main')
+            : '';
       const subject = state.draftMeta.subject.trim();
       const price = Math.max(0, Number(state.draftMeta.price) || 0);
       const discountPct = Math.min(90, Math.max(0, Number(state.draftMeta.discountPct) || 0));
@@ -5531,6 +5547,14 @@
               <select id="draft-gpat-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
                 ${GPAT_SUBTYPES.map(gs => `<option value="${gs}" ${(state.draftMeta.subType || 'GPAT Main') === gs ? 'selected' : ''}>GPAT Type: ${gs}</option>`).join('')}
               </select>
+            ` : state.draftMeta.category === 'CET' ? `
+              <select id="draft-cet-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
+                ${CET_SUBTYPES.map(cs => `<option value="${cs}" ${(CET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'CET Main') === cs ? 'selected' : ''}>CET Section: ${cs}</option>`).join('')}
+              </select>
+            ` : state.draftMeta.category === 'JEE Main' ? `
+              <select id="draft-jee-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
+                ${JEE_SUBTYPES.map(js => `<option value="${js}" ${(JEE_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'JEE Main') === js ? 'selected' : ''}>JEE Section: ${js}</option>`).join('')}
+              </select>
             ` : `
               <select id="draft-stream" ${state.draftMeta.category === 'Engineering' ? '' : 'disabled'} class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm ${state.draftMeta.category === 'Engineering' ? '' : 'opacity-50'}">
                 ${ENGINEERING_STREAMS.map(st => `<option value="${st}" ${state.draftMeta.stream === st ? 'selected' : ''}>Stream: ${st}</option>`).join('')}
@@ -5842,7 +5866,25 @@
                  </button>
                `).join('')}
              </div>`
-          : '';
+          : state.categoryFilter === 'CET'
+            ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
+                 <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">CET Section:</span>
+                 ${CET_SUBTYPES.map(cs => `
+                   <button data-action="cet-sub-filter" data-subtype="${escapeAttr(cs)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${state.cetSubFilter === cs ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                     ${cs}
+                   </button>
+                 `).join('')}
+               </div>`
+            : state.categoryFilter === 'JEE Main'
+              ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
+                   <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">JEE Main:</span>
+                   ${JEE_SUBTYPES.map(js => `
+                     <button data-action="jee-sub-filter" data-subtype="${escapeAttr(js)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${state.jeeSubFilter === js ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                       ${js}
+                     </button>
+                   `).join('')}
+                 </div>`
+              : '';
 
       const todayIso = new Date().toISOString().slice(0, 10);
       const _testRecency = (t) => {
@@ -5951,6 +5993,8 @@
         if (state.categoryFilter !== 'All' && cat !== state.categoryFilter) return false;
         if (state.categoryFilter === 'Engineering' && state.streamFilter !== 'All' && (t.stream || '') !== state.streamFilter) return false;
         if (state.categoryFilter === 'GPAT' && state.gpatSubFilter !== 'All' && getGpatSubType(t) !== state.gpatSubFilter) return false;
+        if (state.categoryFilter === 'CET' && getCetSubType(t) !== (CET_SUBTYPES.includes(state.cetSubFilter) ? state.cetSubFilter : 'CET Main')) return false;
+        if (state.categoryFilter === 'JEE Main' && getJeeSubType(t) !== (JEE_SUBTYPES.includes(state.jeeSubFilter) ? state.jeeSubFilter : 'JEE Main')) return false;
         if (searchQ) {
           const hay = `${t.title} ${t.subject} ${t.category || ''} ${t.stream || ''}`.toLowerCase();
           if (!hay.includes(searchQ)) return false;
@@ -5987,7 +6031,7 @@
           <div class="rounded-2xl border border-amber-300 bg-gradient-to-br from-[#0B192C] via-[#13294B] to-[#1E3A5F] text-white shadow-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div class="flex flex-wrap items-center gap-2 mb-1.5">
-                <span class="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950">${escapeAttr(test.category || 'General')}${test.stream ? ` · ${escapeAttr(test.stream)}` : test.category === 'GPAT' ? ` · ${escapeAttr(getGpatSubType(test))}` : ''}</span>
+                <span class="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950">${escapeAttr(test.category || 'General')}${test.stream ? ` · ${escapeAttr(test.stream)}` : test.category === 'GPAT' ? ` · ${escapeAttr(getGpatSubType(test))}` : test.category === 'CET' ? ` · ${escapeAttr(getCetSubType(test))}` : test.category === 'JEE Main' ? ` · ${escapeAttr(getJeeSubType(test))}` : ''}</span>
                 <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white/15 text-amber-200 uppercase">${escapeAttr(test.subject)}</span>
                 ${badge} ${negBadge} ${bestBadge}
               </div>
@@ -6257,7 +6301,7 @@
     }
 
     // Cloud Sync
-    function updateCloudBadge(status, label) {
+    function updateCloudBadge(status, label) { return;
       state.cloudStatus = status;
       if (!cloudStatusBadgeEl) return;
       cloudStatusBadgeEl.textContent = label;
@@ -6819,6 +6863,8 @@
       }
       if (action === 'cat-filter') { state.categoryFilter = btn.dataset.category; if (state.categoryFilter !== 'Engineering') state.streamFilter = 'All'; if (state.categoryFilter !== 'GPAT') state.gpatSubFilter = 'All'; render(); }
       if (action === 'gpat-sub-filter') { state.gpatSubFilter = btn.dataset.subtype || 'All'; render(); }
+      if (action === 'cet-sub-filter') { state.cetSubFilter = btn.dataset.subtype || 'CET Main'; render(); }
+      if (action === 'jee-sub-filter') { state.jeeSubFilter = btn.dataset.subtype || 'JEE Main'; render(); }
       if (action === 'open-benefit-detail') {
         const idx = Number(btn.dataset.index) || 0;
         const b = EXAM_BENEFITS[idx % EXAM_BENEFITS.length];
@@ -7921,7 +7967,7 @@
     <a href="https://www.youtube.com/@galatiseprofessor" target="_blank" rel="noopener" class="hover:text-[#0B192C] hover:underline underline-offset-2">YouTube (@galatiseprofessor)</a>
   </nav>
   <p class="mt-2 text-[11px] text-slate-400">
-    &copy; 2026–2027 Galati Se Professor · Shrirampur, Ahmednagar, Maharashtra 413709 · Udyam: UDYAM-MH-01-0331620 · Support: galatiseprofessor@gmail.com
+    &copy; 2026–2027 Galati Se Professor · Support: galatiseprofessor@gmail.com
   </p>
 </footer>
 
@@ -7950,7 +7996,7 @@
     const LEGAL_SECTIONS = {
       privacy: `
         <h3 class="text-sm font-extrabold text-slate-900">Privacy Policy (DPDP Act, 2023 &amp; Rules, 2025)</h3>
-        <p><strong>Galati Se Professor</strong> (sole proprietorship, Shrirampur, Ahmednagar, Maharashtra 413709; Udyam <code>UDYAM-MH-01-0331620</code>) acts as the Data Fiduciary for personal data submitted on this platform.</p>
+        <p><strong>Galati Se Professor</strong> acts as the Data Fiduciary for personal data submitted on this platform.</p>
         <p><strong>Data collected:</strong> Student name, email ID, phone number, college/university, city/state, exam track selection (GPAT, CET, or NEET), optional profile photo, 4–6 digit Account Recovery PIN, quiz attempts, and Razorpay payment/order reference IDs. Card, UPI, and bank credentials are processed directly by Razorpay and are never stored by us.</p>
         <p><strong>Purpose &amp; zero data sale:</strong> Information is used solely to manage student accounts, unlock purchased mock tests, display rankings, issue payment receipts, and fulfill statutory accounting duties. We never sell or rent student contact lists to third parties or coaching institutes.</p>
         <p><strong>Students under 18:</strong> Aspirants under 18 years of age (including NEET and CET candidates) must register and make purchases only with verifiable parent or lawful guardian consent. We do not run behavioral tracking or targeted advertising aimed at minors.</p>
@@ -7961,7 +8007,7 @@
         <p>By registering on or purchasing digital practice tests from <strong>Galati Se Professor</strong>, you agree to use the platform solely for personal, non-commercial exam preparation.</p>
         <p><strong>Account &amp; access:</strong> Paid unlocks grant single-student, non-transferable access to the selected mock test or event. Sharing login credentials, scraping question banks, or redistributing questions, explanations, or screenshots is prohibited.</p>
         <p><strong>Pricing &amp; taxes:</strong> Displayed test prices are shown clearly before checkout in Indian Rupees (INR). Applicable taxes (including GST once registered under statutory thresholds) are accounted for on issued invoices and receipts.</p>
-        <p><strong>Intellectual property:</strong> Platform layout, branding, custom explanations, and curated test sets belong to Galati Se Professor. Jurisdiction for disputes lies with the competent courts at Shrirampur / Ahmednagar, Maharashtra, India.</p>
+        <p><strong>Intellectual property:</strong> Platform layout, branding, custom explanations, and curated test sets belong to Galati Se Professor. Jurisdiction for disputes lies with the competent courts in Maharashtra, India.</p>
       `,
       refund: `
         <h3 class="text-sm font-extrabold text-slate-900">Refund &amp; Cancellation Policy</h3>
@@ -7980,8 +8026,6 @@
         <p>Published pursuant to the Consumer Protection (E-Commerce) Rules, 2020 and applicable Indian digital service norms:</p>
         <ul class="list-disc pl-5 space-y-1">
           <li><strong>Legal / Trade Name:</strong> Galati Se Professor (Sole Proprietorship)</li>
-          <li><strong>Udyam Registration:</strong> UDYAM-MH-01-0331620 (Micro · Services)</li>
-          <li><strong>Principal Place of Business:</strong> Shrirampur, Ahmednagar, Maharashtra 413709, India</li>
           <li><strong>Designation:</strong> Proprietor / Grievance Officer</li>
           <li><strong>Email:</strong> galatiseprofessor@gmail.com</li>
           <li><strong>Timelines:</strong> Acknowledgement within <strong>48 hours</strong>; resolution within <strong>1 month</strong> of receipt.</li>
