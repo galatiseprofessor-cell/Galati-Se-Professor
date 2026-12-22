@@ -113,7 +113,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 87 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 90 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -418,6 +418,18 @@
           Unlock
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Privacy-Safe Student Thinking Profile Modal (clickable from Rankings) -->
+  <div id="thinking-profile-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full p-5 sm:p-6 my-8 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-[11px] font-bold uppercase tracking-wide text-indigo-800 bg-indigo-100 px-2.5 py-1 rounded-full">Student Performance Profile</span>
+        <button id="tp-close-btn" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold leading-none px-1.5" aria-label="Close">×</button>
+      </div>
+      <div id="tp-body" class="space-y-4 text-sm"></div>
+      <button id="tp-done-btn" type="button" class="mt-4 w-full py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Close</button>
     </div>
   </div>
 
@@ -945,6 +957,8 @@
       stateColleges: [...defaultStateColleges],
       streamFilter: 'All',
       gpatSubFilter: 'All',
+      rankingExamFilter: 'CET',
+      rankingScope: 'overall',
       cetSubFilter: 'CET Main',
       jeeSubFilter: 'JEE Main',
       lastChallengeOutcome: null,
@@ -1075,6 +1089,22 @@
     const cloudStatusBadgeEl = document.getElementById('cloud-status-badge');
 
     const sdModalEl = document.getElementById('student-detail-modal');
+    const tpModalEl = document.getElementById('thinking-profile-modal');
+    if (tpModalEl) {
+      ['tp-close-btn', 'tp-done-btn'].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) b.addEventListener('click', () => {
+          tpModalEl.classList.add('hidden');
+          tpModalEl.classList.remove('flex');
+        });
+      });
+      tpModalEl.addEventListener('click', (e) => {
+        if (e.target === tpModalEl) {
+          tpModalEl.classList.add('hidden');
+          tpModalEl.classList.remove('flex');
+        }
+      });
+    }
     const sdBodyEl = document.getElementById('sd-body');
     const proctorModalEl = document.getElementById('proctor-warning-modal');
     const proctorMsgEl = document.getElementById('proctor-warning-msg');
@@ -1341,7 +1371,10 @@
     }
 
     function getEffectiveNegativeMark(test) {
+      if (!test) return 0;
+      if (test.category === 'CET') return 0;
       if (state.quizMode === 'normal') return 0;
+      if (EXAM_MARKING_SCHEMES[test.category]) return EXAM_MARKING_SCHEMES[test.category].wrongPenalty;
       return Number(test.negativeMark) > 0 ? Number(test.negativeMark) : 0.25;
     }
 
@@ -2731,36 +2764,403 @@
       return 'Pharmaceutics';
     }
 
+    const THINKING_STOPWORDS = new Set([
+      'the','and','for','with','that','this','from','are','was','were','have','has','had','not','but','you','your',
+      'all','any','can','its','into','than','then','when','what','which','who','how','why','will','would','could',
+      'should','also','only','more','most','some','such','about','above','below','between','during','after','before',
+      'following','correct','option','answer','statement','statements','none','both','neither','true','false','given',
+      'each','every','one','two','three','four','very','much','many','other','same','because','being','their','there',
+      'these','those','used','using','may','might','must','shall','does','did','done','out','off','over','under'
+    ]);
+
+    function extractMeaningfulTokens(text) {
+      if (!text) return new Set();
+      const cleaned = String(text).toLowerCase().replace(/[^a-z0-9\s%.-]/g, ' ');
+      const tokens = new Set();
+      cleaned.split(/\s+/).forEach(w => {
+        const t = w.replace(/^[.-]+|[.-]+$/g, '');
+        if (!t) return;
+        if (/^\d+(\.\d+)?$/.test(t)) {
+          tokens.add(t);
+        } else if (t.length >= 3 && !THINKING_STOPWORDS.has(t)) {
+          tokens.add(t);
+        }
+      });
+      return tokens;
+    }
+
+    function getNumericValues(text) {
+      const m = String(text || '').match(/-?\d+(?:\.\d+)?/g);
+      return m ? m.map(Number).filter(n => !Number.isNaN(n)) : [];
+    }
+
+    function classifyAnswerChoice(item) {
+      if (!item || item.chosenIndex === null || item.chosenIndex === undefined) return 'skipped';
+      if (item.chosenIndex === item.correctIndex) return 'clarity';
+      if (typeof item.nearMissIndex === 'number' && item.chosenIndex === item.nearMissIndex) return 'confusion';
+      const options = Array.isArray(item.options) ? item.options : [];
+      const chosenText = String(options[item.chosenIndex] || '').trim();
+      const correctText = String(options[item.correctIndex] || '').trim();
+      if (!chosenText || !correctText) return 'offTrack';
+
+      const chosenTokens = extractMeaningfulTokens(chosenText);
+      const correctTokens = extractMeaningfulTokens(correctText);
+      const expTokens = extractMeaningfulTokens(item.explanation || '');
+      const promptTokens = extractMeaningfulTokens(item.prompt || '');
+
+      let overlapCorrect = 0;
+      chosenTokens.forEach(t => { if (correctTokens.has(t)) overlapCorrect += 1; });
+
+      // Prefix match for closely related scientific/pharmacy terms (e.g. hydrochlorthiazide / hydrochlorothiazide, isomer/isomerism)
+      let prefixMatches = 0;
+      chosenTokens.forEach(ct => {
+        if (ct.length >= 5) {
+          for (const kt of correctTokens) {
+            if (kt.length >= 5 && ct !== kt && (ct.slice(0, 5) === kt.slice(0, 5))) {
+              prefixMatches += 1;
+              break;
+            }
+          }
+        }
+      });
+
+      const unionSize = new Set([...chosenTokens, ...correctTokens]).size || 1;
+      const jaccard = (overlapCorrect + prefixMatches * 0.6) / unionSize;
+
+      let overlapExp = 0;
+      chosenTokens.forEach(t => { if (expTokens.has(t) && !promptTokens.has(t)) overlapExp += 1; });
+      const expRatio = chosenTokens.size > 0 ? overlapExp / chosenTokens.size : 0;
+
+      // Numeric proximity check (close calculation mistake)
+      const cNums = getNumericValues(chosenText);
+      const kNums = getNumericValues(correctText);
+      let numClose = false;
+      if (cNums.length > 0 && kNums.length > 0) {
+        const a = Math.abs(cNums[0]), b = Math.abs(kNums[0]);
+        if (a > 0 && b > 0) {
+          const ratio = Math.max(a, b) / Math.min(a, b);
+          if (ratio <= 2.2) numClose = true;
+        } else if (a === 0 && b === 0) {
+          numClose = true;
+        }
+      }
+
+      if (jaccard >= 0.22 || overlapCorrect >= 1 || prefixMatches >= 1 || expRatio >= 0.34 || numClose) {
+        return 'confusion';
+      }
+      return 'offTrack';
+    }
+
+    function computeThinkingProfile(attempts) {
+      let clarityCount = 0;
+      let confusionCount = 0;
+      let offTrackCount = 0;
+      let skippedCount = 0;
+      let fallbackCorrect = 0;
+      let fallbackWrong = 0;
+
+      (attempts || []).forEach(a => {
+        if (Array.isArray(a.reviewItems) && a.reviewItems.length > 0) {
+          a.reviewItems.forEach(item => {
+            const cls = classifyAnswerChoice(item);
+            if (cls === 'clarity') clarityCount += 1;
+            else if (cls === 'confusion') confusionCount += 1;
+            else if (cls === 'offTrack') offTrackCount += 1;
+            else skippedCount += 1;
+          });
+        } else {
+          fallbackCorrect += Number(a.correctCount) || 0;
+          fallbackWrong += Number(a.wrongCount) || 0;
+          skippedCount += Number(a.skippedCount) || 0;
+        }
+      });
+
+      const detailedAnswered = clarityCount + confusionCount + offTrackCount;
+      const totalAnswered = detailedAnswered + fallbackCorrect + fallbackWrong;
+      const hasDetailedData = detailedAnswered > 0;
+
+      if (!hasDetailedData) {
+        const cPct = totalAnswered > 0 ? Math.round((fallbackCorrect / totalAnswered) * 100) : 0;
+        return {
+          hasDetailedData: false,
+          totalAnswered,
+          clarityCount: fallbackCorrect,
+          confusionCount: 0,
+          offTrackCount: fallbackWrong,
+          skippedCount,
+          clarityPct: cPct,
+          confusionPct: 0,
+          offTrackPct: totalAnswered > 0 ? Math.max(0, 100 - cPct) : 0
+        };
+      }
+
+      const clarityPct = Math.round((clarityCount / detailedAnswered) * 100);
+      const confusionPct = Math.round((confusionCount / detailedAnswered) * 100);
+      const offTrackPct = Math.max(0, 100 - clarityPct - confusionPct);
+
+      return {
+        hasDetailedData: true,
+        totalAnswered: detailedAnswered,
+        clarityCount,
+        confusionCount,
+        offTrackCount,
+        skippedCount,
+        clarityPct,
+        confusionPct,
+        offTrackPct
+      };
+    }
+
+    function getPerformanceBadgeMeta(pct) {
+      if (pct >= 75) return { label: 'Strong', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200', bar: 'bg-emerald-500', text: 'text-emerald-700' };
+      if (pct >= 50) return { label: 'Improving', cls: 'bg-amber-100 text-amber-800 border-amber-200', bar: 'bg-amber-500', text: 'text-amber-700' };
+      return { label: 'Focus Area', cls: 'bg-rose-100 text-rose-800 border-rose-200', bar: 'bg-rose-500', text: 'text-rose-700' };
+    }
+
+    function renderThinkingProfileCard(profile, title, subtitle) {
+      const p = profile || { hasDetailedData: false, totalAnswered: 0, clarityCount: 0, confusionCount: 0, offTrackCount: 0, clarityPct: 0, confusionPct: 0, offTrackPct: 0 };
+      if (!p.totalAnswered) {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">${escapeAttr(title || 'Answer Thinking Profile')}</h3>
+            <p class="text-xs text-slate-500 mt-1">Complete at least one test to unlock Clarity, Confusion &amp; Off-Track analytics.</p>
+          </div>
+        `;
+      }
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-sm sm:text-base font-bold text-slate-900">${escapeAttr(title || 'Answer Thinking Profile')}</h3>
+              ${subtitle ? `<p class="text-xs text-slate-500 mt-0.5">${escapeAttr(subtitle)}</p>` : ''}
+            </div>
+            <span class="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">${p.totalAnswered} Qs analyzed</span>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="font-bold text-emerald-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>Clarity <span class="font-normal text-slate-500">(Exact Correct)</span></span>
+                <span class="font-bold text-emerald-700">${p.clarityPct}% <span class="font-normal text-slate-400">(${p.clarityCount})</span></span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-emerald-50 overflow-hidden border border-emerald-100">
+                <div class="h-full bg-emerald-500 rounded-full transition-all" style="width:${p.clarityPct}%"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="font-bold text-amber-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>Confusion <span class="font-normal text-slate-500">(Close / Related Option)</span></span>
+                <span class="font-bold text-amber-700">${p.confusionPct}% <span class="font-normal text-slate-400">(${p.confusionCount})</span></span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-amber-50 overflow-hidden border border-amber-100">
+                <div class="h-full bg-amber-500 rounded-full transition-all" style="width:${p.confusionPct}%"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="font-bold text-rose-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>Off-Track <span class="font-normal text-slate-500">(Unrelated Wrong)</span></span>
+                <span class="font-bold text-rose-700">${p.offTrackPct}% <span class="font-normal text-slate-400">(${p.offTrackCount})</span></span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-rose-50 overflow-hidden border border-rose-100">
+                <div class="h-full bg-rose-500 rounded-full transition-all" style="width:${p.offTrackPct}%"></div>
+              </div>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-3 pt-2.5 border-t border-slate-100">${p.hasDetailedData
+            ? 'Estimated automatically from option similarity to the correct answer &amp; explanation.'
+            : 'Detailed option-level breakdown appears for newly submitted tests with saved answer sheets.'}</p>
+        </div>
+      `;
+    }
+
+    function renderSubjectMarksTable(subjectStats, title) {
+      const list = Array.isArray(subjectStats) ? subjectStats : [];
+      if (list.length === 0) {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">${escapeAttr(title || 'Subject-Wise Performance')}</h3>
+            <p class="text-xs text-slate-500 mt-1">No subject-wise attempts recorded yet.</p>
+          </div>
+        `;
+      }
+      const rows = list.map(s => {
+        const meta = getPerformanceBadgeMeta(s.pct);
+        const marksStr = s.maxMarks > 0 ? `${formatScoreNum(s.marks)} / ${formatScoreNum(s.maxMarks)}` : `${s.right} / ${s.attempted}`;
+        return `
+          <tr class="border-b border-slate-100 last:border-0">
+            <td class="py-2.5 px-3 font-semibold text-slate-900 text-xs sm:text-sm">${escapeAttr(s.subject)}</td>
+            <td class="py-2.5 px-3 text-xs text-slate-700 text-center whitespace-nowrap">
+              <span class="font-bold">${marksStr}</span>
+              <span class="block text-[10px] text-slate-400">✓${s.right} · ✕${s.wrong}${s.skipped ? ` · Skip ${s.skipped}` : ''}</span>
+            </td>
+            <td class="py-2.5 px-3 text-xs text-center w-28">
+              <div class="flex items-center justify-center gap-1.5">
+                <div class="w-14 h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full ${meta.bar}" style="width:${s.pct}%"></div></div>
+                <span class="font-bold ${meta.text}">${s.pct}%</span>
+              </div>
+            </td>
+            <td class="py-2.5 px-3 text-right">
+              <span class="inline-block text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${meta.cls}">${meta.label}</span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-sm sm:text-base font-bold text-slate-900">${escapeAttr(title || 'Subject-Wise Performance')}</h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">Scored with each entrance's official scheme (+2/0 CET Maths · +1/0 CET Phy/Chem/Bio · +4/−1 NEET, JEE Main, GPAT).</p>
+            </div>
+            <div class="flex items-center gap-1.5 text-[10px] font-bold">
+              <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Strong ≥75%</span>
+              <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Improving 50–74%</span>
+              <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">Focus &lt;50%</span>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                  <th class="py-2 px-3">Subject</th>
+                  <th class="py-2 px-3 text-center">Net / Max Marks</th>
+                  <th class="py-2 px-3 text-center">Accuracy</th>
+                  <th class="py-2 px-3 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function openThinkingProfileModal(payload) {
+      const modalEl = document.getElementById('thinking-profile-modal');
+      const bodyEl = document.getElementById('tp-body');
+      if (!modalEl || !bodyEl) return;
+      const key = (payload.email || '').toLowerCase();
+      const rec = key && state.studentRecords ? state.studentRecords[key] : null;
+      const isMe = state.currentUser && state.currentUser.email && state.currentUser.email.toLowerCase() === key;
+      const attempts = isMe
+        ? ((state.studentRecords[key] && Array.isArray(state.studentRecords[key].attempts)) ? state.studentRecords[key].attempts : [])
+        : ((rec && Array.isArray(rec.attempts)) ? rec.attempts : []);
+      const examFilter = payload.exam || '';
+      const filteredAttempts = examFilter ? attempts.filter(a => (a.category || '') === examFilter) : attempts;
+      const effectiveAttempts = filteredAttempts.length > 0 ? filteredAttempts : attempts;
+      const profile = computeThinkingProfile(effectiveAttempts);
+      const subjStats = computeSubjectStats(effectiveAttempts);
+      const name = payload.name || (rec && rec.name) || 'Student';
+      const college = payload.college || (rec && rec.college) || 'Enrolled Student';
+      const photo = (rec && rec.photo) || (isMe && state.currentUser ? state.currentUser.photo : '') || '';
+      const scheme = getExamScheme(examFilter || 'GPAT');
+
+      const subjHtml = subjStats.length === 0
+        ? '<p class="text-xs text-slate-500">No subject breakdown available yet for this student.</p>'
+        : `<div class="space-y-2">${subjStats.map(s => {
+            const meta = getPerformanceBadgeMeta(s.pct);
+            return `
+              <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-slate-900 truncate">${escapeAttr(s.subject)}</p>
+                  <p class="text-[10px] text-slate-500">✓${s.right} · ✕${s.wrong}${s.maxMarks > 0 ? ` · ${formatScoreNum(s.marks)}/${formatScoreNum(s.maxMarks)} marks` : ''}</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-xs font-bold ${meta.text}">${s.pct}%</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${meta.cls}">${meta.label}</span>
+                </div>
+              </div>
+            `;
+          }).join('')}</div>`;
+
+      // Privacy-safe: NEVER display email, phone, Aadhaar, or payments
+      bodyEl.innerHTML = `
+        <div class="flex items-center gap-3 pb-3 border-b border-slate-100">
+          ${photo
+            ? `<img src="${photo}" alt="${escapeAttr(name)}" class="w-12 h-12 rounded-full object-cover border-2 border-amber-300 shrink-0" />`
+            : `<div class="w-12 h-12 rounded-full bg-[#0B192C] text-amber-300 flex items-center justify-center text-base font-bold shrink-0">${escapeAttr((name || 'S')[0].toUpperCase())}</div>`}
+          <div class="min-w-0 flex-1">
+            <p class="font-bold text-slate-900 text-base truncate">${escapeAttr(name)}</p>
+            <p class="text-xs text-slate-500 truncate">${escapeAttr(college)}</p>
+          </div>
+          <div class="text-right shrink-0">
+            <span class="inline-block text-[11px] font-bold bg-[#0B192C] text-amber-300 px-2.5 py-0.5 rounded-full">Rank #${escapeAttr(payload.rank || '—')}</span>
+            <p class="text-xs font-bold text-indigo-700 mt-1">${escapeAttr(payload.score || '—')} <span class="text-[10px] font-normal text-slate-400">/ ${scheme.maxScale}</span></p>
+          </div>
+        </div>
+        ${renderThinkingProfileCard(profile, 'Thinking Profile', examFilter ? `${examFilter} Practice Attempts` : 'All Practice Attempts')}
+        <div class="bg-white rounded-2xl border border-slate-200 p-4">
+          <h4 class="text-xs font-bold uppercase tracking-wide text-slate-600 mb-2.5">Subject-Wise Strengths</h4>
+          ${subjHtml}
+        </div>
+      `;
+      modalEl.classList.remove('hidden');
+      modalEl.classList.add('flex');
+    }
+
     function computeSubjectStats(attempts) {
       const map = {};
-      const examNames = ['gpat', 'cet', 'neet', 'general', 'full mock', 'mock', 'mock test', 'all', 'pharmacy', 'practice'];
+      const examNames = ['gpat', 'cet', 'neet', 'jee main', 'jee', 'general', 'full mock', 'mock', 'mock test', 'all', 'pharmacy', 'practice'];
+      const getItemPosMarks = (category, subjectName, testSubj) => {
+        if (category === 'CET') {
+          const s = (subjectName || testSubj || '').toLowerCase();
+          return s.includes('math') ? 2 : 1;
+        }
+        const scheme = getExamScheme(category || 'GPAT');
+        return Number(scheme.correctDefault) || 1;
+      };
+      const getItemPenalty = (category) => {
+        if (category === 'CET') return 0;
+        const scheme = getExamScheme(category || 'GPAT');
+        return Number(scheme.wrongPenalty) || 0;
+      };
+
       (attempts || []).forEach(a => {
+        const cat = a.category || '';
+        const penalty = getItemPenalty(cat);
         if (Array.isArray(a.reviewItems) && a.reviewItems.length > 0) {
           a.reviewItems.forEach(item => {
             const rawSubj = (item.subject || '').trim();
             const subj = (rawSubj && !examNames.includes(rawSubj.toLowerCase()))
               ? rawSubj
-              : detectQuestionSubject(item.prompt, a.subject, a.category);
-            if (!map[subj]) map[subj] = { subject: subj, right: 0, wrong: 0, skipped: 0 };
-            if (item.chosenIndex === null || item.chosenIndex === undefined) map[subj].skipped += 1;
-            else if (item.chosenIndex === item.correctIndex) map[subj].right += 1;
-            else map[subj].wrong += 1;
+              : detectQuestionSubject(item.prompt, a.subject, cat);
+            const posM = getItemPosMarks(cat, subj, a.subject);
+            if (!map[subj]) map[subj] = { subject: subj, right: 0, wrong: 0, skipped: 0, marks: 0, maxMarks: 0 };
+            map[subj].maxMarks += posM;
+            if (item.chosenIndex === null || item.chosenIndex === undefined) {
+              map[subj].skipped += 1;
+            } else if (item.chosenIndex === item.correctIndex) {
+              map[subj].right += 1;
+              map[subj].marks += posM;
+            } else {
+              map[subj].wrong += 1;
+              map[subj].marks -= penalty;
+            }
           });
         } else {
           const rawSubj = (a.subject || '').trim();
           const subj = (rawSubj && !examNames.includes(rawSubj.toLowerCase()))
             ? rawSubj
-            : detectQuestionSubject(a.testTitle || '', a.subject, a.category);
-          if (!map[subj]) map[subj] = { subject: subj, right: 0, wrong: 0, skipped: 0 };
-          map[subj].right += Number(a.correctCount) || 0;
-          map[subj].wrong += Number(a.wrongCount) || 0;
-          map[subj].skipped += Number(a.skippedCount) || 0;
+            : detectQuestionSubject(a.testTitle || '', a.subject, cat);
+          const posM = getItemPosMarks(cat, subj, a.subject);
+          const c = Number(a.correctCount) || 0;
+          const w = Number(a.wrongCount) || 0;
+          const sk = Number(a.skippedCount) || 0;
+          if (!map[subj]) map[subj] = { subject: subj, right: 0, wrong: 0, skipped: 0, marks: 0, maxMarks: 0 };
+          map[subj].right += c;
+          map[subj].wrong += w;
+          map[subj].skipped += sk;
+          map[subj].marks += (c * posM) - (w * penalty);
+          map[subj].maxMarks += (c + w + sk) * posM;
         }
       });
       return Object.values(map).map(s => {
         const attempted = s.right + s.wrong;
         const pct = attempted > 0 ? Math.round((s.right / attempted) * 100) : 0;
-        return { ...s, attempted, pct };
+        const marks = Number(s.marks.toFixed(2));
+        const maxMarks = Number(s.maxMarks.toFixed(2));
+        const marksPct = maxMarks > 0 ? Math.max(0, Math.round((marks / maxMarks) * 100)) : pct;
+        const status = pct >= 75 ? 'Strong' : (pct >= 50 ? 'Improving' : 'Focus Area');
+        return { ...s, marks, maxMarks, marksPct, attempted, pct, status };
       }).sort((a, b) => a.pct - b.pct);
     }
 
@@ -2776,24 +3176,29 @@
         state.questionTimesMs.push(0);
       }
 
-      const penalty = state.activePenaltyUsed;
+      const penalty = getEffectiveNegativeMark(test);
       let correctCount = 0;
       let wrongCount = 0;
       let skippedCount = 0;
       let correctTimeTotalMs = 0;
+      let rawPositiveMarks = 0;
+      let maxMarks = 0;
 
       test.questions.forEach((q, idx) => {
+        const posM = getQuestionPositiveMarks(test, q);
+        maxMarks += posM;
         const chosen = state.answers[idx];
         if (chosen === null) skippedCount += 1;
         else if (chosen === q.correctIndex) {
           correctCount += 1;
+          rawPositiveMarks += posM;
           correctTimeTotalMs += (state.questionTimesMs[idx] || 5000);
         } else {
           wrongCount += 1;
         }
       });
 
-      const netScore = Number((correctCount - wrongCount * penalty).toFixed(2));
+      const netScore = Number((rawPositiveMarks - wrongCount * penalty).toFixed(2));
       const avgCorrectSec = correctCount > 0 ? Number((correctTimeTotalMs / correctCount / 1000).toFixed(2)) : 99.9;
 
       state.score = netScore;
@@ -2809,7 +3214,7 @@
       if (!isWrongPractice) {
         const prevBest = state.bestScores[test.id];
         if (!prevBest || netScore > prevBest.score || (netScore === prevBest.score && avgCorrectSec < (prevBest.avgCorrectTimeSec || 999))) {
-          state.bestScores[test.id] = { score: netScore, total: test.questions.length, avgCorrectTimeSec: avgCorrectSec };
+          state.bestScores[test.id] = { score: netScore, maxMarks, total: test.questions.length, category: test.category || '', avgCorrectTimeSec: avgCorrectSec };
         }
       }
 
@@ -2832,7 +3237,8 @@
         stream: test.stream || '',
         score: netScore,
         total: test.questions.length,
-        pct: Math.max(0, Math.round((netScore / test.questions.length) * 100)),
+        maxMarks,
+        pct: maxMarks > 0 ? Math.max(0, Math.round((netScore / maxMarks) * 100)) : 0,
         correctCount,
         wrongCount,
         skippedCount,
@@ -2936,6 +3342,8 @@
       ]);
 
       const readiness = computeExamReadiness();
+      const myThinking = computeThinkingProfile(attempts);
+      const mySubjectStats = computeSubjectStats(attempts);
       const league = getLeagueInfo(getUserPoints());
       const certId = `GSP-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
 
@@ -3599,6 +4007,173 @@
       return { pct: readiness, avgPct: Math.round(avgPct), label: 'Needs More Practice', color: 'bg-rose-500', tip: 'Review answer explanations and attempt topic tests regularly.', testsNeededText, gpat };
     }
 
+
+    const EXAM_MARKING_SCHEMES = {
+      'CET': {
+        label: 'MHT CET',
+        maxScale: 200,
+        correctDefault: 1,
+        correctMath: 2,
+        wrongPenalty: 0,
+        ruleText: 'No negative marking · Physics, Chemistry & Biology: +1 mark/Q · Maths: +2 marks/Q'
+      },
+      'NEET': {
+        label: 'NEET (UG)',
+        maxScale: 720,
+        correctDefault: 4,
+        wrongPenalty: 1,
+        ruleText: '+4 correct · −1 wrong · 0 unattempted'
+      },
+      'JEE Main': {
+        label: 'JEE Main (Paper 1)',
+        maxScale: 300,
+        correctDefault: 4,
+        wrongPenalty: 1,
+        ruleText: '+4 correct · −1 wrong · 0 unattempted'
+      },
+      'GPAT': {
+        label: 'GPAT',
+        maxScale: 500,
+        correctDefault: 4,
+        wrongPenalty: 1,
+        ruleText: '+4 correct · −1 wrong · 0 unattempted'
+      }
+    };
+
+    function getExamScheme(category) {
+      if (category && EXAM_MARKING_SCHEMES[category]) return EXAM_MARKING_SCHEMES[category];
+      return EXAM_MARKING_SCHEMES['GPAT'];
+    }
+
+    function isCetMathQuestion(q, test) {
+      if (!test || test.category !== 'CET') return false;
+      if (test.subType === 'Maths') return true;
+      const qSub = String((q && q.subject) || '').toLowerCase();
+      const tSub = String(test.subject || '').toLowerCase();
+      if (qSub && qSub.includes('math')) return true;
+      if (!qSub && tSub.includes('math')) return true;
+      return false;
+    }
+
+    function getQuestionPositiveMarks(test, q) {
+      if (!test || !EXAM_MARKING_SCHEMES[test.category]) return 1;
+      if (test.category === 'CET') return isCetMathQuestion(q, test) ? 2 : 1;
+      return EXAM_MARKING_SCHEMES[test.category].correctDefault;
+    }
+
+    function getExamWrongPenalty(test) {
+      if (!test || !EXAM_MARKING_SCHEMES[test.category]) return 0.25;
+      return EXAM_MARKING_SCHEMES[test.category].wrongPenalty;
+    }
+
+    function getExamMaxMarks(test) {
+      if (!test || !Array.isArray(test.questions)) return 0;
+      return test.questions.reduce((sum, q) => sum + getQuestionPositiveMarks(test, q), 0);
+    }
+
+    function getExamLeaderboard(exam) {
+      const targetExam = EXAM_CATEGORIES.includes(exam) ? exam : 'CET';
+      const scheme = getExamScheme(targetExam);
+      const testsById = {};
+      tests.forEach(t => { if (t && t.id) testsById[t.id] = t; });
+
+      const calcStudentExamStats = (bestScoresMap) => {
+        if (!bestScoresMap || typeof bestScoresMap !== 'object') return null;
+        const scaledScores = [];
+        let speedSum = 0;
+        let speedCnt = 0;
+        Object.entries(bestScoresMap).forEach(([tid, b]) => {
+          if (!b || tid === '__wrong_practice__') return;
+          const t = testsById[tid];
+          if (!t || t.category !== targetExam) return;
+          const denom = Number(b.maxMarks) > 0
+            ? Number(b.maxMarks)
+            : (getExamMaxMarks(t) || Number(b.total) || (t.questions ? t.questions.length : 1));
+          const rawScore = Number(b.score);
+          if (Number.isNaN(rawScore) || denom <= 0) return;
+          const pct = Math.max(0, Math.min(1, rawScore / denom));
+          scaledScores.push(pct * scheme.maxScale);
+          if (Number(b.avgCorrectTimeSec) > 0 && Number(b.avgCorrectTimeSec) < 99) {
+            speedSum += Number(b.avgCorrectTimeSec);
+            speedCnt += 1;
+          }
+        });
+        if (scaledScores.length === 0) return null;
+        const avgScaled = scaledScores.reduce((a, c) => a + c, 0) / scaledScores.length;
+        return {
+          examScore: Number(avgScaled.toFixed(1)),
+          testsCompleted: scaledScores.length,
+          avgCorrectTimeSec: speedCnt > 0 ? Number((speedSum / speedCnt).toFixed(2)) : 99.9
+        };
+      };
+
+      const cloudList = Array.isArray(state.cloudRankings) && state.cloudRankings.length > 0 ? state.cloudRankings : [];
+      const myEmailLower = state.currentUser && state.currentUser.email ? state.currentUser.email.toLowerCase() : '';
+      const seenEmails = new Set();
+      const entries = [];
+
+      const pushCandidate = (cand, isUser) => {
+        const emailLower = (cand.email || '').toLowerCase();
+        if (emailLower && seenEmails.has(emailLower)) return;
+        const rec = emailLower && state.studentRecords[emailLower] ? state.studentRecords[emailLower] : (cand.studentRecord || null);
+        const bestMap = isUser ? state.bestScores : (rec && rec.bestScores ? rec.bestScores : null);
+        let stats = calcStudentExamStats(bestMap);
+        if (!stats && targetExam === 'GPAT' && !bestMap && Number(cand.points) > 0 && Number(cand.testsCompleted) > 0) {
+          stats = {
+            examScore: Math.min(scheme.maxScale, Number(cand.points)),
+            testsCompleted: Number(cand.testsCompleted) || 1,
+            avgCorrectTimeSec: Number(cand.avgCorrectTimeSec) || 99.9
+          };
+        }
+        if (!stats) return;
+        if (emailLower) seenEmails.add(emailLower);
+        entries.push({
+          id: emailLower || cand.id || (isUser ? 'you' : ''),
+          name: cand.name || (emailLower ? emailLower.split('@')[0] : 'Student'),
+          email: cand.email || '',
+          college: cand.college || (rec && rec.college) || '',
+          photo: cand.photo || (rec && rec.photo) || '',
+          points: stats.examScore,
+          examScore: stats.examScore,
+          testsCompleted: stats.testsCompleted,
+          avgCorrectTimeSec: stats.avgCorrectTimeSec,
+          isUser: Boolean(isUser)
+        });
+      };
+
+      if (state.currentUser) {
+        pushCandidate({
+          id: myEmailLower || 'you',
+          name: state.currentUser.name,
+          email: state.currentUser.email,
+          college: state.currentUser.college || '',
+          photo: state.currentUser.photo || '',
+          points: getUserPoints(),
+          testsCompleted: Object.keys(state.bestScores || {}).length,
+          avgCorrectTimeSec: getStudentAvgCorrectSpeed() || 99.9
+        }, true);
+      }
+
+      cloudList.forEach(p => {
+        if (!p) return;
+        if (myEmailLower && p.email && p.email.toLowerCase() === myEmailLower) return;
+        if (p.id === 'you') return;
+        pushCandidate(p, false);
+      });
+
+      Object.entries(state.studentRecords || {}).forEach(([emailKey, rec]) => {
+        if (!rec || (myEmailLower && emailKey === myEmailLower)) return;
+        pushCandidate({ ...rec, email: rec.email || emailKey }, false);
+      });
+
+      entries.sort((a, b) => {
+        if (b.examScore !== a.examScore) return b.examScore - a.examScore;
+        if (b.testsCompleted !== a.testsCompleted) return b.testsCompleted - a.testsCompleted;
+        return (a.avgCorrectTimeSec || 99.9) - (b.avgCorrectTimeSec || 99.9);
+      });
+      return entries;
+    }
+
     function getSortedLeaderboard() {
       const cloudList = Array.isArray(state.cloudRankings) && state.cloudRankings.length > 0 ? state.cloudRankings : enrolledPeers;
       const myEmailLower = state.currentUser && state.currentUser.email ? state.currentUser.email.toLowerCase() : '';
@@ -4105,6 +4680,11 @@
         `<span class="text-xs bg-amber-50 text-amber-900 px-2.5 py-1 rounded-full font-semibold">${escapeAttr(k)}: ${v}</span>`
       ).join('');
 
+      const allPlatformAttempts = [];
+      records.forEach(r => { (r.attempts || []).forEach(a => allPlatformAttempts.push(a)); });
+      const platformThinking = computeThinkingProfile(allPlatformAttempts);
+      const platformSubjects = computeSubjectStats(allPlatformAttempts);
+
       return `
         <div class="space-y-6">
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -4138,6 +4718,10 @@
               <div class="relative h-52 mb-3"><canvas id="chart-interests"></canvas></div>
             </div>
           </div>
+
+          ${renderThinkingProfileCard(platformThinking, 'Platform Answer Thinking Profile', 'Aggregated across all recorded student attempts')}
+
+          ${renderSubjectMarksTable(platformSubjects, 'Subject-Wise Performance & Marking Overview')}
 
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
             <h3 class="text-sm font-bold text-slate-900 mb-2">Enrolled Students by College</h3>
@@ -4444,6 +5028,10 @@
               </div>
             `;
           })()}
+
+          ${renderThinkingProfileCard(myThinking, 'My Answer Thinking Profile', 'Understand where your accuracy shines and where confusion creeps in')}
+
+          ${renderSubjectMarksTable(mySubjectStats, 'Subject-Wise Official Marks & Strength')}
 
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
             <h3 class="text-base font-bold text-slate-900 mb-3">My Performance Graph (%)</h3>
@@ -4928,91 +5516,232 @@
         return `
           <div class="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm text-center">
             <h2 class="text-lg font-bold text-slate-900 mb-2">Student Login Required</h2>
-            <p class="text-sm text-slate-600 mb-5">Log in to your student account to see the live leaderboard and students from your college.</p>
+            <p class="text-sm text-slate-600 mb-5">Log in to your student account to view entrance-wise practice rankings and scores.</p>
             <button data-action="open-signin" class="px-5 py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Student Login</button>
           </div>
         `;
       }
 
-      const allStudents = getSortedLeaderboard();
-      const myLeague = getLeagueInfo(getUserPoints());
-      const leagueBannerHtml = state.currentUser ? `
-        <div class="mb-5 bg-white rounded-2xl border border-amber-200 p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-          <div class="flex items-center gap-2.5">
-            <span class="text-xs font-bold px-3 py-1 rounded-full ${myLeague.badgeClass}">${myLeague.name}</span>
-            <span class="text-xs text-slate-600">${myLeague.nextName ? `${myLeague.ptsToNext} pts needed to promote to ${myLeague.nextName}` : 'Highest Weekly League Tier!'}</span>
-          </div>
-          <span class="text-xs font-semibold text-indigo-700">Top performers promote every week</span>
-        </div>
-      ` : '';
+      if (!EXAM_CATEGORIES.includes(state.rankingExamFilter)) {
+        state.rankingExamFilter = 'CET';
+      }
+      if (!['overall', 'intra', 'inter'].includes(state.rankingScope)) {
+        state.rankingScope = 'overall';
+      }
+      const activeExam = state.rankingExamFilter;
+      const scope = state.rankingScope;
+      const scheme = getExamScheme(activeExam);
+      const allStudents = getExamLeaderboard(activeExam);
+      const totalInBoard = allStudents.length;
 
-      const myCollege = state.currentUser && state.currentUser.college ? state.currentUser.college.trim().toLowerCase() : '';
-      const collegePeers = myCollege
-        ? allStudents.filter(s => (s.college || '').trim().toLowerCase() === myCollege)
+      const myCollegeRaw = (state.currentUser && state.currentUser.college) ? state.currentUser.college.trim() : '';
+      const myCollegeKey = myCollegeRaw.toLowerCase();
+      const intraStudents = myCollegeKey
+        ? allStudents.filter(s => (s.college || '').trim().toLowerCase() === myCollegeKey)
         : [];
 
-      const collegeBoxHtml = myCollege ? `
-        <div class="mb-5 bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4">
-          <p class="text-xs font-bold uppercase tracking-wide text-indigo-800 mb-1">Enrolled from Your College (${escapeAttr(state.currentUser.college)})</p>
-          <p class="text-xs text-slate-700">${collegePeers.length} student(s): ${collegePeers.map(s => escapeAttr(s.name)).join(', ')}</p>
+      // Inter-college aggregation
+      const collegeMap = {};
+      allStudents.forEach(s => {
+        const cRaw = (s.college || '').trim();
+        if (!cRaw) return;
+        const cKey = cRaw.toLowerCase();
+        if (!collegeMap[cKey]) {
+          collegeMap[cKey] = { key: cKey, name: cRaw, students: 0, scoreSum: 0, topScore: -Infinity, testsTotal: 0, isMyCollege: Boolean(myCollegeKey && cKey === myCollegeKey) };
+        }
+        const g = collegeMap[cKey];
+        g.students += 1;
+        g.scoreSum += Number(s.examScore || 0);
+        if (Number(s.examScore || 0) > g.topScore) g.topScore = Number(s.examScore || 0);
+        g.testsTotal += Number(s.testsCompleted || 0);
+      });
+      const collegeBoard = Object.values(collegeMap).map(g => ({
+        ...g,
+        avgScore: Number((g.scoreSum / Math.max(1, g.students)).toFixed(1)),
+        topScore: Number((g.topScore === -Infinity ? 0 : g.topScore).toFixed(1))
+      })).sort((a, b) => {
+        if (b.avgScore !== a.avgScore) return b.avgScore - a.avgScore;
+        if (b.students !== a.students) return b.students - a.students;
+        return b.testsTotal - a.testsTotal;
+      });
+
+      const examTabsHtml = `
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          ${EXAM_CATEGORIES.map(ex => `
+            <button type="button" data-action="rank-exam-filter" data-exam="${escapeAttr(ex)}" class="px-4 py-2 rounded-full text-xs sm:text-sm font-bold transition ${activeExam === ex ? 'bg-[#0B192C] text-amber-300 shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
+              ${escapeAttr(ex)}
+            </button>
+          `).join('')}
         </div>
-      ` : '';
+      `;
 
-      const rowsHtml = allStudents.map((student, index) => {
-        const rank = index + 1;
-        const speedLabel = student.avgCorrectTimeSec && student.avgCorrectTimeSec < 99 ? `${student.avgCorrectTimeSec}s` : '—';
-        const avatarHtml = student.photo
-          ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(student.photo)}" data-name="${escapeAttr(student.name)}" data-college="${escapeAttr(student.college || '')}" class="w-8 h-8 rounded-full overflow-hidden shrink-0 border-2 border-amber-300 hover:scale-110 transition cursor-pointer" title="Tap to view profile photo"><img src="${student.photo}" alt="${escapeAttr(student.name)}" class="w-full h-full object-cover" /></button>`
-          : `<div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold shrink-0">${escapeAttr((student.name || 'S')[0].toUpperCase())}</div>`;
+      const scopeTabsHtml = `
+        <div class="mb-4 inline-flex flex-wrap items-center gap-1 bg-slate-200/70 p-1 rounded-xl">
+          ${[
+            { id: 'overall', label: 'Overall' },
+            { id: 'intra', label: 'My College (Intra)' },
+            { id: 'inter', label: 'Colleges (Inter)' }
+          ].map(sc => `
+            <button type="button" data-action="rank-scope-filter" data-scope="${sc.id}" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${scope === sc.id ? 'bg-white text-[#0B192C] shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+              ${sc.label}
+            </button>
+          `).join('')}
+        </div>
+      `;
 
-        const studentLeague = getLeagueInfo(student.points);
-        const nameBtn = state.isTeacherMode && student.email
-          ? `<button data-action="view-student-detail" data-email="${escapeAttr(student.email.toLowerCase())}" class="text-left hover:underline font-semibold text-indigo-800">${escapeAttr(student.name)}</button>`
-          : `<span class="font-semibold text-slate-900">${escapeAttr(student.name)}</span>`;
-
-        // NEVER show student email IDs on rankings
+      // Personal summary banner
+      const myOverallIdx = allStudents.findIndex(s => s.isUser);
+      const myIntraIdx = intraStudents.findIndex(s => s.isUser);
+      const myCollegeIdx = myCollegeKey ? collegeBoard.findIndex(c => c.isMyCollege) : -1;
+      const myBannerHtml = (state.currentUser && scope !== 'inter' && myOverallIdx !== -1) ? (() => {
+        const list = scope === 'intra' ? intraStudents : allStudents;
+        const idx = scope === 'intra' ? myIntraIdx : myOverallIdx;
+        if (idx === -1) return '';
+        const myRank = idx + 1;
+        const total = list.length;
+        const pctile = total > 1 ? (((total - myRank) / total) * 100).toFixed(1) : '100.0';
+        const me = list[idx];
+        const label = scope === 'intra' ? `Your Intra-College ${activeExam} Rank` : `Your ${activeExam} Practice Rank`;
         return `
-          <tr class="${student.isUser ? 'bg-indigo-50/70' : 'bg-white'} border-b border-slate-100 last:border-0">
-            <td class="py-3 px-4 text-xs font-bold text-slate-700">#${rank}</td>
-            <td class="py-3 px-4">
-              <div class="flex items-center gap-2.5">
-                ${avatarHtml}
-                <div>
-                  <div class="text-sm flex flex-wrap items-center gap-1.5">
-                    ${nameBtn}
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${studentLeague.badgeClass}">${studentLeague.name}</span>
-                    ${student.isUser ? '<span class="text-[11px] bg-indigo-600 text-white px-2 py-0.5 rounded-full">You</span>' : ''}
-                  </div>
-                  <p class="text-xs text-slate-500">${escapeAttr(student.college || 'Enrolled Student')}</p>
-                </div>
-              </div>
-            </td>
-            <td class="py-3 px-4 text-xs text-slate-600 text-center">${speedLabel}</td>
-            <td class="py-3 px-4 text-sm font-bold text-indigo-600 text-right">${student.points} <span class="text-[11px] font-medium text-slate-400">/ 500</span></td>
-          </tr>
+          <div class="mb-4 bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-white rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-wide bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full">${escapeAttr(label)}</span>
+              <p class="text-lg font-extrabold text-white mt-1">#${myRank} <span class="text-xs font-medium text-slate-300">of ${total} ${scope === 'intra' ? 'college peer' : 'learner'}${total === 1 ? '' : 's'}</span></p>
+            </div>
+            <div class="text-right">
+              <p class="text-lg font-extrabold text-amber-300">${me.examScore} <span class="text-xs font-medium text-slate-300">/ ${scheme.maxScale}</span></p>
+              <p class="text-[11px] text-slate-300">Practice Percentile: ${pctile}%ile</p>
+            </div>
+          </div>
         `;
-      }).join('');
+      })() : (state.currentUser && scope === 'inter' && myCollegeIdx !== -1) ? (() => {
+        const c = collegeBoard[myCollegeIdx];
+        return `
+          <div class="mb-4 bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-white rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-wide bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full">Your College · Inter-College ${escapeAttr(activeExam)} Rank</span>
+              <p class="text-lg font-extrabold text-white mt-1">#${myCollegeIdx + 1} <span class="text-xs font-medium text-slate-300">of ${collegeBoard.length} college${collegeBoard.length === 1 ? '' : 's'} · ${escapeAttr(c.name)}</span></p>
+            </div>
+            <div class="text-right">
+              <p class="text-lg font-extrabold text-amber-300">${c.avgScore} <span class="text-xs font-medium text-slate-300">avg / ${scheme.maxScale}</span></p>
+              <p class="text-[11px] text-slate-300">${c.students} student${c.students === 1 ? '' : 's'} · Top: ${c.topScore}</p>
+            </div>
+          </div>
+        `;
+      })() : '';
 
-      return `
-        ${leagueBannerHtml}
-        ${collegeBoxHtml}
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      const renderStudentRows = (list) => {
+        const total = list.length;
+        if (total === 0) {
+          const msg = scope === 'intra'
+            ? (myCollegeRaw
+                ? `No ${escapeAttr(activeExam)} attempts from <strong>${escapeAttr(myCollegeRaw)}</strong> yet. Take a test to put your college on the board!`
+                : 'Add your college name in your student profile to view intra-college rankings.')
+            : `No ${escapeAttr(activeExam)} test attempts yet. Take any <strong>${escapeAttr(activeExam)}</strong> practice test to appear on this leaderboard!`;
+          return `<tr><td colspan="5" class="py-10 px-4 text-center text-sm text-slate-500">${msg}</td></tr>`;
+        }
+        return list.map((student, index) => {
+          const rank = index + 1;
+          const speedLabel = student.avgCorrectTimeSec && student.avgCorrectTimeSec < 99 ? `${student.avgCorrectTimeSec}s` : '—';
+          const pctile = total > 1 ? `${(((total - rank) / total) * 100).toFixed(1)}%` : '—';
+          const avatarHtml = student.photo
+            ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(student.photo)}" data-name="${escapeAttr(student.name)}" data-college="${escapeAttr(student.college || '')}" class="w-8 h-8 rounded-full overflow-hidden shrink-0 border-2 border-amber-300 hover:scale-110 transition cursor-pointer" title="Tap to view profile photo"><img src="${student.photo}" alt="${escapeAttr(student.name)}" class="w-full h-full object-cover" /></button>`
+            : `<div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold shrink-0">${escapeAttr((student.name || 'S')[0].toUpperCase())}</div>`;
+          const emailKey = (student.email || '').toLowerCase();
+          const profileBtn = `<button type="button" data-action="view-thinking-profile" data-email="${escapeAttr(emailKey)}" data-rank="${rank}" data-exam="${escapeAttr(activeExam)}" data-score="${escapeAttr(student.examScore)}" data-name="${escapeAttr(student.name)}" data-college="${escapeAttr(student.college || '')}" class="text-left hover:underline font-semibold ${student.isUser ? 'text-indigo-800' : 'text-slate-900 hover:text-indigo-700'} cursor-pointer" title="View Thinking Profile & Subject Strengths">${escapeAttr(student.name)}</button>`;
+          const adminBtn = (state.isTeacherMode && emailKey)
+            ? `<button type="button" data-action="view-student-detail" data-email="${escapeAttr(emailKey)}" class="text-[10px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded-full">Admin</button>`
+            : '';
+          const nameBtn = `${profileBtn}${adminBtn}`;
+          // NEVER show student email IDs on rankings
+          return `
+            <tr class="${student.isUser ? 'bg-indigo-50/70' : 'bg-white'} border-b border-slate-100 last:border-0">
+              <td class="py-3 px-4 text-xs font-bold text-slate-700">#${rank}</td>
+              <td class="py-3 px-4">
+                <div class="flex items-center gap-2.5">
+                  ${avatarHtml}
+                  <div>
+                    <div class="text-sm flex flex-wrap items-center gap-1.5">
+                      ${nameBtn}
+                      ${student.isUser ? '<span class="text-[11px] bg-indigo-600 text-white px-2 py-0.5 rounded-full">You</span>' : ''}
+                    </div>
+                    <p class="text-xs text-slate-500">${escapeAttr(student.college || 'Enrolled Student')}</p>
+                  </div>
+                </div>
+              </td>
+              <td class="py-3 px-4 text-xs text-slate-600 text-center">${student.testsCompleted}</td>
+              <td class="py-3 px-4 text-xs text-slate-600 text-center">${speedLabel} · ${pctile}</td>
+              <td class="py-3 px-4 text-sm font-bold text-indigo-600 text-right">${student.examScore} <span class="text-[11px] font-medium text-slate-400">/ ${scheme.maxScale}</span></td>
+            </tr>
+          `;
+        }).join('');
+      };
+
+      const tableHtml = scope === 'inter'
+        ? `
           <div class="p-5 border-b border-slate-200">
-            <h2 class="text-lg font-bold text-slate-900">Enrolled Student Rankings (GPAT 500-Mark Scale)</h2>
-            <p class="text-xs text-slate-500 mt-0.5">All test scores are scaled to 500 by question count & averaged (max 500), plus Challenge Loot. Ties break by fastest correct answer speed.</p>
+            <h2 class="text-lg font-bold text-slate-900">${escapeAttr(scheme.label)} Inter-College Practice Rankings (${scheme.maxScale}-Mark Scale)</h2>
+            <p class="text-xs text-slate-600 mt-1">Colleges ranked by average estimated score of their ${escapeAttr(activeExam)} test takers (scored per published pattern: <strong>${escapeAttr(scheme.ruleText)}</strong>). Ties break by student count, then total attempts.</p>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
                 <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wide">
                   <th class="py-2.5 px-4">Rank</th>
-                  <th class="py-2.5 px-4">Student & College</th>
-                  <th class="py-2.5 px-4 text-center">Avg Speed</th>
-                  <th class="py-2.5 px-4 text-right">Points</th>
+                  <th class="py-2.5 px-4">College / Institute</th>
+                  <th class="py-2.5 px-4 text-center">Students</th>
+                  <th class="py-2.5 px-4 text-center">Top Score</th>
+                  <th class="py-2.5 px-4 text-right">Avg Score</th>
                 </tr>
               </thead>
-              <tbody>${rowsHtml}</tbody>
+              <tbody>
+                ${collegeBoard.length === 0
+                  ? `<tr><td colspan="5" class="py-10 px-4 text-center text-sm text-slate-500">No college-tagged ${escapeAttr(activeExam)} attempts yet.</td></tr>`
+                  : collegeBoard.map((c, idx) => `
+                    <tr class="${c.isMyCollege ? 'bg-indigo-50/70' : 'bg-white'} border-b border-slate-100 last:border-0">
+                      <td class="py-3 px-4 text-xs font-bold text-slate-700">#${idx + 1}</td>
+                      <td class="py-3 px-4 text-sm font-semibold text-slate-900">
+                        ${escapeAttr(c.name)}
+                        ${c.isMyCollege ? '<span class="ml-1.5 text-[10px] font-bold bg-indigo-600 text-white px-2 py-0.5 rounded-full">Your College</span>' : ''}
+                      </td>
+                      <td class="py-3 px-4 text-xs text-slate-600 text-center">${c.students} (${c.testsTotal} tests)</td>
+                      <td class="py-3 px-4 text-xs font-semibold text-slate-700 text-center">${c.topScore}</td>
+                      <td class="py-3 px-4 text-sm font-bold text-indigo-600 text-right">${c.avgScore} <span class="text-[11px] font-medium text-slate-400">/ ${scheme.maxScale}</span></td>
+                    </tr>
+                  `).join('')}
+              </tbody>
             </table>
+          </div>
+        `
+        : `
+          <div class="p-5 border-b border-slate-200">
+            <h2 class="text-lg font-bold text-slate-900">${escapeAttr(scheme.label)} ${scope === 'intra' ? `Intra-College Rankings${myCollegeRaw ? ` · ${escapeAttr(myCollegeRaw)}` : ''}` : 'Practice Rankings'} (${scheme.maxScale}-Mark Scale)</h2>
+            <p class="text-xs text-slate-600 mt-1">Scored per published ${escapeAttr(scheme.label)} marking pattern: <strong>${escapeAttr(scheme.ruleText)}</strong>. Only ${escapeAttr(activeExam)} attempts${scope === 'intra' ? ' from your college' : ''} are counted here; ties break by tests completed, then fastest correct speed.</p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                  <th class="py-2.5 px-4">Practice Rank</th>
+                  <th class="py-2.5 px-4">Student &amp; College</th>
+                  <th class="py-2.5 px-4 text-center">Tests</th>
+                  <th class="py-2.5 px-4 text-center">Speed · %ile</th>
+                  <th class="py-2.5 px-4 text-right">Est. Score</th>
+                </tr>
+              </thead>
+              <tbody>${renderStudentRows(scope === 'intra' ? intraStudents : allStudents)}</tbody>
+            </table>
+          </div>
+        `;
+
+      return `
+        ${examTabsHtml}
+        ${scopeTabsHtml}
+        ${myBannerHtml}
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          ${tableHtml}
+          <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 leading-relaxed">
+            <strong>Practice Disclaimer:</strong> Ranks, scores, and percentiles shown above are calculated solely among Galati Se Professor users for practice purposes based on publicly published marking patterns. This platform is independent and not affiliated with, endorsed by, or predictive of official State CET Cell (Maharashtra), NTA, NBEMS, or PCI examinations or normalized scores.
           </div>
         </div>
       `;
@@ -8334,6 +9063,8 @@ create policy "Allow public presence select"
       if (action === 'gpat-sub-filter') { state.gpatSubFilter = btn.dataset.subtype || 'All'; render(); }
       if (action === 'cet-sub-filter') { state.cetSubFilter = btn.dataset.subtype || 'CET Main'; render(); }
       if (action === 'jee-sub-filter') { state.jeeSubFilter = btn.dataset.subtype || 'JEE Main'; render(); }
+      if (action === 'rank-exam-filter') { state.rankingExamFilter = btn.dataset.exam || 'CET'; render(); }
+      if (action === 'rank-scope-filter') { state.rankingScope = btn.dataset.scope || 'overall'; render(); }
       if (action === 'open-benefit-detail') {
         const idx = Number(btn.dataset.index) || 0;
         const b = EXAM_BENEFITS[idx % EXAM_BENEFITS.length];
@@ -8467,6 +9198,17 @@ create policy "Allow public presence select"
           saveProgress();
           render();
         }
+      }
+      if (action === 'view-thinking-profile') {
+        openThinkingProfileModal({
+          email: btn.dataset.email || '',
+          rank: btn.dataset.rank || '',
+          exam: btn.dataset.exam || '',
+          score: btn.dataset.score || '',
+          name: btn.dataset.name || '',
+          college: btn.dataset.college || ''
+        });
+        return;
       }
       if (action === 'view-student-detail') {
         const rec = ensureTeacherStudentRecord(btn.dataset.email);
