@@ -113,7 +113,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 90 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 91 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -4719,7 +4719,7 @@
             </div>
           </div>
 
-          ${renderThinkingProfileCard(platformThinking, 'Platform Answer Thinking Profile', 'Aggregated across all recorded student attempts')}
+          ${renderThinkingProfileCard(platformThinking, 'Student Thinking Ability', 'Aggregated across all recorded student attempts')}
 
           ${renderSubjectMarksTable(platformSubjects, 'Subject-Wise Performance & Marking Overview')}
 
@@ -4838,6 +4838,457 @@
         ${addLectureForm}
         <h2 class="text-lg font-bold text-slate-900 mb-3">Weekly & Monthly Live Guest Lectures</h2>
         <div class="space-y-4">${listHtml || '<p class="text-sm text-slate-500">No lectures scheduled yet.</p>'}</div>
+      `;
+    }
+
+
+    // ===== App Diagnosis & Permission-Gated Repair Agent (Teacher Only) =====
+    if (!window._gspErrorLog) {
+      window._gspErrorLog = [];
+      window.addEventListener('error', (ev) => {
+        window._gspErrorLog.unshift({
+          time: new Date().toLocaleTimeString(),
+          type: 'JS Error',
+          message: String(ev.message || 'Unknown error'),
+          source: ev.filename ? `${ev.filename.split('/').pop()}:${ev.lineno || 0}` : ''
+        });
+        if (window._gspErrorLog.length > 20) window._gspErrorLog.pop();
+      });
+      window.addEventListener('unhandledrejection', (ev) => {
+        const msg = ev.reason && ev.reason.message ? ev.reason.message : String(ev.reason || 'Unhandled promise rejection');
+        window._gspErrorLog.unshift({
+          time: new Date().toLocaleTimeString(),
+          type: 'Promise Rejection',
+          message: msg,
+          source: ''
+        });
+        if (window._gspErrorLog.length > 20) window._gspErrorLog.pop();
+      });
+    }
+
+    window._gspDiagnosis = window._gspDiagnosis || {
+      lastRunAt: null,
+      running: false,
+      checks: [],
+      issues: [],
+      repairLog: []
+    };
+
+    async function runAppDiagnosis() {
+      const d = window._gspDiagnosis;
+      d.running = true;
+      d.checks = [];
+      d.issues = [];
+      render();
+
+      const addCheck = (name, status, detail, meta) => {
+        d.checks.push({ name, status, detail, meta: meta || '' });
+      };
+      const addIssue = (id, severity, title, cause, impact, repairId, repairLabel, externalNote) => {
+        d.issues.push({ id, severity, title, cause, impact, repairId: repairId || null, repairLabel: repairLabel || '', externalNote: externalNote || '' });
+      };
+
+      // 1. Core Tabs & Renderer Functions
+      const renderers = [
+        ['Manage Tests / Catalog', () => typeof renderCatalog === 'function'],
+        ['Quick Tests Tab', () => typeof renderQuickTestsTab === 'function' && renderQuickTestsTab()],
+        ['Student Results Tab', () => typeof renderStudentResultsTab === 'function' && renderStudentResultsTab()],
+        ['Student Analytics Tab', () => typeof renderStudentAnalyticsTab === 'function' && renderStudentAnalyticsTab()],
+        ['Rankings Tab', () => typeof renderRankingsTab === 'function' && renderRankingsTab()],
+        ['Teacher Analytics Tab', () => typeof renderAnalyticsTab === 'function' && renderAnalyticsTab()],
+        ['About Us Tab', () => typeof renderAboutUsTab === 'function' && renderAboutUsTab()],
+        ['Thinking Profile Engine', () => typeof computeThinkingProfile === 'function' && computeThinkingProfile([])],
+        ['Subject Marking Engine', () => typeof computeSubjectStats === 'function' && computeSubjectStats([])]
+      ];
+      const failedRenderers = [];
+      renderers.forEach(([label, fn]) => {
+        try {
+          const ok = fn();
+          if (ok === false) failedRenderers.push(`${label} (missing)`);
+        } catch (err) {
+          failedRenderers.push(`${label}: ${err.message || err}`);
+        }
+      });
+      if (failedRenderers.length === 0) {
+        addCheck('All Dashboard Tabs & Engines', 'ok', `${renderers.length}/${renderers.length} tabs and analytics engines responded without errors.`, 'Instant render check');
+      } else {
+        addCheck('All Dashboard Tabs & Engines', 'critical', `${failedRenderers.length} issue(s): ${failedRenderers.join(' | ')}`, 'Code error');
+        addIssue('tab_crash', 'critical', `${failedRenderers.length} tab/engine error(s) detected`, failedRenderers.join('; '), 'One or more tabs may fail to open or show blank screens.', null, '', 'Requires a source code fix in teacher.html / index.html. Copy the diagnostic report below and share it to patch.');
+      }
+
+      // 2. Supabase Cloud Connectivity & Overload Check
+      let cloudStart = performance.now();
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 8000);
+        const resp = await fetch(`${SUPABASE_URL}/rest/v1/app_state?select=id&limit=1`, {
+          method: 'GET',
+          headers: { 'apikey': SUPABASE_KEY, 'Accept': 'application/json' },
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        const ms = Math.round(performance.now() - cloudStart);
+        if (resp.ok) {
+          if (ms > 2500) {
+            addCheck('Cloud Sync (Supabase)', 'warn', `Connected but slow response (${ms} ms).`, `HTTP ${resp.status}`);
+            addIssue('cloud_slow', 'warn', 'Cloud database responding slowly', `Supabase took ${ms} ms (high traffic or weak network).`, 'Loading tests and rankings may feel slower for students.', null, '', 'External factor: usually temporary Supabase load or internet latency. Recheck in a few minutes.');
+          } else {
+            addCheck('Cloud Sync (Supabase)', 'ok', `Healthy & reachable in ${ms} ms.`, `HTTP ${resp.status}`);
+          }
+        } else if (resp.status === 429 || resp.status >= 500) {
+          addCheck('Cloud Sync (Supabase)', 'critical', `Server overloaded or unavailable (HTTP ${resp.status}).`, `${ms} ms`);
+          addIssue('cloud_overload', 'critical', `Supabase returned HTTP ${resp.status}`, 'External server overload, rate limiting (429), or temporary outage.', 'Cloud sync and live rankings may temporarily fail.', null, '', 'External factor outside the app code. Wait a few minutes or check Supabase dashboard usage/quota.');
+        } else {
+          addCheck('Cloud Sync (Supabase)', 'warn', `Unexpected response HTTP ${resp.status} (${ms} ms).`, 'Check API / RLS');
+          addIssue('cloud_http', 'warn', `Cloud sync returned HTTP ${resp.status}`, 'API key, table permissions (RLS), or endpoint configuration.', 'Students may not receive latest synced updates.', null, '', 'Verify Supabase table policies and publishable API key.');
+        }
+      } catch (err) {
+        const msg = err && err.name === 'AbortError' ? 'Timed out after 8s' : (err.message || 'Network unreachable');
+        addCheck('Cloud Sync (Supabase)', 'critical', `Connection failed: ${msg}`, 'Offline / Blocked');
+        addIssue('cloud_offline', 'critical', 'Cannot reach Supabase cloud backend', msg, 'Device is offline, blocked by firewall, or Supabase is temporarily unreachable.', null, '', 'Check your internet connection and retry the diagnosis.');
+      }
+
+      // 3. Browser localStorage & Data Load Check
+      let totalBytes = 0;
+      let largestKey = '';
+      let largestBytes = 0;
+      const corruptKeys = [];
+      let staleTipKeys = 0;
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          const v = localStorage.getItem(k) || '';
+          const sz = (k.length + v.length) * 2;
+          totalBytes += sz;
+          if (sz > largestBytes) { largestBytes = sz; largestKey = k; }
+          if (k && (k.startsWith('gsp_') || k.includes('mcq'))) {
+            if (k.includes('tip') || k.includes('temp')) staleTipKeys += 1;
+            const trimmed = v.trim();
+            if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+              try { JSON.parse(trimmed); } catch (_) { corruptKeys.push(k); }
+            }
+          }
+        }
+        const kb = Math.round(totalBytes / 1024);
+        const pct = Math.min(100, Math.round((totalBytes / (5 * 1024 * 1024)) * 100));
+        if (corruptKeys.length > 0) {
+          addCheck('Local Data Storage', 'critical', `${corruptKeys.length} corrupted JSON key(s) found (${kb} KB used, ${pct}% of 5 MB).`, `Largest: ${largestKey}`);
+          addIssue('corrupt_storage', 'critical', `Corrupted browser storage (${corruptKeys.join(', ')})`, 'Incomplete save or interrupted tab close corrupted cached JSON.', 'Saved drafts or cached settings may reset unexpectedly.', 'repair_corrupt_storage', 'Clear Corrupted Cache Keys');
+        } else if (pct >= 75) {
+          addCheck('Local Data Storage', 'warn', `Heavy data load: ${kb} KB used (${pct}% of ~5 MB browser quota).`, `Largest: ${largestKey} (${Math.round(largestBytes/1024)} KB)`);
+          addIssue('storage_overload', 'warn', `Browser storage is ${pct}% full`, `Largest key "${largestKey}" takes ${Math.round(largestBytes/1024)} KB (likely large cached photos or student records).`, 'Saving new tests locally could hit QuotaExceededError.', 'repair_stale_cache', 'Clean Up Temporary Cache');
+        } else {
+          addCheck('Local Data Storage', 'ok', `${kb} KB used (${pct}% of ~5 MB quota). No corruption.`, `${localStorage.length} keys`);
+        }
+      } catch (err) {
+        addCheck('Local Data Storage', 'warn', `Could not inspect localStorage: ${err.message || err}`, 'Storage restricted');
+      }
+
+      // 4. Test & Question Bank Integrity
+      const testList = Array.isArray(tests) ? tests : [];
+      const seenIds = new Set();
+      let dupCount = 0;
+      let badCatCount = 0;
+      let emptyTestCount = 0;
+      let badQCount = 0;
+      testList.forEach(t => {
+        if (!t) return;
+        if (t.id) {
+          if (seenIds.has(t.id)) dupCount += 1;
+          seenIds.add(t.id);
+        }
+        if (!t.category || !EXAM_CATEGORIES.includes(t.category)) badCatCount += 1;
+        const qs = Array.isArray(t.questions) ? t.questions : [];
+        if (qs.length === 0) emptyTestCount += 1;
+        qs.forEach(q => {
+          const opts = q && Array.isArray(q.options) ? q.options : [];
+          if (!q || opts.length < 2 || typeof q.correctIndex !== 'number' || q.correctIndex < 0 || q.correctIndex >= opts.length) {
+            badQCount += 1;
+          }
+        });
+      });
+      if (dupCount === 0 && badCatCount === 0 && emptyTestCount === 0 && badQCount === 0) {
+        addCheck('Test & Question Bank', 'ok', `${testList.length} test(s) verified — no duplicate IDs, missing categories, or broken answers.`, 'All valid');
+      } else {
+        const parts = [];
+        if (dupCount) parts.push(`${dupCount} duplicate ID(s)`);
+        if (badCatCount) parts.push(`${badCatCount} invalid category`);
+        if (emptyTestCount) parts.push(`${emptyTestCount} empty test(s)`);
+        if (badQCount) parts.push(`${badQCount} question(s) with invalid answer index`);
+        addCheck('Test & Question Bank', badQCount || dupCount ? 'critical' : 'warn', parts.join(' · '), `${testList.length} total tests`);
+        if (dupCount > 0) {
+          addIssue('dup_tests', 'critical', `${dupCount} duplicate test ID(s)`, 'Same test saved twice during import or cloud merge.', 'Rankings or unlocks may attach to the wrong copy.', 'repair_duplicate_tests', 'Deduplicate Test IDs');
+        }
+        if (badCatCount > 0 || badQCount > 0) {
+          addIssue('bad_questions', 'warn', `${badCatCount} invalid category & ${badQCount} invalid question index`, 'Manual edit or AI import left a missing category or out-of-range correctIndex.', 'Test scoring or leaderboard grouping can become inaccurate.', 'repair_invalid_questions', 'Fix Categories & Answer Indexes');
+        }
+      }
+
+      // 5. Rankings & Official Marking Schemes
+      const rankIssues = [];
+      EXAM_CATEGORIES.forEach(ex => {
+        try {
+          const sc = getExamScheme(ex);
+          if (!sc || !sc.maxScale) rankIssues.push(`${ex} missing scheme`);
+          getExamLeaderboard(ex);
+        } catch (err) {
+          rankIssues.push(`${ex}: ${err.message || err}`);
+        }
+      });
+      if (rankIssues.length === 0) {
+        addCheck('Rankings & Marking Schemes', 'ok', `All 4 entrance boards (${EXAM_CATEGORIES.join(', ')}) verified.`, 'No errors');
+      } else {
+        addCheck('Rankings & Marking Schemes', 'critical', rankIssues.join(' | '), 'Ranking error');
+        addIssue('ranking_err', 'critical', 'Entrance ranking check failed', rankIssues.join('; '), 'Students may not see accurate separate leaderboards.', null, '', 'Copy diagnostic report and share for a code patch.');
+      }
+
+      // 6. Runtime Error Log
+      const errs = window._gspErrorLog || [];
+      if (errs.length === 0) {
+        addCheck('Runtime Error Monitor', 'ok', '0 unhandled JS errors or promise rejections this session.', 'Clean session');
+      } else {
+        addCheck('Runtime Error Monitor', 'warn', `${errs.length} runtime error(s) captured this session.`, errs[0].message.slice(0, 80));
+        addIssue('runtime_errors', 'warn', `${errs.length} runtime error(s) logged`, errs.slice(0, 3).map(e => `${e.time}: ${e.message}`).join(' | '), 'Review errors to verify if a feature failed unexpectedly.', 'repair_clear_errors', 'Acknowledge & Clear Error Log');
+      }
+
+      d.lastRunAt = new Date().toLocaleTimeString();
+      d.running = false;
+      render();
+    }
+
+    function applyDiagnosisRepair(repairId) {
+      const d = window._gspDiagnosis;
+      const logEntry = (msg) => {
+        d.repairLog.unshift({ time: new Date().toLocaleTimeString(), msg });
+        if (d.repairLog.length > 15) d.repairLog.pop();
+      };
+
+      try {
+        if (repairId === 'repair_corrupt_storage') {
+          let removed = 0;
+          const keys = [];
+          for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+          keys.forEach(k => {
+            if (!k || !(k.startsWith('gsp_') || k.includes('mcq'))) return;
+            const v = (localStorage.getItem(k) || '').trim();
+            if (v.startsWith('{') || v.startsWith('[')) {
+              try { JSON.parse(v); } catch (_) { localStorage.removeItem(k); removed += 1; }
+            }
+          });
+          logEntry(`Cleared ${removed} corrupted localStorage key(s).`);
+        } else if (repairId === 'repair_stale_cache') {
+          let removed = 0;
+          const keys = [];
+          for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+          keys.forEach(k => {
+            if (k && (k.includes('tip') || k.includes('temp') || k.includes('draft_old'))) {
+              localStorage.removeItem(k);
+              removed += 1;
+            }
+          });
+          logEntry(`Cleaned up ${removed} temporary/stale cache key(s).`);
+        } else if (repairId === 'repair_duplicate_tests') {
+          if (Array.isArray(tests)) {
+            const seen = new Set();
+            const before = tests.length;
+            const deduped = [];
+            tests.forEach(t => {
+              if (!t || !t.id) { deduped.push(t); return; }
+              if (seen.has(t.id)) return;
+              seen.add(t.id);
+              deduped.push(t);
+            });
+            tests.length = 0;
+            deduped.forEach(t => tests.push(t));
+            if (typeof saveState === 'function') saveState();
+            logEntry(`Removed ${before - deduped.length} duplicate test record(s).`);
+          }
+        } else if (repairId === 'repair_invalid_questions') {
+          let fixedCats = 0, fixedIdx = 0;
+          (tests || []).forEach(t => {
+            if (!t) return;
+            if (!t.category || !EXAM_CATEGORIES.includes(t.category)) {
+              t.category = 'CET';
+              fixedCats += 1;
+            }
+            (t.questions || []).forEach(q => {
+              if (!q || !Array.isArray(q.options) || q.options.length === 0) return;
+              if (typeof q.correctIndex !== 'number' || q.correctIndex < 0 || q.correctIndex >= q.options.length) {
+                q.correctIndex = 0;
+                fixedIdx += 1;
+              }
+            });
+          });
+          if (typeof saveState === 'function') saveState();
+          logEntry(`Repaired ${fixedCats} test category(ies) and ${fixedIdx} question answer index(es).`);
+        } else if (repairId === 'repair_clear_errors') {
+          const cnt = (window._gspErrorLog || []).length;
+          window._gspErrorLog = [];
+          logEntry(`Cleared ${cnt} runtime error log entry(ies).`);
+        }
+      } catch (err) {
+        logEntry(`Repair failed (${repairId}): ${err.message || err}`);
+      }
+      runAppDiagnosis();
+    }
+
+    function renderDiagnosisTab() {
+      const d = window._gspDiagnosis;
+      const okCount = d.checks.filter(c => c.status === 'ok').length;
+      const warnCount = d.checks.filter(c => c.status === 'warn').length;
+      const critCount = d.checks.filter(c => c.status === 'critical').length;
+      const repairableIssues = d.issues.filter(i => i.repairId);
+
+      const checksHtml = d.checks.length === 0
+        ? '<p class="text-sm text-slate-500 text-center py-8">Click <strong>Run Full Diagnosis</strong> to scan all tabs, cloud sync, storage load, test bank, rankings, and runtime errors.</p>'
+        : `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${d.checks.map(c => {
+            const st = c.status === 'ok'
+              ? { badge: 'bg-emerald-100 text-emerald-800 border-emerald-200', border: 'border-emerald-200', label: 'Healthy' }
+              : c.status === 'warn'
+                ? { badge: 'bg-amber-100 text-amber-800 border-amber-200', border: 'border-amber-200', label: 'Warning' }
+                : { badge: 'bg-rose-100 text-rose-800 border-rose-200', border: 'border-rose-200', label: 'Critical' };
+            return `
+              <div class="rounded-xl border ${st.border} bg-white p-4 shadow-xs">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <p class="text-sm font-bold text-slate-900">${escapeAttr(c.name)}</p>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${st.badge}">${st.label}</span>
+                </div>
+                <p class="text-xs text-slate-700">${escapeAttr(c.detail)}</p>
+                ${c.meta ? `<p class="text-[10px] text-slate-400 mt-1">${escapeAttr(c.meta)}</p>` : ''}
+              </div>
+            `;
+          }).join('')}</div>`;
+
+      const issuesHtml = d.issues.length === 0
+        ? (d.lastRunAt ? '<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-xs font-semibold text-emerald-800">All systems healthy! The diagnosis agent found no issues requiring repair.</div>' : '')
+        : `<div class="space-y-3">${d.issues.map(iss => `
+            <div class="rounded-xl border ${iss.severity === 'critical' ? 'border-rose-200 bg-rose-50/40' : 'border-amber-200 bg-amber-50/40'} p-4">
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="space-y-1 flex-1 min-w-[220px]">
+                  <div class="flex items-center gap-2">
+                    <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${iss.severity === 'critical' ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'}">${iss.severity}</span>
+                    <p class="text-sm font-bold text-slate-900">${escapeAttr(iss.title)}</p>
+                  </div>
+                  <p class="text-xs text-slate-700"><strong>Cause:</strong> ${escapeAttr(iss.cause)}</p>
+                  <p class="text-xs text-slate-700"><strong>Impact:</strong> ${escapeAttr(iss.impact)}</p>
+                  ${iss.externalNote ? `<p class="text-xs text-indigo-700 font-medium mt-1">Note: ${escapeAttr(iss.externalNote)}</p>` : ''}
+                </div>
+                ${iss.repairId
+                  ? `<button type="button" data-action="run-diag-repair" data-repair="${escapeAttr(iss.repairId)}" class="px-3.5 py-2 rounded-xl bg-[#0B192C] hover:bg-slate-800 text-amber-300 text-xs font-bold shrink-0 cursor-pointer">Approve &amp; Run Repair: ${escapeAttr(iss.repairLabel)}</button>`
+                  : `<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 shrink-0">External / Code Patch</span>`}
+              </div>
+            </div>
+          `).join('')}</div>`;
+
+      const logHtml = d.repairLog.length === 0
+        ? '<p class="text-xs text-slate-400">No repairs executed yet.</p>'
+        : `<div class="space-y-1.5">${d.repairLog.map(l => `
+            <div class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 flex items-center justify-between gap-2">
+              <span class="text-slate-800 font-medium">${escapeAttr(l.msg)}</span>
+              <span class="text-[10px] text-slate-400 shrink-0">${escapeAttr(l.time)}</span>
+            </div>
+          `).join('')}</div>`;
+
+      return `
+        <div class="space-y-5">
+          <div class="rounded-2xl bg-gradient-to-r from-[#0B192C] to-[#1E3A5F] text-white p-5 sm:p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <span class="inline-block text-[10px] font-bold uppercase tracking-wide bg-amber-400 text-slate-950 px-2.5 py-0.5 rounded-full">Teacher-Only · Health Agent</span>
+              <h2 class="text-xl font-extrabold mt-1.5">Quick App Diagnosis &amp; Repair Agent</h2>
+              <p class="text-xs text-slate-300 mt-0.5">Checks all tabs, Supabase cloud sync, storage load, test integrity, rankings &amp; runtime errors. Nothing is changed without your approval.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" data-action="run-app-diagnosis" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold shadow-xs cursor-pointer" ${d.running ? 'disabled' : ''}>${d.running ? 'Scanning...' : 'Run Full Diagnosis'}</button>
+              <button type="button" data-action="copy-diag-report" class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer">Copy Report</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div class="bg-white rounded-2xl border border-emerald-200 p-4 text-center shadow-xs">
+              <p class="text-[11px] font-bold uppercase text-emerald-700">Healthy</p>
+              <p class="text-2xl font-extrabold text-emerald-700 mt-0.5">${okCount}</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-amber-200 p-4 text-center shadow-xs">
+              <p class="text-[11px] font-bold uppercase text-amber-700">Warnings</p>
+              <p class="text-2xl font-extrabold text-amber-600 mt-0.5">${warnCount}</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-rose-200 p-4 text-center shadow-xs">
+              <p class="text-[11px] font-bold uppercase text-rose-700">Critical</p>
+              <p class="text-2xl font-extrabold text-rose-600 mt-0.5">${critCount}</p>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-sm sm:text-base font-bold text-slate-900">Diagnosis Agent Report &amp; Repair Queue</h3>
+                <p class="text-[11px] text-slate-500">${d.lastRunAt ? `Last scanned at ${d.lastRunAt}` : 'Not scanned yet'} · Repairs run only after you click Approve.</p>
+              </div>
+              ${repairableIssues.length >= 2 ? `<button type="button" data-action="run-all-diag-repairs" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Approve All Safe Repairs (${repairableIssues.length})</button>` : ''}
+            </div>
+            ${issuesHtml || '<p class="text-xs text-slate-500">Run a diagnosis scan to let the agent inspect your app and prepare any needed repair steps.</p>'}
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 mb-3">System Health Checks</h3>
+            ${checksHtml}
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 mb-2">Approved Repair Log</h3>
+            ${logHtml}
+            <p class="text-[11px] text-slate-400 mt-3">Note: Safe in-browser repairs (cache cleanup, corrupted JSON keys, duplicate test IDs, invalid question indexes, error log reset) run automatically once approved. For permanent HTML/JS source code updates or external server outages, click <strong>Copy Report</strong> and share it to patch the code.</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStudentAnalyticsTab() {
+      if (state.isTeacherMode) {
+        const allAttempts = [];
+        Object.values(state.studentRecords).forEach(r => {
+          (r.attempts || []).forEach(a => allAttempts.push(a));
+        });
+        const platformThinking = computeThinkingProfile(allAttempts);
+        const platformSubjects = computeSubjectStats(allAttempts);
+        return `
+          <div class="space-y-5">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <h2 class="text-lg font-bold text-slate-900">Student Analytics</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Aggregated student thinking ability and subject-wise official marking overview across all attempts.</p>
+            </div>
+            ${renderThinkingProfileCard(platformThinking, 'Student Thinking Ability', 'Aggregated across all recorded student attempts')}
+            ${renderSubjectMarksTable(platformSubjects, 'Subject-Wise Official Marks & Strength')}
+          </div>
+        `;
+      }
+
+      if (!state.currentUser || !state.currentUser.email) {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm text-center">
+            <h2 class="text-lg font-bold text-slate-900 mb-2">Log In to View Student Analytics</h2>
+            <p class="text-sm text-slate-600 mb-5">Sign in with your student account to see your Student Thinking Ability (Clarity, Confusion &amp; Off-Track) and subject-wise official marks.</p>
+            <button data-action="open-signin" class="px-5 py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Student Login</button>
+          </div>
+        `;
+      }
+
+      const rec = state.studentRecords[state.currentUser.email.toLowerCase()];
+      const attempts = (rec && Array.isArray(rec.attempts)) ? rec.attempts : [];
+      const myThinking = computeThinkingProfile(attempts);
+      const mySubjectStats = computeSubjectStats(attempts);
+      return `
+        <div class="space-y-5">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Student Analytics</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Your Clarity, Confusion &amp; Off-Track thinking profile plus subject-wise official marks.</p>
+            </div>
+            <button data-action="tab" data-tab="results" class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold">View My Results →</button>
+          </div>
+          ${renderThinkingProfileCard(myThinking, 'Student Thinking Ability', 'Understand where your accuracy shines and where confusion creeps in')}
+          ${renderSubjectMarksTable(mySubjectStats, 'Subject-Wise Official Marks & Strength')}
+        </div>
       `;
     }
 
@@ -5029,7 +5480,7 @@
             `;
           })()}
 
-          ${renderThinkingProfileCard(myThinking, 'My Answer Thinking Profile', 'Understand where your accuracy shines and where confusion creeps in')}
+          ${renderThinkingProfileCard(myThinking, 'Student Thinking Ability', 'Understand where your accuracy shines and where confusion creeps in')}
 
           ${renderSubjectMarksTable(mySubjectStats, 'Subject-Wise Official Marks & Strength')}
 
@@ -5648,11 +6099,12 @@
             ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(student.photo)}" data-name="${escapeAttr(student.name)}" data-college="${escapeAttr(student.college || '')}" class="w-8 h-8 rounded-full overflow-hidden shrink-0 border-2 border-amber-300 hover:scale-110 transition cursor-pointer" title="Tap to view profile photo"><img src="${student.photo}" alt="${escapeAttr(student.name)}" class="w-full h-full object-cover" /></button>`
             : `<div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold shrink-0">${escapeAttr((student.name || 'S')[0].toUpperCase())}</div>`;
           const emailKey = (student.email || '').toLowerCase();
-          const profileBtn = `<button type="button" data-action="view-thinking-profile" data-email="${escapeAttr(emailKey)}" data-rank="${rank}" data-exam="${escapeAttr(activeExam)}" data-score="${escapeAttr(student.examScore)}" data-name="${escapeAttr(student.name)}" data-college="${escapeAttr(student.college || '')}" class="text-left hover:underline font-semibold ${student.isUser ? 'text-indigo-800' : 'text-slate-900 hover:text-indigo-700'} cursor-pointer" title="View Thinking Profile & Subject Strengths">${escapeAttr(student.name)}</button>`;
+          const nameLabel = `<span class="font-semibold ${student.isUser ? 'text-indigo-800' : 'text-slate-900'}">${escapeAttr(student.name)}</span>`;
+          const analyticsMiniTab = `<button type="button" data-action="view-thinking-profile" data-email="${escapeAttr(emailKey)}" data-rank="${rank}" data-exam="${escapeAttr(activeExam)}" data-score="${escapeAttr(student.examScore)}" data-name="${escapeAttr(student.name)}" data-college="${escapeAttr(student.college || '')}" class="inline-flex items-center gap-1 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-full transition cursor-pointer" title="View this student's Analytics & Thinking Ability">Analytics</button>`;
           const adminBtn = (state.isTeacherMode && emailKey)
             ? `<button type="button" data-action="view-student-detail" data-email="${escapeAttr(emailKey)}" class="text-[10px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded-full">Admin</button>`
             : '';
-          const nameBtn = `${profileBtn}${adminBtn}`;
+          const nameBtn = `${nameLabel}${analyticsMiniTab}${adminBtn}`;
           // NEVER show student email IDs on rankings
           return `
             <tr class="${student.isUser ? 'bg-indigo-50/70' : 'bg-white'} border-b border-slate-100 last:border-0">
@@ -7871,6 +8323,7 @@ create policy "Allow public presence select"
             { id: 'exams', label: 'Exam Registrations' },
             { id: 'live', label: 'Live Users' },
             { id: 'results', label: 'Student Results' },
+            { id: 'student_analytics', label: 'Student Analytics' },
             { id: 'analytics', label: 'Analytics' }
           ]
         },
@@ -7879,6 +8332,12 @@ create policy "Allow public presence select"
           items: [
             { id: 'records', label: 'Payments' },
             { id: 'tax', label: 'Sales & Tax' }
+          ]
+        },
+        {
+          group: 'System',
+          items: [
+            { id: 'diagnosis', label: '🩺 App Diagnosis' }
           ]
         }
       ];
@@ -7907,6 +8366,8 @@ create policy "Allow public presence select"
         return;
       }
       if (state.dashboardTab === 'quick') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderQuickTestsTab()}`; return; }
+      if (state.dashboardTab === 'student_analytics') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderStudentAnalyticsTab()}`; return; }
+      if (state.dashboardTab === 'diagnosis') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderDiagnosisTab()}`; return; }
       if (state.dashboardTab === 'saved') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderAttemptedQuizzesTab()}`; return; }
       if (state.dashboardTab === 'rankings') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderRankingsTab()}`; return; }
       if (state.dashboardTab === 'about') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderAboutUsTab()}`; return; }
@@ -9198,6 +9659,34 @@ create policy "Allow public presence select"
           saveProgress();
           render();
         }
+      }
+      if (action === 'run-app-diagnosis') {
+        runAppDiagnosis();
+        return;
+      }
+      if (action === 'run-diag-repair') {
+        applyDiagnosisRepair(btn.dataset.repair || '');
+        return;
+      }
+      if (action === 'run-all-diag-repairs') {
+        const ids = (window._gspDiagnosis.issues || []).map(i => i.repairId).filter(Boolean);
+        ids.forEach(rid => applyDiagnosisRepair(rid));
+        return;
+      }
+      if (action === 'copy-diag-report') {
+        const rep = JSON.stringify({
+          app: 'Galati Se Professor (teacher.html)',
+          lastRunAt: window._gspDiagnosis.lastRunAt,
+          checks: window._gspDiagnosis.checks,
+          issues: window._gspDiagnosis.issues,
+          runtimeErrors: window._gspErrorLog || []
+        }, null, 2);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(rep).then(() => showToast('Diagnostic report copied! Paste it to share with your developer.')).catch(() => showToast('Copy blocked by browser.'));
+        } else {
+          showToast('Clipboard not available.');
+        }
+        return;
       }
       if (action === 'view-thinking-profile') {
         openThinkingProfileModal({
