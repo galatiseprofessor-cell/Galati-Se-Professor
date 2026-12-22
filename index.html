@@ -4729,7 +4729,7 @@
             </div>
           </div>
 
-          ${renderThinkingProfileCard(platformThinking, 'Platform Answer Thinking Profile', 'Aggregated across all recorded student attempts')}
+          ${renderThinkingProfileCard(platformThinking, 'Student Thinking Ability', 'Aggregated across all recorded student attempts')}
 
           ${renderSubjectMarksTable(platformSubjects, 'Subject-Wise Performance & Marking Overview')}
 
@@ -4848,6 +4848,55 @@
         ${addLectureForm}
         <h2 class="text-lg font-bold text-slate-900 mb-3">Weekly & Monthly Live Guest Lectures</h2>
         <div class="space-y-4">${listHtml || '<p class="text-sm text-slate-500">No lectures scheduled yet.</p>'}</div>
+      `;
+    }
+
+    function renderStudentAnalyticsTab() {
+      if (state.isTeacherMode) {
+        const allAttempts = [];
+        Object.values(state.studentRecords).forEach(r => {
+          (r.attempts || []).forEach(a => allAttempts.push(a));
+        });
+        const platformThinking = computeThinkingProfile(allAttempts);
+        const platformSubjects = computeSubjectStats(allAttempts);
+        return `
+          <div class="space-y-5">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <h2 class="text-lg font-bold text-slate-900">Student Analytics</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Aggregated student thinking ability and subject-wise official marking overview across all attempts.</p>
+            </div>
+            ${renderThinkingProfileCard(platformThinking, 'Student Thinking Ability', 'Aggregated across all recorded student attempts')}
+            ${renderSubjectMarksTable(platformSubjects, 'Subject-Wise Official Marks & Strength')}
+          </div>
+        `;
+      }
+
+      if (!state.currentUser || !state.currentUser.email) {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm text-center">
+            <h2 class="text-lg font-bold text-slate-900 mb-2">Log In to View Student Analytics</h2>
+            <p class="text-sm text-slate-600 mb-5">Sign in with your student account to see your Student Thinking Ability (Clarity, Confusion &amp; Off-Track) and subject-wise official marks.</p>
+            <button data-action="open-signin" class="px-5 py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Student Login</button>
+          </div>
+        `;
+      }
+
+      const rec = state.studentRecords[state.currentUser.email.toLowerCase()];
+      const attempts = (rec && Array.isArray(rec.attempts)) ? rec.attempts : [];
+      const myThinking = computeThinkingProfile(attempts);
+      const mySubjectStats = computeSubjectStats(attempts);
+      return `
+        <div class="space-y-5">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Student Analytics</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Your Clarity, Confusion &amp; Off-Track thinking profile plus subject-wise official marks.</p>
+            </div>
+            <button data-action="tab" data-tab="results" class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold">View My Results →</button>
+          </div>
+          ${renderThinkingProfileCard(myThinking, 'Student Thinking Ability', 'Understand where your accuracy shines and where confusion creeps in')}
+          ${renderSubjectMarksTable(mySubjectStats, 'Subject-Wise Official Marks & Strength')}
+        </div>
       `;
     }
 
@@ -5039,7 +5088,7 @@
             `;
           })()}
 
-          ${renderThinkingProfileCard(myThinking, 'My Answer Thinking Profile', 'Understand where your accuracy shines and where confusion creeps in')}
+          ${renderThinkingProfileCard(myThinking, 'Student Thinking Ability', 'Understand where your accuracy shines and where confusion creeps in')}
 
           ${renderSubjectMarksTable(mySubjectStats, 'Subject-Wise Official Marks & Strength')}
 
@@ -5658,11 +5707,12 @@
             ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(student.photo)}" data-name="${escapeAttr(student.name)}" data-college="${escapeAttr(student.college || '')}" class="w-8 h-8 rounded-full overflow-hidden shrink-0 border-2 border-amber-300 hover:scale-110 transition cursor-pointer" title="Tap to view profile photo"><img src="${student.photo}" alt="${escapeAttr(student.name)}" class="w-full h-full object-cover" /></button>`
             : `<div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold shrink-0">${escapeAttr((student.name || 'S')[0].toUpperCase())}</div>`;
           const emailKey = (student.email || '').toLowerCase();
-          const profileBtn = `<button type="button" data-action="view-thinking-profile" data-email="${escapeAttr(emailKey)}" data-rank="${rank}" data-exam="${escapeAttr(activeExam)}" data-score="${escapeAttr(student.examScore)}" data-name="${escapeAttr(student.name)}" data-college="${escapeAttr(student.college || '')}" class="text-left hover:underline font-semibold ${student.isUser ? 'text-indigo-800' : 'text-slate-900 hover:text-indigo-700'} cursor-pointer" title="View Thinking Profile & Subject Strengths">${escapeAttr(student.name)}</button>`;
+          const nameLabel = `<span class="font-semibold ${student.isUser ? 'text-indigo-800' : 'text-slate-900'}">${escapeAttr(student.name)}</span>`;
+          const analyticsMiniTab = `<button type="button" data-action="view-thinking-profile" data-email="${escapeAttr(emailKey)}" data-rank="${rank}" data-exam="${escapeAttr(activeExam)}" data-score="${escapeAttr(student.examScore)}" data-name="${escapeAttr(student.name)}" data-college="${escapeAttr(student.college || '')}" class="inline-flex items-center gap-1 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-full transition cursor-pointer" title="View this student's Analytics & Thinking Ability">Analytics</button>`;
           const adminBtn = (state.isTeacherMode && emailKey)
             ? `<button type="button" data-action="view-student-detail" data-email="${escapeAttr(emailKey)}" class="text-[10px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded-full">Admin</button>`
             : '';
-          const nameBtn = `${profileBtn}${adminBtn}`;
+          const nameBtn = `${nameLabel}${analyticsMiniTab}${adminBtn}`;
           // NEVER show student email IDs on rankings
           return `
             <tr class="${student.isUser ? 'bg-indigo-50/70' : 'bg-white'} border-b border-slate-100 last:border-0">
@@ -6480,6 +6530,7 @@
         { id: 'tests', label: 'Tests' },
         { id: 'quick', label: '⚡ Quick Tests' },
         { id: 'results', label: state.isTeacherMode ? 'Student Results' : 'My Results' },
+        { id: 'student_analytics', label: 'Student Analytics' },
         { id: 'saved', label: 'Attempted Quizzes' },
         { id: 'rankings', label: 'Rankings' },
         { id: 'queries', label: 'Queries' },
@@ -6511,6 +6562,7 @@
         return;
       }
       if (state.dashboardTab === 'quick') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderQuickTestsTab()}`; return; }
+      if (state.dashboardTab === 'student_analytics') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderStudentAnalyticsTab()}`; return; }
       if (state.dashboardTab === 'saved') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderAttemptedQuizzesTab()}`; return; }
       if (state.dashboardTab === 'rankings') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderRankingsTab()}`; return; }
       if (state.dashboardTab === 'about') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderAboutUsTab()}`; return; }
