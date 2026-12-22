@@ -399,7 +399,7 @@
           <button type="button" data-bot-q="How do I unlock a paid test?" class="bot-chip text-[11px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full font-medium">Unlock paid test?</button>
           <button type="button" data-bot-q="What if I forget my password?" class="bot-chip text-[11px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full font-medium">Forgot password?</button>
           <button type="button" data-bot-q="How do rankings break ties?" class="bot-chip text-[11px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full font-medium">Rankings?</button>
-          <button type="button" data-bot-q="Where do I download my certificate?" class="bot-chip text-[11px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full font-medium">Certificate?</button>
+          <button type="button" data-bot-q="Where do I download my result sheet?" class="bot-chip text-[11px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full font-medium">Certificate?</button>
         </div>
         <div class="p-2.5 bg-white border-t border-slate-200 flex gap-2">
           <input id="helpbot-input" type="text" placeholder="Ask about app features..." class="flex-1 px-3 py-1.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
@@ -3307,7 +3307,7 @@
       render();
     }
 
-    // Certificate Generator (Navy & Gold, App Logo, Student Photo, Readiness Indicator)
+    // Downloadable Student Result Sheet Generator (PNG via Canvas — Full Score + Subject Marks + Thinking Ability)
     function loadImgForCanvas(src) {
       return new Promise((resolve) => {
         if (!src) return resolve(null);
@@ -3319,29 +3319,25 @@
       });
     }
 
-    function drawCircularImage(ctx, img, cx, cy, r, borderColor) {
-      ctx.save();
+    function roundRectPath(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
       ctx.beginPath();
-      ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
-      ctx.fillStyle = borderColor;
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.moveTo(x + rr, y);
+      ctx.lineTo(x + w - rr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+      ctx.lineTo(x + w, y + h - rr);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+      ctx.lineTo(x + rr, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+      ctx.lineTo(x, y + rr);
+      ctx.quadraticCurveTo(x, y, x + rr, y);
       ctx.closePath();
-      ctx.clip();
-      ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2);
-      ctx.restore();
     }
 
-    async function downloadCertificate(testTitle, category, scoreNum, totalNum, pct) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 1400;
-      canvas.height = 980;
-      const ctx = canvas.getContext('2d');
-
+    async function downloadResultSheet(attemptData) {
+      if (!attemptData) return;
       const studentName = state.currentUser ? state.currentUser.name : 'Student';
-      const studentCollege = state.currentUser && state.currentUser.college ? state.currentUser.college : '';
+      const studentCollege = (state.currentUser && state.currentUser.college) ? state.currentUser.college : 'Enrolled Student';
       const studentPhotoSrc = state.currentUser && state.currentUser.photo ? state.currentUser.photo : '';
       const brandLogoEl = document.getElementById('app-brand-logo');
       const brandLogoSrc = brandLogoEl ? brandLogoEl.src : '';
@@ -3351,196 +3347,325 @@
         loadImgForCanvas(studentPhotoSrc)
       ]);
 
-      const readiness = computeExamReadiness();
-      const myThinking = computeThinkingProfile(attempts);
-      const mySubjectStats = computeSubjectStats(attempts);
-      const league = getLeagueInfo(getUserPoints());
-      const certId = `GSP-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
+      const testTitle = String(attemptData.testTitle || 'Practice Mock Test');
+      const category = String(attemptData.category || 'MCQ Assessment');
+      const totalQ = Number(attemptData.total) || 0;
+      const correctCount = Number(attemptData.correctCount) || 0;
+      const wrongCount = Number(attemptData.wrongCount) || 0;
+      const skippedCount = Number(attemptData.skippedCount) || 0;
+      const scoreNum = Number(attemptData.score) || 0;
+      const maxMarks = Number(attemptData.maxMarks) > 0 ? Number(attemptData.maxMarks) : (totalQ || 1);
+      const pct = typeof attemptData.pct === 'number' ? attemptData.pct : Math.max(0, Math.round((scoreNum / maxMarks) * 100));
+      const avgSpeed = (attemptData.avgCorrectTimeSec && Number(attemptData.avgCorrectTimeSec) < 99) ? `${attemptData.avgCorrectTimeSec}s / Q` : '—';
+      const attemptedAt = attemptData.attemptedAt ? new Date(attemptData.attemptedAt).toLocaleString() : new Date().toLocaleString();
+      const sheetId = `GSP-RS-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
 
-      // International Standard Midnight Navy & Champagne Gold Frame
-      const bgGrad = ctx.createLinearGradient(0, 0, 1400, 980);
-      bgGrad.addColorStop(0, '#071120');
-      bgGrad.addColorStop(0.5, '#0F223D');
-      bgGrad.addColorStop(1, '#1A365D');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, 1400, 980);
+      const thinking = computeThinkingProfile([attemptData]);
+      const subjectStats = computeSubjectStats([attemptData]);
+      const scheme = getExamScheme(category);
 
-      // Gold metallic trim
-      const goldGrad = ctx.createLinearGradient(0, 0, 1400, 980);
-      goldGrad.addColorStop(0, '#F59E0B');
-      goldGrad.addColorStop(0.5, '#FDE68A');
-      goldGrad.addColorStop(1, '#D97706');
-      ctx.strokeStyle = goldGrad;
-      ctx.lineWidth = 5;
-      ctx.strokeRect(26, 26, 1348, 928);
+      const W = 1200;
+      const subjRowH = 58;
+      const subjBoxH = 115 + Math.max(1, subjectStats.length) * subjRowH;
+      const H = Math.max(1180, 740 + subjBoxH + 130);
 
-      // Ivory parchment certificate body
-      ctx.fillStyle = '#FFFEFA';
-      ctx.fillRect(50, 50, 1300, 880);
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
 
-      // Subtle diagonal watermark pattern
-      ctx.save();
-      ctx.fillStyle = 'rgba(11, 25, 44, 0.025)';
-      ctx.font = 'bold 64px Cinzel, Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.translate(700, 520);
-      ctx.rotate(-0.22);
-      ctx.fillText('GALATI SE PROFESSOR', 0, 0);
-      ctx.restore();
+      // Clean soft slate background
+      ctx.fillStyle = '#F1F5F9';
+      ctx.fillRect(0, 0, W, H);
 
-      // Inner luxury double borders
-      ctx.strokeStyle = '#B45309';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(68, 68, 1264, 844);
-      ctx.strokeStyle = '#0B192C';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(78, 78, 1244, 824);
-
-      // Corner gold accent diamonds
-      [[68, 68], [1332, 68], [68, 912], [1332, 912]].forEach(([cx, cy]) => {
-        ctx.fillStyle = '#D97706';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 8, 0, Math.PI * 2);
-        ctx.fill();
-      });
-
-      // Top Header Banner
-      const hdrGrad = ctx.createLinearGradient(78, 78, 1322, 238);
-      hdrGrad.addColorStop(0, '#0B192C');
-      hdrGrad.addColorStop(1, '#1E3A5F');
-      ctx.fillStyle = hdrGrad;
-      ctx.fillRect(78, 78, 1244, 158);
-
-      if (logoImg) drawCircularImage(ctx, logoImg, 180, 157, 52, '#FCD34D');
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FCD34D';
-      ctx.font = '700 42px Cinzel, Georgia, serif';
-      ctx.fillText('GALATI SE PROFESSOR', 700, 146);
-
-      ctx.fillStyle = '#E2E8F0';
-      ctx.font = '600 18px Inter, Arial, sans-serif';
-      ctx.fillText('INTERNATIONAL STANDARD CERTIFICATE OF EXCELLENCE', 700, 192);
-
-      if (studentImg) {
-        drawCircularImage(ctx, studentImg, 1220, 157, 52, '#FCD34D');
-      } else {
-        ctx.beginPath();
-        ctx.arc(1220, 157, 52, 0, Math.PI * 2);
-        ctx.fillStyle = '#1E3A5F';
-        ctx.fill();
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = '#FCD34D';
-        ctx.stroke();
-        ctx.fillStyle = '#FCD34D';
-        ctx.font = 'bold 34px Cinzel, serif';
-        ctx.fillText((studentName[0] || 'S').toUpperCase(), 1220, 169);
-      }
-
-      // League Ribbon
-      ctx.fillStyle = '#FEF3C7';
-      ctx.fillRect(520, 256, 360, 34);
-      ctx.strokeStyle = '#D97706';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(520, 256, 360, 34);
-      ctx.fillStyle = '#92400E';
-      ctx.font = 'bold 14px Inter, Arial, sans-serif';
-      ctx.fillText(`WEEKLY STANDING · ${league.name.toUpperCase()}`, 700, 278);
-
-      // Recipient
-      ctx.fillStyle = '#64748B';
-      ctx.font = 'italic 24px "Playfair Display", Georgia, serif';
-      ctx.fillText('This credential is proudly conferred upon', 700, 336);
-
-      ctx.fillStyle = '#0B192C';
-      ctx.font = 'bold 58px "Playfair Display", Georgia, serif';
-      ctx.fillText(studentName, 700, 405);
-
-      // Underline flourish under name
-      ctx.strokeStyle = '#D97706';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(420, 422);
-      ctx.lineTo(980, 422);
-      ctx.stroke();
-
-      if (studentCollege) {
-        ctx.fillStyle = '#475569';
-        ctx.font = '600 22px Inter, Arial, sans-serif';
-        ctx.fillText(studentCollege, 700, 456);
-      }
-
-      ctx.fillStyle = '#334155';
-      ctx.font = '21px Inter, Arial, sans-serif';
-      ctx.fillText('for demonstrating verified mastery in the assessment', 700, 506);
-
-      ctx.fillStyle = '#3730A3';
-      ctx.font = 'bold 32px "Playfair Display", Georgia, serif';
-      ctx.fillText(`${testTitle}  (${category})`, 700, 550);
-
-      // Score Card + Cracking Possibility Card
-      ctx.fillStyle = '#F8FAFC';
-      ctx.fillRect(220, 588, 430, 136);
+      // Outer white card frame
+      ctx.fillStyle = '#FFFFFF';
+      roundRectPath(ctx, 36, 36, W - 72, H - 72, 24);
+      ctx.fill();
       ctx.strokeStyle = '#CBD5E1';
       ctx.lineWidth = 2;
-      ctx.strokeRect(220, 588, 430, 136);
+      ctx.stroke();
 
-      ctx.fillStyle = '#64748B';
-      ctx.font = 'bold 14px Inter, Arial, sans-serif';
-      ctx.fillText('ASSESSMENT SCORE', 435, 622);
-      ctx.fillStyle = '#0B192C';
-      ctx.font = 'bold 36px Inter, Arial, sans-serif';
-      ctx.fillText(`${formatScoreNum(scoreNum)} / ${totalNum} (${pct}%)`, 435, 675);
+      // Header Banner (Midnight Navy)
+      ctx.save();
+      roundRectPath(ctx, 36, 36, W - 72, 185, 24);
+      ctx.clip();
+      const hGrad = ctx.createLinearGradient(36, 36, W - 36, 221);
+      hGrad.addColorStop(0, '#071120');
+      hGrad.addColorStop(0.6, '#0F223D');
+      hGrad.addColorStop(1, '#1E3A5F');
+      ctx.fillStyle = hGrad;
+      ctx.fillRect(36, 36, W - 72, 185);
+      // Amber accent strip
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(36, 215, W - 72, 6);
+      ctx.restore();
 
-      ctx.fillStyle = '#FFFBEB';
-      ctx.fillRect(750, 588, 430, 136);
-      ctx.strokeStyle = '#F59E0B';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(750, 588, 430, 136);
+      if (logoImg) {
+        ctx.save();
+        roundRectPath(ctx, 74, 72, 82, 82, 14);
+        ctx.clip();
+        ctx.drawImage(logoImg, 74, 72, 82, 82);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#F59E0B';
+        roundRectPath(ctx, 74, 72, 82, 82, 14);
+        ctx.fill();
+        ctx.fillStyle = '#071120';
+        ctx.font = 'bold 30px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('GSP', 115, 124);
+      }
 
-      ctx.fillStyle = '#92400E';
-      ctx.font = 'bold 14px Inter, Arial, sans-serif';
-      ctx.fillText('EXAM CRACKING POSSIBILITY', 965, 622);
-      ctx.fillStyle = '#B45309';
-      ctx.font = 'bold 26px Inter, Arial, sans-serif';
-      ctx.fillText(`${readiness.pct}% · ${readiness.label}`, 965, 662);
-
-      ctx.fillStyle = '#FDE68A';
-      ctx.fillRect(805, 684, 320, 12);
-      ctx.fillStyle = readiness.pct >= 75 ? '#059669' : readiness.pct >= 50 ? '#D97706' : '#E11D48';
-      ctx.fillRect(805, 684, Math.round(320 * (readiness.pct / 100)), 12);
-
-      // Footer
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#475569';
+      ctx.fillStyle = '#FCD34D';
+      ctx.font = 'bold 16px Inter, Arial, sans-serif';
+      ctx.fillText('OFFICIAL PRACTICE RESULT SHEET & ANALYTICS', 178, 98);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 34px Inter, Arial, sans-serif';
+      ctx.fillText('Galati Se Professor', 178, 138);
+      ctx.fillStyle = '#CBD5E1';
       ctx.font = '16px Inter, Arial, sans-serif';
-      ctx.fillText(`Issued: ${new Date().toLocaleDateString()}`, 140, 815);
-      ctx.fillText(`Credential ID: ${certId}`, 140, 842);
+      ctx.fillText(`${category} Practice Test  ·  ${sheetId}  ·  ${attemptedAt}`, 178, 170);
 
-      // Gold Embossed Seal
+      // Student Photo or Initial badge on right
+      const px = W - 154, py = 74, ps = 84;
+      ctx.save();
       ctx.beginPath();
-      ctx.arc(700, 816, 46, 0, Math.PI * 2);
-      ctx.fillStyle = goldGrad;
+      ctx.arc(px + ps / 2, py + ps / 2, ps / 2, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.fillStyle = '#1E3A5F';
       ctx.fill();
       ctx.lineWidth = 3;
-      ctx.strokeStyle = '#0B192C';
+      ctx.strokeStyle = '#FCD34D';
       ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#0B192C';
-      ctx.font = 'bold 13px Cinzel, serif';
-      ctx.fillText('OFFICIAL', 700, 812);
-      ctx.fillText('SEAL', 700, 830);
+      ctx.clip();
+      if (studentImg) {
+        ctx.drawImage(studentImg, px, py, ps, ps);
+      } else {
+        ctx.fillStyle = '#FCD34D';
+        ctx.font = 'bold 34px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText((studentName || 'S')[0].toUpperCase(), px + ps / 2, py + ps / 2 + 12);
+      }
+      ctx.restore();
+
+      // Student Details Row
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 26px Inter, Arial, sans-serif';
+      ctx.fillText(studentName, 76, 272);
+      ctx.fillStyle = '#475569';
+      ctx.font = '17px Inter, Arial, sans-serif';
+      ctx.fillText(`${studentCollege}`, 76, 300);
 
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#0B192C';
-      ctx.font = 'italic bold 26px "Playfair Display", Georgia, serif';
-      ctx.fillText('Galati Se Professor', 1260, 812);
-      ctx.font = '15px Inter, Arial, sans-serif';
+      ctx.fillStyle = '#4338CA';
+      ctx.font = 'bold 20px Inter, Arial, sans-serif';
+      const titleDisplay = testTitle.length > 48 ? testTitle.slice(0, 45) + '...' : testTitle;
+      ctx.fillText(titleDisplay, W - 76, 272);
       ctx.fillStyle = '#64748B';
-      ctx.fillText('Founder & Chief Educator', 1260, 840);
+      ctx.font = '15px Inter, Arial, sans-serif';
+      ctx.fillText(`Marking Scheme: ${scheme.ruleText || `${category} Pattern`}`, W - 76, 300);
 
+      // Divider
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(76, 322);
+      ctx.lineTo(W - 76, 322);
+      ctx.stroke();
+
+      // 4 KPI Cards
+      const kpis = [
+        { label: 'NET SCORE', value: `${formatScoreNum(scoreNum)} / ${formatScoreNum(maxMarks)}`, sub: `${totalQ} Total Questions`, bg: '#EEF2FF', border: '#C7D2FE', color: '#3730A3' },
+        { label: 'PERCENTAGE', value: `${pct}%`, sub: pct >= 75 ? 'Strong Performance' : (pct >= 50 ? 'Improving' : 'Focus Area'), bg: pct >= 75 ? '#ECFDF5' : (pct >= 50 ? '#FFFBEB' : '#FFF1F2'), border: pct >= 75 ? '#A7F3D0' : (pct >= 50 ? '#FDE68A' : '#FECDD3'), color: pct >= 75 ? '#047857' : (pct >= 50 ? '#B45309' : '#BE123C') },
+        { label: 'ACCURACY BREAKDOWN', value: `✓${correctCount}  ✕${wrongCount}`, sub: `Skipped: ${skippedCount}`, bg: '#F8FAFC', border: '#CBD5E1', color: '#0F172A' },
+        { label: 'AVG CORRECT SPEED', value: avgSpeed, sub: 'Time per right answer', bg: '#F8FAFC', border: '#CBD5E1', color: '#0F172A' }
+      ];
+      const gap = 20;
+      const cardW = (W - 152 - gap * 3) / 4;
+      kpis.forEach((k, idx) => {
+        const cx = 76 + idx * (cardW + gap);
+        const cy = 344;
+        ctx.fillStyle = k.bg;
+        roundRectPath(ctx, cx, cy, cardW, 112, 16);
+        ctx.fill();
+        ctx.strokeStyle = k.border;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#64748B';
+        ctx.font = 'bold 12px Inter, Arial, sans-serif';
+        ctx.fillText(k.label, cx + 18, cy + 30);
+        ctx.fillStyle = k.color;
+        ctx.font = 'bold 28px Inter, Arial, sans-serif';
+        ctx.fillText(k.value, cx + 18, cy + 70);
+        ctx.fillStyle = '#475569';
+        ctx.font = '13px Inter, Arial, sans-serif';
+        ctx.fillText(k.sub, cx + 18, cy + 94);
+      });
+
+      // Student Thinking Ability (3-Bar Analytics)
+      const tpY = 482;
+      const tpH = 228;
+      ctx.fillStyle = '#F8FAFC';
+      roundRectPath(ctx, 76, tpY, W - 152, tpH, 18);
+      ctx.fill();
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 20px Inter, Arial, sans-serif';
+      ctx.fillText('Student Thinking Ability', 102, tpY + 36);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#64748B';
+      ctx.font = '14px Inter, Arial, sans-serif';
+      ctx.fillText(`${thinking.totalAnswered} Answered Qs Analyzed`, W - 102, tpY + 36);
+
+      const bars = [
+        { label: 'Clarity (Exact Correct)', pct: thinking.clarityPct, cnt: thinking.clarityCount, fill: '#10B981', track: '#D1FAE5', text: '#047857' },
+        { label: 'Confusion (Close / Related Option)', pct: thinking.confusionPct, cnt: thinking.confusionCount, fill: '#F59E0B', track: '#FEF3C7', text: '#B45309' },
+        { label: 'Off-Track (Unrelated Wrong)', pct: thinking.offTrackPct, cnt: thinking.offTrackCount, fill: '#F43F5E', track: '#FFE4E6', text: '#BE123C' }
+      ];
+      bars.forEach((b, idx) => {
+        const by = tpY + 66 + idx * 46;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = b.text;
+        ctx.font = 'bold 15px Inter, Arial, sans-serif';
+        ctx.fillText(b.label, 102, by);
+        ctx.textAlign = 'right';
+        ctx.fillText(`${b.pct}% (${b.cnt} Qs)`, W - 102, by);
+
+        const barX = 102, barY = by + 9, barW = W - 204, barH = 16;
+        ctx.fillStyle = b.track;
+        roundRectPath(ctx, barX, barY, barW, barH, 8);
+        ctx.fill();
+        if (b.pct > 0) {
+          ctx.fillStyle = b.fill;
+          roundRectPath(ctx, barX, barY, Math.max(16, (barW * b.pct) / 100), barH, 8);
+          ctx.fill();
+        }
+      });
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#64748B';
+      ctx.font = '12px Inter, Arial, sans-serif';
+      ctx.fillText(
+        thinking.hasDetailedData
+          ? 'Estimated automatically from option similarity to the correct answer & explanation.'
+          : 'Option-level breakdown applies to tests with saved answer sheets.',
+        102,
+        tpY + tpH - 16
+      );
+
+      // Subject-Wise Official Marks & Strength Table
+      const stY = tpY + tpH + 26;
+      ctx.fillStyle = '#FFFFFF';
+      roundRectPath(ctx, 76, stY, W - 152, subjBoxH, 18);
+      ctx.fill();
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 20px Inter, Arial, sans-serif';
+      ctx.fillText('Subject-Wise Official Marks & Strength', 102, stY + 36);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#64748B';
+      ctx.font = '12px Inter, Arial, sans-serif';
+      ctx.fillText('Strong ≥75%  ·  Improving 50–74%  ·  Focus Area <50%', W - 102, stY + 36);
+
+      // Table Header
+      const thY = stY + 54;
+      ctx.fillStyle = '#F1F5F9';
+      roundRectPath(ctx, 96, thY, W - 192, 36, 8);
+      ctx.fill();
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 12px Inter, Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('SUBJECT', 112, thY + 23);
+      ctx.textAlign = 'center';
+      ctx.fillText('NET / MAX MARKS', 520, thY + 23);
+      ctx.fillText('RIGHT / WRONG', 720, thY + 23);
+      ctx.fillText('ACCURACY', 895, thY + 23);
+      ctx.textAlign = 'right';
+      ctx.fillText('STATUS', W - 114, thY + 23);
+
+      if (subjectStats.length === 0) {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#64748B';
+        ctx.font = '15px Inter, Arial, sans-serif';
+        ctx.fillText('No subject breakdown available for this attempt.', W / 2, thY + 76);
+      } else {
+        subjectStats.forEach((s, idx) => {
+          const ry = thY + 46 + idx * subjRowH;
+          if (idx > 0) {
+            ctx.strokeStyle = '#F1F5F9';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(106, ry - 4);
+            ctx.lineTo(W - 106, ry - 4);
+            ctx.stroke();
+          }
+          const meta = s.pct >= 75
+            ? { label: 'Strong', bg: '#D1FAE5', text: '#047857' }
+            : (s.pct >= 50 ? { label: 'Improving', bg: '#FEF3C7', text: '#B45309' } : { label: 'Focus Area', bg: '#FFE4E6', text: '#BE123C' });
+
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#0F172A';
+          ctx.font = 'bold 16px Inter, Arial, sans-serif';
+          const sName = s.subject.length > 28 ? s.subject.slice(0, 26) + '...' : s.subject;
+          ctx.fillText(sName, 112, ry + 30);
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#1E293B';
+          ctx.font = 'bold 15px Inter, Arial, sans-serif';
+          ctx.fillText(s.maxMarks > 0 ? `${formatScoreNum(s.marks)} / ${formatScoreNum(s.maxMarks)}` : `${s.right} / ${s.attempted}`, 520, ry + 30);
+
+          ctx.fillStyle = '#475569';
+          ctx.font = '14px Inter, Arial, sans-serif';
+          ctx.fillText(`✓${s.right}  ·  ✕${s.wrong}`, 720, ry + 30);
+
+          ctx.fillStyle = meta.text;
+          ctx.font = 'bold 15px Inter, Arial, sans-serif';
+          ctx.fillText(`${s.pct}%`, 895, ry + 30);
+
+          // Status badge pill
+          const pillW = 112, pillH = 28, pillX = W - 114 - pillW, pillY = ry + 11;
+          ctx.fillStyle = meta.bg;
+          roundRectPath(ctx, pillX, pillY, pillW, pillH, 14);
+          ctx.fill();
+          ctx.textAlign = 'center';
+          ctx.fillStyle = meta.text;
+          ctx.font = 'bold 12px Inter, Arial, sans-serif';
+          ctx.fillText(meta.label, pillX + pillW / 2, pillY + 19);
+        });
+      }
+
+      // Footer / Disclaimer
+      const footY = H - 92;
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(76, footY - 16);
+      ctx.lineTo(W - 76, footY - 16);
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 13px Inter, Arial, sans-serif';
+      ctx.fillText('Independent Practice Result Sheet · Generated on galatiseprofessor.in · Support: galatiseprofessor@gmail.com', W / 2, footY + 8);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '12px Inter, Arial, sans-serif';
+      ctx.fillText('Independent mock test platform — not affiliated with State CET Cell, NTA, or NBEMS. Scores are estimates for practice purposes only.', W / 2, footY + 30);
+
+      const safeTitle = testTitle.replace(/[^a-z0-9]+/gi, '_').slice(0, 32);
+      const safeName = studentName.replace(/[^a-z0-9]+/gi, '_').slice(0, 24);
       const link = document.createElement('a');
-      link.download = `Certificate_${studentName.replace(/\s+/g, '_')}.png`;
+      link.download = `ResultSheet_${safeName}_${safeTitle}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     }
@@ -4965,7 +5090,7 @@
         return `
           <div class="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm text-center">
             <h2 class="text-lg font-bold text-slate-900 mb-2">Log In to View Your Results</h2>
-            <p class="text-sm text-slate-600 mb-5">Sign in with your student account to see your scores, exam cracking readiness, and certificates.</p>
+            <p class="text-sm text-slate-600 mb-5">Sign in with your student account to see your scores, exam cracking readiness, and downloadable result sheets.</p>
             <button data-action="open-signin" class="px-5 py-2.5 rounded-xl bg-[#0B192C] text-amber-300 text-sm font-semibold">Student Login</button>
           </div>
         `;
@@ -4974,6 +5099,8 @@
       const rec = state.studentRecords[state.currentUser.email.toLowerCase()];
       const attempts = (rec && Array.isArray(rec.attempts)) ? rec.attempts : [];
       const readiness = computeExamReadiness();
+      const myThinking = computeThinkingProfile(attempts);
+      const mySubjectStats = computeSubjectStats(attempts);
 
       const attemptsHtml = attempts.length === 0
         ? '<p class="text-xs text-slate-500">No completed tests yet.</p>'
@@ -4988,8 +5115,8 @@
                 <button data-action="view-answer-sheet" data-index="${idx}" class="px-3 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold">
                   Answer Sheet
                 </button>
-                <button data-action="cert-attempt" data-index="${idx}" class="px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold">
-                  Certificate
+                <button data-action="download-result-sheet-attempt" data-index="${idx}" class="px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold">
+                  Result Sheet
                 </button>
               </div>
             </div>
@@ -5130,7 +5257,7 @@
           })()}
 
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-            <h3 class="text-base font-bold text-slate-900 mb-3">My Test Results & Certificates</h3>
+            <h3 class="text-base font-bold text-slate-900 mb-3">My Test Results & Result Sheets</h3>
             <div class="space-y-2.5">${attemptsHtml}</div>
           </div>
 
@@ -7003,7 +7130,7 @@
           </div>
 
           <div class="flex flex-wrap justify-center gap-2.5">
-            <button data-action="download-cert" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-sm font-bold">Download Certificate</button>
+            <button data-action="download-result-sheet" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-sm font-bold">Download Result Sheet</button>
             
             ${(state.wrongCount + state.skippedCount) > 0 ? `<button type="button" data-action="retry-wrong" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold">Retry ${state.wrongCount + state.skippedCount} Wrong/Skipped Qs</button>` : ''}
             ${test.id !== '__wrong_practice__' ? `<button data-action="start" data-id="${test.id}" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm font-semibold">Retake Test</button>` : ''}
@@ -7925,11 +8052,35 @@
         render();
       }
       if (action === 'delete-lecture') { state.lectures = state.lectures.filter(l => l.id !== btn.dataset.id); saveProgress(); render(); }
-      if (action === 'download-cert') {
+      if (action === 'download-result-sheet') {
         const test = getActiveTest();
         if (!test) return;
-        const pct = Math.max(0, Math.round((state.score / test.questions.length) * 100));
-        downloadCertificate(test.title, test.category || 'MCQ Assessment', state.score, test.questions.length, pct);
+        const maxMarks = getExamMaxMarks(test) || test.questions.length;
+        const pct = maxMarks > 0 ? Math.max(0, Math.round((state.score / maxMarks) * 100)) : 0;
+        const reviewItems = test.questions.map((q, idx) => ({
+          prompt: q.prompt,
+          options: [...q.options],
+          chosenIndex: state.answers[idx],
+          correctIndex: q.correctIndex,
+          explanation: q.explanation || '',
+          subject: q.subject || detectQuestionSubject(q.prompt, test.subject, test.category)
+        }));
+        downloadResultSheet({
+          testId: test.id,
+          testTitle: test.title,
+          category: test.category || 'MCQ Assessment',
+          subject: test.subject || '',
+          score: state.score,
+          total: test.questions.length,
+          maxMarks,
+          pct,
+          correctCount: state.correctCount,
+          wrongCount: state.wrongCount,
+          skippedCount: state.skippedCount,
+          avgCorrectTimeSec: state.avgCorrectTimeSec,
+          attemptedAt: new Date().toISOString(),
+          reviewItems
+        });
       }
       if (action === 'view-photo') {
         openPhotoLightbox(btn.dataset.src, btn.dataset.name, btn.dataset.college);
@@ -8091,10 +8242,10 @@
           else openPaymentModal(t.id, 'test');
         }
       }
-      if (action === 'cert-attempt') {
+      if (action === 'download-result-sheet-attempt') {
         const rec = state.currentUser ? state.studentRecords[state.currentUser.email.toLowerCase()] : null;
         const a = rec && rec.attempts ? rec.attempts[Number(btn.dataset.index)] : null;
-        if (a) downloadCertificate(a.testTitle, a.category || 'MCQ Assessment', a.score, a.total, a.pct);
+        if (a) downloadResultSheet(a);
       }
     });
 
@@ -8422,7 +8573,7 @@
     const helpbotMsgsEl = document.getElementById('helpbot-messages');
     const helpbotInputEl = document.getElementById('helpbot-input');
     const botHistory = [
-      { from: 'bot', text: 'Hi! Ask me about unlocking tests, Forgot Password, Razorpay payments, negative marking, Attempted Quizzes, or certificates.' }
+      { from: 'bot', text: 'Hi! Ask me about unlocking tests, Forgot Password, Razorpay payments, negative marking, Attempted Quizzes, or downloadable result sheets.' }
     ];
 
     function getBotReply(query) {
@@ -8442,8 +8593,8 @@
       if (q.includes('rank') || q.includes('tie') || q.includes('leader') || q.includes('speed')) {
         return 'Rankings use the GPAT 500-mark scale (averaged across your tests + Challenge Loot). Ties break by fastest average time to choose the correct option!';
       }
-      if (q.includes('certificate') || q.includes('download')) {
-        return 'After finishing a test, click "Download Certificate" on your result card (or anytime later inside the "My Results" tab).';
+      if (q.includes('result sheet') || q.includes('sheet') || q.includes('certificate') || q.includes('download')) {
+        return 'After finishing a test, click "Download Result Sheet" on your result card (or anytime later inside the "My Results" tab) to save your score, subject marks, and Student Thinking Ability report.';
       }
       if (q.includes('negative') || q.includes('skip') || q.includes('mark')) {
         return 'Paid/entrance tests usually deduct 0.25 marks for wrong answers, while skipping gives 0 marks.';
