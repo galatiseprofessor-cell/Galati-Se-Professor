@@ -113,7 +113,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 95 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 96 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -5100,6 +5100,95 @@
       repairLog: []
     };
 
+    function countOldBase64Photos() {
+      let count = 0;
+      let bytes = 0;
+      const seen = new Set();
+      const check = (val) => {
+        if (typeof val === 'string' && val.startsWith('data:image/')) {
+          count += 1;
+          if (!seen.has(val)) { seen.add(val); bytes += val.length; }
+        }
+      };
+      if (state.aboutProfile) check(state.aboutProfile.photo);
+      if (state.currentUser) check(state.currentUser.photo);
+      Object.values(state.studentRecords || {}).forEach(r => { if (r) check(r.photo); });
+      (state.accounts || []).forEach(a => { if (a) check(a.photo); });
+      (state.lectures || []).forEach(l => {
+        if (l && Array.isArray(l.photos)) l.photos.forEach(check);
+      });
+      return { refs: count, unique: seen.size, kb: Math.round(bytes / 1024) };
+    }
+
+    async function migrateOldBase64PhotosToSupabase() {
+      const d = window._gspDiagnosis;
+      const urlCache = new Map();
+      let migratedRefs = 0;
+      let failedRefs = 0;
+      let bytesSaved = 0;
+
+      const migrateOne = async (val, folder) => {
+        if (typeof val !== 'string' || !val.startsWith('data:image/')) return val;
+        if (urlCache.has(val)) {
+          const cached = urlCache.get(val);
+          if (cached !== val) { migratedRefs += 1; }
+          return cached;
+        }
+        const uploaded = await uploadPhotoToSupabaseStorage(val, folder);
+        urlCache.set(val, uploaded);
+        if (uploaded && uploaded !== val && uploaded.startsWith('http')) {
+          migratedRefs += 1;
+          bytesSaved += val.length - uploaded.length;
+        } else {
+          failedRefs += 1;
+        }
+        return uploaded;
+      };
+
+      if (state.aboutProfile && typeof state.aboutProfile.photo === 'string') {
+        state.aboutProfile.photo = await migrateOne(state.aboutProfile.photo, 'about');
+      }
+      if (state.currentUser && typeof state.currentUser.photo === 'string') {
+        state.currentUser.photo = await migrateOne(state.currentUser.photo, 'avatars');
+      }
+      const recKeys = Object.keys(state.studentRecords || {});
+      for (const k of recKeys) {
+        const rec = state.studentRecords[k];
+        if (rec && typeof rec.photo === 'string') {
+          rec.photo = await migrateOne(rec.photo, 'avatars');
+        }
+      }
+      if (Array.isArray(state.accounts)) {
+        for (const acc of state.accounts) {
+          if (acc && typeof acc.photo === 'string') {
+            acc.photo = await migrateOne(acc.photo, 'avatars');
+          }
+        }
+      }
+      if (Array.isArray(state.lectures)) {
+        for (const lec of state.lectures) {
+          if (lec && Array.isArray(lec.photos)) {
+            for (let i = 0; i < lec.photos.length; i++) {
+              lec.photos[i] = await migrateOne(lec.photos[i], 'lectures');
+            }
+          }
+        }
+      }
+
+      if (typeof _localSaveProgress === 'function') _localSaveProgress();
+      if (typeof saveProgress === 'function') saveProgress(true);
+      if (typeof updateHeaderUI === 'function') updateHeaderUI();
+
+      const kbSaved = Math.max(0, Math.round(bytesSaved / 1024));
+      const msg = failedRefs > 0
+        ? `Migrated ${migratedRefs} photo ref(s) to Supabase Storage (~${kbSaved} KB saved). ${failedRefs} photo(s) kept as base64.`
+        : `Migrated ${migratedRefs} photo ref(s) to Supabase Storage (~${kbSaved} KB saved)! Local cache & cloud updated.`;
+      d.repairLog.unshift({ time: new Date().toLocaleTimeString(), msg });
+      if (d.repairLog.length > 15) d.repairLog.pop();
+      if (typeof showToast === 'function') showToast(msg);
+      return { migratedRefs, failedRefs, kbSaved };
+    }
+
     async function runAppDiagnosis() {
       const d = window._gspDiagnosis;
       d.running = true;
@@ -5227,6 +5316,15 @@
         addCheck('Local Data Storage', 'warn', `Could not inspect localStorage: ${err.message || err}`, 'Storage restricted');
       }
 
+      // 3b. Old Base64 Photos Detection (eligible for 1-click Supabase migration)
+      const b64Info = countOldBase64Photos();
+      if (b64Info.unique > 0) {
+        addCheck('Legacy Base64 Photos', 'warn', `${b64Info.unique} unique base64 photo(s) (${b64Info.refs} refs, ~${b64Info.kb} KB) still stored inside JSON.`, 'Ready to migrate');
+        addIssue('migrate_base64_photos', 'warn', `${b64Info.unique} old base64 photo(s) taking ~${b64Info.kb} KB`, 'Photos uploaded before the gsp-photos bucket was created are still stored as heavy base64 text.', 'Bloats localStorage & slows down cloud sync/loads for students and teacher dashboard.', 'repair_migrate_base64', `Migrate ${b64Info.unique} Photo(s) to Supabase`);
+      } else {
+        addCheck('Legacy Base64 Photos', 'ok', '0 legacy base64 photos remaining — all photos use lightweight URLs.', 'Clean');
+      }
+
       // 4. Test & Question Bank Integrity
       const testList = Array.isArray(tests) ? tests : [];
       const seenIds = new Set();
@@ -5299,7 +5397,7 @@
       render();
     }
 
-    function applyDiagnosisRepair(repairId) {
+    async function applyDiagnosisRepair(repairId) {
       const d = window._gspDiagnosis;
       const logEntry = (msg) => {
         d.repairLog.unshift({ time: new Date().toLocaleTimeString(), msg });
@@ -5364,6 +5462,11 @@
           });
           if (typeof saveState === 'function') saveState();
           logEntry(`Repaired ${fixedCats} test category(ies) and ${fixedIdx} question answer index(es).`);
+        } else if (repairId === 'repair_migrate_base64') {
+          d.running = true;
+          render();
+          await migrateOldBase64PhotosToSupabase();
+          d.running = false;
         } else if (repairId === 'repair_clear_errors') {
           const cnt = (window._gspErrorLog || []).length;
           window._gspErrorLog = [];
@@ -9921,7 +10024,11 @@ create policy "Allow public presence select"
       }
       if (action === 'run-all-diag-repairs') {
         const ids = (window._gspDiagnosis.issues || []).map(i => i.repairId).filter(Boolean);
-        ids.forEach(rid => applyDiagnosisRepair(rid));
+        (async () => {
+          for (const rid of ids) {
+            await applyDiagnosisRepair(rid);
+          }
+        })();
         return;
       }
       if (action === 'copy-diag-report') {
