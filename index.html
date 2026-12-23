@@ -1453,19 +1453,41 @@
       } catch (err) {}
     }
 
-    function _buildLocalPayload(stripExtraPhotos = false) {
+    function _pruneTempLocalStorageKeys() {
+      try {
+        const toRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.includes('tip') || k.includes('temp') || k.includes('draft_old'))) {
+            toRemove.push(k);
+          }
+        }
+        toRemove.forEach(k => localStorage.removeItem(k));
+      } catch (_) {}
+    }
+
+    function _buildLocalPayload(stripExtraPhotos = false, compactOldReviews = false) {
       const unlockedIds = tests.filter(t => t.unlocked).map(t => t.id);
       const curEmail = state.currentUser && state.currentUser.email ? state.currentUser.email.toLowerCase() : '';
       let studentRecordsToSave = state.studentRecords;
       let accountsToSave = state.accounts;
-      if (stripExtraPhotos) {
+      if (stripExtraPhotos || compactOldReviews) {
         studentRecordsToSave = {};
         Object.entries(state.studentRecords || {}).forEach(([k, v]) => {
-          studentRecordsToSave[k] = k === curEmail ? v : { ...v, photo: '' };
+          if (!v || typeof v !== 'object') { studentRecordsToSave[k] = v; return; }
+          const nextRec = (stripExtraPhotos && k !== curEmail) ? { ...v, photo: '' } : { ...v };
+          if (compactOldReviews && Array.isArray(nextRec.attempts) && nextRec.attempts.length > 5) {
+            nextRec.attempts = nextRec.attempts.map((att, idx) =>
+              idx < 5 ? att : { ...att, reviewItems: undefined }
+            );
+          }
+          studentRecordsToSave[k] = nextRec;
         });
-        accountsToSave = (state.accounts || []).map(a =>
-          (a.email || '').toLowerCase() === curEmail ? a : { ...a, photo: '' }
-        );
+        if (stripExtraPhotos) {
+          accountsToSave = (state.accounts || []).map(a =>
+            (a.email || '').toLowerCase() === curEmail ? a : { ...a, photo: '' }
+          );
+        }
       }
       return JSON.stringify({
         accounts: accountsToSave,
@@ -1489,13 +1511,46 @@
       });
     }
 
+    let _storageCompactWarned = false;
     function _localSaveProgress() {
       try {
-        localStorage.setItem(STORAGE_KEY, _buildLocalPayload(false));
+        localStorage.setItem(STORAGE_KEY, _buildLocalPayload(false, false));
+        return;
       } catch (err) {
-        try {
-          localStorage.setItem(STORAGE_KEY, _buildLocalPayload(true));
-        } catch (err2) {}
+        // Tier 2: Strip other students' base64 photos from local cache
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY, _buildLocalPayload(true, false));
+        return;
+      } catch (err2) {
+        // Tier 3: Prune stale temp keys & compact old answer sheets beyond latest 5 attempts
+      }
+      try {
+        _pruneTempLocalStorageKeys();
+        localStorage.setItem(STORAGE_KEY, _buildLocalPayload(true, true));
+        if (!_storageCompactWarned) {
+          _storageCompactWarned = true;
+          if (Array.isArray(window._gspErrorLog)) {
+            window._gspErrorLog.unshift({
+              time: new Date().toLocaleTimeString(),
+              type: 'Storage Safeguard',
+              message: 'Local cache compacted automatically to stay under browser storage quota (cloud data untouched).',
+              source: '_localSaveProgress'
+            });
+          }
+          if (state.isTeacherMode && typeof showToast === 'function') {
+            showToast('Local cache compacted safely to stay under browser storage limits.');
+          }
+        }
+      } catch (err3) {
+        if (Array.isArray(window._gspErrorLog)) {
+          window._gspErrorLog.unshift({
+            time: new Date().toLocaleTimeString(),
+            type: 'QuotaExceeded',
+            message: 'Browser localStorage is full. Cloud sync remains active.',
+            source: '_localSaveProgress'
+          });
+        }
       }
     }
 
@@ -1511,7 +1566,7 @@
         if (state.currentUser && state.currentUser.email) {
           syncRankingToCloud();
         }
-      }, 450);
+      }, 1200);
     };
 
 
@@ -1519,19 +1574,25 @@
     // Active Quiz Resume
     function saveActiveQuizSession() {
       if (state.screen !== 'quiz' || !state.activeTestId) return;
+      const serialized = JSON.stringify({
+        testId: state.activeTestId,
+        currentQuestionIndex: state.currentQuestionIndex,
+        selectedOptionIndex: state.selectedOptionIndex,
+        answers: state.answers,
+        questionTimesMs: state.questionTimesMs,
+        tabSwitchCount: state.tabSwitchCount,
+        timeLeft: state.timeLeft,
+        activePenaltyUsed: state.activePenaltyUsed,
+        updatedAt: Date.now()
+      });
       try {
-        localStorage.setItem(ACTIVE_QUIZ_KEY, JSON.stringify({
-          testId: state.activeTestId,
-          currentQuestionIndex: state.currentQuestionIndex,
-          selectedOptionIndex: state.selectedOptionIndex,
-          answers: state.answers,
-          questionTimesMs: state.questionTimesMs,
-          tabSwitchCount: state.tabSwitchCount,
-          timeLeft: state.timeLeft,
-          activePenaltyUsed: state.activePenaltyUsed,
-          updatedAt: Date.now()
-        }));
-      } catch (err) {}
+        localStorage.setItem(ACTIVE_QUIZ_KEY, serialized);
+      } catch (err) {
+        try {
+          _pruneTempLocalStorageKeys();
+          localStorage.setItem(ACTIVE_QUIZ_KEY, serialized);
+        } catch (_) {}
+      }
     }
 
     function clearActiveQuizSession() {
@@ -7200,8 +7261,14 @@
       }).catch(() => {});
     }
 
-    setTimeout(() => sendLivePresenceHeartbeat(true), 1200);
-    setInterval(() => sendLivePresenceHeartbeat(false), 25000);
+    // Staggered heartbeat (0–8s jitter + 60s interval, skipped when tab is hidden) for 500+ concurrent student scale
+    setTimeout(() => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') sendLivePresenceHeartbeat(true);
+    }, 1500 + Math.floor(Math.random() * 6500));
+    setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      sendLivePresenceHeartbeat(false);
+    }, 60000);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') sendLivePresenceHeartbeat(true);
