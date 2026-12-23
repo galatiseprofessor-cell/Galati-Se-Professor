@@ -1388,8 +1388,47 @@
       return Number(test.negativeMark) > 0 ? Number(test.negativeMark) : 0.25;
     }
 
-    // Compress uploaded image to small base64 thumbnail
-    function compressImageFile(file, callback) {
+    const SUPABASE_PHOTO_BUCKET = 'gsp-photos';
+
+    function _dataUrlToBlob(dataUrl) {
+      const parts = dataUrl.split(',');
+      const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+      const bin = atob(parts[1] || '');
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    }
+
+    async function uploadPhotoToSupabaseStorage(dataUrl, folder = 'avatars') {
+      try {
+        if (!dataUrl || !dataUrl.startsWith('data:image/') || typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') {
+          return dataUrl;
+        }
+        const blob = _dataUrlToBlob(dataUrl);
+        const safeFolder = String(folder || 'avatars').replace(/[^a-z0-9_-]/gi, '').toLowerCase() || 'avatars';
+        const filename = `${safeFolder}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+        const resp = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_PHOTO_BUCKET}/${filename}`, {
+          method: 'POST',
+          headers: {
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${SUPABASE_KEY}`,
+            'Content-Type': 'image/jpeg',
+            'x-upsert': 'true'
+          },
+          body: blob
+        });
+        if (!resp.ok) {
+          // Bucket not created or policy pending — fall back safely to compressed base64
+          return dataUrl;
+        }
+        return `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_PHOTO_BUCKET}/${filename}`;
+      } catch (_) {
+        return dataUrl;
+      }
+    }
+
+    // Compress uploaded image & upload to Supabase Storage (auto-falls back to compressed base64 if bucket isn't ready yet)
+    function compressImageFile(file, callback, folder = 'avatars') {
       if (!file) return;
       const reader = new FileReader();
       reader.onload = function(ev) {
@@ -1406,7 +1445,8 @@
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, 0, 0, w, h);
-          callback(canvas.toDataURL('image/jpeg', 0.86));
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+          uploadPhotoToSupabaseStorage(dataUrl, folder).then((finalUrl) => callback(finalUrl));
         };
         img.src = ev.target.result;
       };
