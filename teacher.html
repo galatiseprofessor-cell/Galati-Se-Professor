@@ -113,7 +113,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 98 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 99 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -1448,42 +1448,148 @@
     }
 
     // Persistence
+    // IndexedDB Large Local Cache (bypasses ~5 MB localStorage cap for 55+ tests & large studentRecords)
+    const GSP_IDB_NAME = 'gsp_local_db';
+    const GSP_IDB_STORE = 'kv';
+    window._gspIdbStatus = { available: typeof indexedDB !== 'undefined', active: false, lastSizeKb: 0 };
+
+    const _gspIdb = {
+      _dbPromise: null,
+      open() {
+        if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+        if (this._dbPromise) return this._dbPromise;
+        this._dbPromise = new Promise((resolve) => {
+          try {
+            const req = indexedDB.open(GSP_IDB_NAME, 1);
+            req.onupgradeneeded = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains(GSP_IDB_STORE)) {
+                db.createObjectStore(GSP_IDB_STORE);
+              }
+            };
+            req.onsuccess = () => {
+              window._gspIdbStatus.active = true;
+              resolve(req.result);
+            };
+            req.onerror = () => resolve(null);
+            req.onblocked = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+        return this._dbPromise;
+      },
+      async get(key) {
+        const db = await this.open();
+        if (!db) return null;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(GSP_IDB_STORE, 'readonly');
+            const req = tx.objectStore(GSP_IDB_STORE).get(key);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      },
+      async set(key, value) {
+        const db = await this.open();
+        if (!db) return false;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(GSP_IDB_STORE, 'readwrite');
+            tx.objectStore(GSP_IDB_STORE).put(value, key);
+            tx.oncomplete = () => {
+              if (typeof value === 'string') window._gspIdbStatus.lastSizeKb = Math.round(value.length / 1024);
+              resolve(true);
+            };
+            tx.onerror = () => resolve(false);
+          } catch (_) {
+            resolve(false);
+          }
+        });
+      }
+    };
+
+    function _applySavedSnapshot(saved) {
+      if (!saved || typeof saved !== 'object') return;
+      if (Array.isArray(saved.accounts) && saved.accounts.length > 0) state.accounts = saved.accounts;
+      if (saved.currentUser && saved.currentUser.email) state.currentUser = saved.currentUser;
+      if (saved.studentRecords && typeof saved.studentRecords === 'object') state.studentRecords = saved.studentRecords;
+      if (saved.quizMode === 'normal' || saved.quizMode === 'negative') state.quizMode = saved.quizMode;
+      if (Array.isArray(saved.examUpdates)) state.examUpdates = saved.examUpdates;
+      if (Array.isArray(saved.paidEvents)) state.paidEvents = saved.paidEvents;
+      if (Array.isArray(saved.lectures)) state.lectures = saved.lectures;
+      if (Array.isArray(saved.notifications)) state.notifications = saved.notifications;
+      if (Array.isArray(saved.suggestions)) state.suggestions = saved.suggestions;
+      if (Array.isArray(saved.meritCutoffs)) state.meritCutoffs = saved.meritCutoffs;
+      if (Array.isArray(saved.stateColleges)) state.stateColleges = saved.stateColleges;
+      if (saved.aboutProfile && typeof saved.aboutProfile === 'object') state.aboutProfile = saved.aboutProfile;
+      if (saved.gpatCategory && GPAT_CATEGORY_CUTOFFS_2026[saved.gpatCategory]) state.gpatCategory = saved.gpatCategory;
+      if (saved.testEdits && typeof saved.testEdits === 'object') state.testEdits = saved.testEdits;
+      if (Array.isArray(saved.deletedTestIds)) state.deletedTestIds = saved.deletedTestIds;
+      if (Array.isArray(saved.customTests)) state.customTests = saved.customTests;
+
+      tests = [
+        ...defaultTests.map(t => state.testEdits[t.id] ? { ...state.testEdits[t.id], questions: [...state.testEdits[t.id].questions] } : { ...t, questions: [...t.questions] }),
+        ...state.customTests
+      ].filter(t => !state.deletedTestIds.includes(t.id));
+
+      if (Array.isArray(saved.unlockedIds)) {
+        tests.forEach(t => { if (saved.unlockedIds.includes(t.id)) t.unlocked = true; });
+      }
+      applyCurrentUserUnlocks();
+      if (saved.bestScores && typeof saved.bestScores === 'object') state.bestScores = saved.bestScores;
+      if (state.currentUser && state.currentUser.email) {
+        const rec = state.studentRecords[state.currentUser.email.toLowerCase()];
+        if (rec && rec.bestScores) state.bestScores = { ...state.bestScores, ...rec.bestScores };
+      }
+    }
+
+    function _buildLeanLocalMeta() {
+      const unlockedIds = tests.filter(t => t.unlocked).map(t => t.id);
+      return JSON.stringify({
+        _idbMirrored: true,
+        currentUser: state.currentUser,
+        quizMode: state.quizMode,
+        unlockedIds,
+        bestScores: state.bestScores,
+        gpatCategory: state.gpatCategory,
+        aboutProfile: state.aboutProfile
+      });
+    }
+
+    async function hydrateFromIndexedDB() {
+      try {
+        const raw = await _gspIdb.get(STORAGE_KEY);
+        if (raw && typeof raw === 'string') {
+          window._gspIdbStatus.lastSizeKb = Math.round(raw.length / 1024);
+          const saved = JSON.parse(raw);
+          _applySavedSnapshot(saved);
+          // Trim heavy legacy localStorage copy now that IndexedDB holds the full snapshot
+          try { localStorage.setItem(STORAGE_KEY, _buildLeanLocalMeta()); } catch (_) {}
+          if (typeof updateHeaderUI === 'function') updateHeaderUI();
+          if (typeof render === 'function') render();
+          return;
+        }
+        // First-time migration: copy existing localStorage data into IndexedDB
+        const lsRaw = localStorage.getItem(STORAGE_KEY);
+        if (lsRaw) {
+          const ok = await _gspIdb.set(STORAGE_KEY, lsRaw);
+          if (ok) {
+            try { localStorage.setItem(STORAGE_KEY, _buildLeanLocalMeta()); } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
+
     function loadProgress() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return;
         const saved = JSON.parse(raw);
-        if (Array.isArray(saved.accounts) && saved.accounts.length > 0) state.accounts = saved.accounts;
-        if (saved.currentUser && saved.currentUser.email) state.currentUser = saved.currentUser;
-        if (saved.studentRecords && typeof saved.studentRecords === 'object') state.studentRecords = saved.studentRecords;
-        if (saved.quizMode === 'normal' || saved.quizMode === 'negative') state.quizMode = saved.quizMode;
-        if (Array.isArray(saved.examUpdates)) state.examUpdates = saved.examUpdates;
-        if (Array.isArray(saved.paidEvents)) state.paidEvents = saved.paidEvents;
-        if (Array.isArray(saved.lectures)) state.lectures = saved.lectures;
-        if (Array.isArray(saved.notifications)) state.notifications = saved.notifications;
-        if (Array.isArray(saved.suggestions)) state.suggestions = saved.suggestions;
-        if (Array.isArray(saved.meritCutoffs)) state.meritCutoffs = saved.meritCutoffs;
-        if (Array.isArray(saved.stateColleges)) state.stateColleges = saved.stateColleges;
-        if (saved.aboutProfile && typeof saved.aboutProfile === 'object') state.aboutProfile = saved.aboutProfile;
-        if (saved.gpatCategory && GPAT_CATEGORY_CUTOFFS_2026[saved.gpatCategory]) state.gpatCategory = saved.gpatCategory;
-        if (saved.testEdits && typeof saved.testEdits === 'object') state.testEdits = saved.testEdits;
-        if (Array.isArray(saved.deletedTestIds)) state.deletedTestIds = saved.deletedTestIds;
-        if (Array.isArray(saved.customTests)) state.customTests = saved.customTests;
-
-        tests = [
-          ...defaultTests.map(t => state.testEdits[t.id] ? { ...state.testEdits[t.id], questions: [...state.testEdits[t.id].questions] } : { ...t, questions: [...t.questions] }),
-          ...state.customTests
-        ].filter(t => !state.deletedTestIds.includes(t.id));
-
-        if (Array.isArray(saved.unlockedIds)) {
-          tests.forEach(t => { if (saved.unlockedIds.includes(t.id)) t.unlocked = true; });
-        }
-        applyCurrentUserUnlocks();
-        if (saved.bestScores && typeof saved.bestScores === 'object') state.bestScores = saved.bestScores;
-        if (state.currentUser && state.currentUser.email) {
-          const rec = state.studentRecords[state.currentUser.email.toLowerCase()];
-          if (rec && rec.bestScores) state.bestScores = { ...state.bestScores, ...rec.bestScores };
-        }
+        _applySavedSnapshot(saved);
       } catch (err) {}
     }
 
@@ -1547,8 +1653,24 @@
 
     let _storageCompactWarned = false;
     function _localSaveProgress() {
+      const fullPayload = _buildLocalPayload(false, false);
+      // Primary: persist full snapshot in IndexedDB (no ~5 MB cap)
+      if (typeof indexedDB !== 'undefined') {
+        _gspIdb.set(STORAGE_KEY, fullPayload).then((ok) => {
+          if (ok) {
+            try { localStorage.setItem(STORAGE_KEY, _buildLeanLocalMeta()); } catch (_) {}
+          }
+        });
+      }
+      // Fast-boot mirror in localStorage: write lean metadata if IndexedDB is already active
+      if (window._gspIdbStatus && window._gspIdbStatus.active) {
+        try {
+          localStorage.setItem(STORAGE_KEY, _buildLeanLocalMeta());
+          return;
+        } catch (_) {}
+      }
       try {
-        localStorage.setItem(STORAGE_KEY, _buildLocalPayload(false, false));
+        localStorage.setItem(STORAGE_KEY, fullPayload);
         return;
       } catch (err) {
         // Tier 2: Strip other students' base64 photos from local cache
@@ -5332,6 +5454,20 @@
         }
       } catch (err) {
         addCheck('Local Data Storage', 'warn', `Could not inspect localStorage: ${err.message || err}`, 'Storage restricted');
+      }
+
+      // 3a. IndexedDB Large Local Cache Check
+      try {
+        const idbDb = await _gspIdb.open();
+        if (idbDb) {
+          const idbRaw = await _gspIdb.get(STORAGE_KEY);
+          const idbKb = idbRaw ? Math.round(String(idbRaw).length / 1024) : (window._gspIdbStatus.lastSizeKb || 0);
+          addCheck('IndexedDB Large Cache', 'ok', `Active (${GSP_IDB_NAME}). Stores ${idbKb} KB of full tests & records without the 5 MB localStorage cap.`, 'Ready for large catalogs');
+        } else {
+          addCheck('IndexedDB Large Cache', 'warn', 'IndexedDB unavailable in this browser context; using safe localStorage fallback.', 'Fallback active');
+        }
+      } catch (idbErr) {
+        addCheck('IndexedDB Large Cache', 'warn', `Could not check IndexedDB: ${idbErr.message || idbErr}`, 'Fallback active');
       }
 
       // 3b. Old Base64 Photos Detection (eligible for 1-click Supabase migration)
@@ -11076,6 +11212,7 @@ create policy "Allow public presence select"
     })();
 
     loadProgress();
+    hydrateFromIndexedDB();
     restoreActiveQuizSession();
     updateTeacherFooterBtn();
     render();
