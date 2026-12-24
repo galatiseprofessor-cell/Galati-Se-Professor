@@ -253,9 +253,10 @@
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1">Interested Exam(s) *</label>
           <div id="reg-interests-wrap" class="flex flex-wrap gap-1.5">
-            <label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"><input type="checkbox" value="GPAT" class="reg-interest-cb" /> GPAT</label>
             <label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"><input type="checkbox" value="CET" class="reg-interest-cb" /> CET</label>
             <label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"><input type="checkbox" value="NEET" class="reg-interest-cb" /> NEET</label>
+            <label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"><input type="checkbox" value="JEE Main" class="reg-interest-cb" /> JEE Main</label>
+            <label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer"><input type="checkbox" value="GPAT" class="reg-interest-cb" /> GPAT</label>
           </div>
         </div>
       </div>
@@ -280,7 +281,10 @@
       <div class="mb-3">
         <div class="flex items-center justify-between mb-1">
           <label id="auth-password-label" class="block text-xs font-semibold text-slate-700">Password *</label>
-          <button id="forgot-pw-btn" type="button" class="text-[11px] font-semibold text-indigo-600 hover:underline">Forgot Password?</button>
+          <div class="flex items-center gap-2.5">
+            <button id="forgot-pw-btn" type="button" class="text-[11px] font-semibold text-indigo-600 hover:underline">Forgot Password?</button>
+            <button id="login-new-reg-btn" type="button" class="text-[11px] font-bold text-amber-700 hover:underline">New Registration</button>
+          </div>
         </div>
         <input id="student-password-input" type="password" placeholder="Enter password" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
       </div>
@@ -1974,7 +1978,21 @@
           signinSaveBtnEl.textContent = 'Login';
         }
         if (!match && !recValid && !cloudProfile) {
-          return showAuthError('Invalid email ID or password. Please check your details or Register a new account.');
+          const emailExistsLocally = state.accounts.some(acc => (acc.email || '').toLowerCase() === email) || Boolean(state.studentRecords[email]);
+          if (emailExistsLocally) {
+            return showAuthError('Incorrect password. Please try again or click Forgot Password? to reset it.');
+          }
+          authErrorEl.innerHTML = 'You are not registered yet. Kindly register to create your account. <button type="button" id="popup-new-reg-btn" class="ml-1.5 inline-flex items-center px-2.5 py-0.5 rounded-lg bg-[#0B192C] text-amber-300 text-[11px] font-bold hover:bg-slate-800 cursor-pointer">New Registration</button>';
+          authErrorEl.classList.remove('hidden');
+          const pBtn = document.getElementById('popup-new-reg-btn');
+          if (pBtn) {
+            pBtn.addEventListener('click', () => {
+              const keepEmail = studentEmailInputEl.value;
+              setAuthMode('register');
+              studentEmailInputEl.value = keepEmail;
+            });
+          }
+          return;
         }
         const profile = cloudProfile ? { ...cloudProfile, passwordHash } : (match ? { ...match, passwordHash } : { ...recMatch, passwordHash });
         state.currentUser = profile;
@@ -2007,8 +2025,8 @@
       if (!state.currentUser) {
         state.pendingPaymentAfterAuth = { itemId, kind };
         openSigninModal(
-          'register',
-          'One-time registration required before payment. Create your account once (or switch to Login if already registered) and you will be taken straight to payment right after.'
+          'login',
+          'Please log in before payment. Already registered? Sign in below. New student? Click New Registration to create your account once.'
         );
         return;
       }
@@ -8852,6 +8870,14 @@
     const forgotPwBtnEl = document.getElementById('forgot-pw-btn');
     if (forgotPwBtnEl) {
       forgotPwBtnEl.addEventListener('click', () => setAuthMode('reset'));
+    const loginNewRegBtnEl = document.getElementById('login-new-reg-btn');
+    if (loginNewRegBtnEl) {
+      loginNewRegBtnEl.addEventListener('click', () => {
+        const keepEmail = studentEmailInputEl.value;
+        setAuthMode('register');
+        if (keepEmail) studentEmailInputEl.value = keepEmail;
+      });
+    }
     }
 
     const studentRefreshBtnEl = document.getElementById('student-refresh-btn');
