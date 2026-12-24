@@ -2911,9 +2911,91 @@
       startTimer();
     }
 
-    function startTest(testId) {
+    // Two-Piece Test Index + On-Demand Questions Loader (scales cleanly to 1,100+ tests)
+    const SUPABASE_TESTS_BUCKET = 'gsp-tests';
+
+    function getTestQuestionCount(test) {
+      if (!test) return 0;
+      if (Array.isArray(test.questions) && test.questions.length > 0) return test.questions.length;
+      return Number(test.questionCount) || 0;
+    }
+
+    async function uploadTestQuestionsToSupabase(test) {
+      try {
+        if (!test || !test.id || !Array.isArray(test.questions) || test.questions.length === 0) return null;
+        if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') return null;
+        const safeId = String(test.id).replace(/[^a-z0-9_-]/gi, '_').slice(0, 80);
+        const filename = `${safeId}.json`;
+        const bodyJson = JSON.stringify(test.questions);
+        const resp = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_TESTS_BUCKET}/${filename}`, {
+          method: 'POST',
+          headers: {
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${SUPABASE_KEY}`,
+            'Content-Type': 'application/json',
+            'x-upsert': 'true'
+          },
+          body: new Blob([bodyJson], { type: 'application/json' })
+        });
+        if (!resp.ok) return null;
+        // Cache locally in IndexedDB right away
+        if (typeof _gspIdb !== 'undefined') {
+          _gspIdb.set(`gsp_test_q_${safeId}`, bodyJson);
+        }
+        return `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_TESTS_BUCKET}/${filename}`;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function ensureTestQuestionsLoaded(test) {
+      if (!test) return false;
+      if (Array.isArray(test.questions) && test.questions.length > 0) return true;
+      if (!test.questionsUrl) return false;
+      const safeId = String(test.id || '').replace(/[^a-z0-9_-]/gi, '_').slice(0, 80);
+      // 1. Check IndexedDB cache first (instant, zero bandwidth)
+      try {
+        if (typeof _gspIdb !== 'undefined') {
+          const cached = await _gspIdb.get(`gsp_test_q_${safeId}`);
+          if (cached && typeof cached === 'string') {
+            const parsed = JSON.parse(cached);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              test.questions = parsed;
+              test.questionCount = parsed.length;
+              return true;
+            }
+          }
+        }
+      } catch (_) {}
+      // 2. Fetch tiny single-test JSON (~25-30 KB) from Supabase Storage CDN
+      try {
+        const resp = await fetch(test.questionsUrl);
+        if (!resp.ok) return false;
+        const parsed = await resp.json();
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          test.questions = parsed;
+          test.questionCount = parsed.length;
+          if (typeof _gspIdb !== 'undefined') {
+            _gspIdb.set(`gsp_test_q_${safeId}`, JSON.stringify(parsed));
+          }
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    }
+
+    async function startTest(testId) {
       const test = tests.find(t => t.id === testId);
       if (!test || !isTestUnlockedForCurrentUser(test)) return;
+      if ((!Array.isArray(test.questions) || test.questions.length === 0) && test.questionsUrl) {
+        if (typeof showToast === 'function') showToast('Loading test questions...');
+        const ok = await ensureTestQuestionsLoaded(test);
+        if (!ok) {
+          if (typeof showToast === 'function') showToast('Could not load test questions. Please check internet and try again.');
+          return;
+        }
+      }
+      if (!Array.isArray(test.questions) || test.questions.length === 0) return;
       if (typeof hideRefreshReminderPopup === 'function') hideRefreshReminderPopup(false);
       state.screen = 'quiz';
       state.activeTestId = testId;
@@ -6822,7 +6904,7 @@
                     ${best ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-white">✓ Best: ${formatScoreNum(best.score)}/${best.total}</span>` : ''}
                   </div>
                   <h3 class="text-base sm:text-lg font-bold text-white">${escapeAttr(dt.title)}</h3>
-                  <p class="text-xs text-slate-200 mt-0.5">${dt.questions.length} Questions · ${formatTime(dt.durationSeconds)} timer</p>
+                  <p class="text-xs text-slate-200 mt-0.5">${getTestQuestionCount(dt)} Questions · ${formatTime(dt.durationSeconds)} timer</p>
                 </div>
                 <div class="relative z-10 shrink-0 flex flex-wrap items-center gap-2">
                   ${state.isTeacherMode ? `
@@ -7101,7 +7183,7 @@
                   ${best ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${isFeatured ? 'bg-emerald-500 text-white' : 'bg-emerald-100 text-emerald-800'}">✓ Best: ${formatScoreNum(best.score)}/${best.total}</span>` : ''}
                 </div>
                 <h3 class="text-base sm:text-lg font-bold ${isFeatured ? 'text-white' : 'text-slate-900'}">${escapeAttr(dt.title)}</h3>
-                <p class="text-xs ${isFeatured ? 'text-slate-200' : 'text-slate-500'} mt-0.5">${dt.questions.length} Questions · ${formatTime(dt.durationSeconds)} timer</p>
+                <p class="text-xs ${isFeatured ? 'text-slate-200' : 'text-slate-500'} mt-0.5">${getTestQuestionCount(dt)} Questions · ${formatTime(dt.durationSeconds)} timer</p>
               </div>
               <div class="relative z-10 shrink-0 flex flex-wrap items-center gap-2">
                 ${state.isTeacherMode ? `
@@ -7185,7 +7267,7 @@
                 ${badge} ${negBadge} ${bestBadge}
               </div>
               <h2 class="text-base sm:text-lg font-bold text-white">${escapeAttr(test.title)}</h2>
-              <p class="text-xs text-slate-200 mt-0.5">${test.questions.length} Questions · ${formatTime(test.durationSeconds)} timer</p>
+              <p class="text-xs text-slate-200 mt-0.5">${getTestQuestionCount(test)} Questions · ${formatTime(test.durationSeconds)} timer</p>
             </div>
             <div class="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               ${state.isTeacherMode ? `
