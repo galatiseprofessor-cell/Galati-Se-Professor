@@ -113,7 +113,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 99 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 100 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -2901,9 +2901,91 @@
       startTimer();
     }
 
-    function startTest(testId) {
+    // Two-Piece Test Index + On-Demand Questions Loader (scales cleanly to 1,100+ tests)
+    const SUPABASE_TESTS_BUCKET = 'gsp-tests';
+
+    function getTestQuestionCount(test) {
+      if (!test) return 0;
+      if (Array.isArray(test.questions) && test.questions.length > 0) return test.questions.length;
+      return Number(test.questionCount) || 0;
+    }
+
+    async function uploadTestQuestionsToSupabase(test) {
+      try {
+        if (!test || !test.id || !Array.isArray(test.questions) || test.questions.length === 0) return null;
+        if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') return null;
+        const safeId = String(test.id).replace(/[^a-z0-9_-]/gi, '_').slice(0, 80);
+        const filename = `${safeId}.json`;
+        const bodyJson = JSON.stringify(test.questions);
+        const resp = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_TESTS_BUCKET}/${filename}`, {
+          method: 'POST',
+          headers: {
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${SUPABASE_KEY}`,
+            'Content-Type': 'application/json',
+            'x-upsert': 'true'
+          },
+          body: new Blob([bodyJson], { type: 'application/json' })
+        });
+        if (!resp.ok) return null;
+        // Cache locally in IndexedDB right away
+        if (typeof _gspIdb !== 'undefined') {
+          _gspIdb.set(`gsp_test_q_${safeId}`, bodyJson);
+        }
+        return `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_TESTS_BUCKET}/${filename}`;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function ensureTestQuestionsLoaded(test) {
+      if (!test) return false;
+      if (Array.isArray(test.questions) && test.questions.length > 0) return true;
+      if (!test.questionsUrl) return false;
+      const safeId = String(test.id || '').replace(/[^a-z0-9_-]/gi, '_').slice(0, 80);
+      // 1. Check IndexedDB cache first (instant, zero bandwidth)
+      try {
+        if (typeof _gspIdb !== 'undefined') {
+          const cached = await _gspIdb.get(`gsp_test_q_${safeId}`);
+          if (cached && typeof cached === 'string') {
+            const parsed = JSON.parse(cached);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              test.questions = parsed;
+              test.questionCount = parsed.length;
+              return true;
+            }
+          }
+        }
+      } catch (_) {}
+      // 2. Fetch tiny single-test JSON (~25-30 KB) from Supabase Storage CDN
+      try {
+        const resp = await fetch(test.questionsUrl);
+        if (!resp.ok) return false;
+        const parsed = await resp.json();
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          test.questions = parsed;
+          test.questionCount = parsed.length;
+          if (typeof _gspIdb !== 'undefined') {
+            _gspIdb.set(`gsp_test_q_${safeId}`, JSON.stringify(parsed));
+          }
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    }
+
+    async function startTest(testId) {
       const test = tests.find(t => t.id === testId);
       if (!test || !isTestUnlockedForCurrentUser(test)) return;
+      if ((!Array.isArray(test.questions) || test.questions.length === 0) && test.questionsUrl) {
+        if (typeof showToast === 'function') showToast('Loading test questions...');
+        const ok = await ensureTestQuestionsLoaded(test);
+        if (!ok) {
+          if (typeof showToast === 'function') showToast('Could not load test questions. Please check internet and try again.');
+          return;
+        }
+      }
+      if (!Array.isArray(test.questions) || test.questions.length === 0) return;
       if (typeof hideRefreshReminderPopup === 'function') hideRefreshReminderPopup(false);
       state.screen = 'quiz';
       state.activeTestId = testId;
@@ -5240,6 +5322,62 @@
       repairLog: []
     };
 
+    function countInlineHeavyTests() {
+      let count = 0;
+      let bytes = 0;
+      const list = Array.isArray(tests) ? tests : [];
+      list.forEach(t => {
+        if (t && Array.isArray(t.questions) && t.questions.length > 0 && !t.questionsUrl) {
+          count += 1;
+          try { bytes += JSON.stringify(t.questions).length; } catch (_) {}
+        }
+      });
+      return { count, kb: Math.round(bytes / 1024) };
+    }
+
+    async function migrateAllTestsToSupabaseBucket() {
+      const d = window._gspDiagnosis;
+      let migrated = 0;
+      let failed = 0;
+      let bytesSaved = 0;
+
+      const list = Array.isArray(tests) ? tests : [];
+      for (const t of list) {
+        if (!t || !Array.isArray(t.questions) || t.questions.length === 0) continue;
+        if (t.questionsUrl) continue;
+        const sizeBefore = JSON.stringify(t.questions).length;
+        const url = await uploadTestQuestionsToSupabase(t);
+        if (url) {
+          t.questionCount = t.questions.length;
+          t.questionsUrl = url;
+          // Mirror metadata on customTests / testEdits so lightweight index syncs cleanly
+          const ci = (state.customTests || []).findIndex(c => c && c.id === t.id);
+          if (ci >= 0) {
+            state.customTests[ci] = { ...state.customTests[ci], questionCount: t.questionCount, questionsUrl: url };
+          }
+          if (state.testEdits && state.testEdits[t.id]) {
+            state.testEdits[t.id] = { ...state.testEdits[t.id], questionCount: t.questionCount, questionsUrl: url };
+          }
+          migrated += 1;
+          bytesSaved += sizeBefore;
+        } else {
+          failed += 1;
+        }
+      }
+
+      if (typeof _localSaveProgress === 'function') _localSaveProgress();
+      if (typeof saveProgress === 'function') saveProgress(false);
+
+      const kbSaved = Math.max(0, Math.round(bytesSaved / 1024));
+      const msg = failed > 0
+        ? `Uploaded ${migrated} test(s) to gsp-tests (~${kbSaved} KB backed by CDN). ${failed} failed (check bucket/policy).`
+        : `Uploaded ${migrated} test(s) to gsp-tests CDN (~${kbSaved} KB ready for lazy loading at 1,100+ test scale)!`;
+      d.repairLog.unshift({ time: new Date().toLocaleTimeString(), msg });
+      if (d.repairLog.length > 15) d.repairLog.pop();
+      if (typeof showToast === 'function') showToast(msg);
+      return { migrated, failed, kbSaved };
+    }
+
     function countOldBase64Photos() {
       let count = 0;
       let bytes = 0;
@@ -5456,6 +5594,29 @@
         addCheck('Local Data Storage', 'warn', `Could not inspect localStorage: ${err.message || err}`, 'Storage restricted');
       }
 
+      // 2c. Test Questions Bucket (gsp-tests) Check for 1,100+ test scale
+      try {
+        const tResp = await fetch(`${SUPABASE_URL}/storage/v1/object/list/${SUPABASE_TESTS_BUCKET}`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prefix: '', limit: 1 })
+        });
+        if (tResp.ok) {
+          const inlineInfo = countInlineHeavyTests();
+          if (inlineInfo.count > 0) {
+            addCheck('Test Questions Bucket (gsp-tests)', 'warn', `Bucket "${SUPABASE_TESTS_BUCKET}" is live! ${inlineInfo.count} test(s) (~${inlineInfo.kb} KB) can be uploaded to CDN for 1,100+ scale.`, 'Ready to migrate');
+            addIssue('migrate_tests_bucket', 'warn', `${inlineInfo.count} test(s) (~${inlineInfo.kb} KB) not yet mirrored to gsp-tests`, 'Tests currently carry inline questions only.', 'Before going past ~150–1,100 tests, mirroring questions to gsp-tests keeps startup super fast.', 'repair_migrate_tests', `Mirror ${inlineInfo.count} Test(s) to gsp-tests`);
+          } else {
+            addCheck('Test Questions Bucket (gsp-tests)', 'ok', `Bucket "${SUPABASE_TESTS_BUCKET}" is reachable & all tests are mirrored for lazy loading.`, '1,100+ test ready');
+          }
+        } else {
+          addCheck('Test Questions Bucket (gsp-tests)', 'warn', `Bucket "${SUPABASE_TESTS_BUCKET}" returned HTTP ${tResp.status}. Create public bucket "${SUPABASE_TESTS_BUCKET}" before uploading 150–1,100 tests.`, 'Optional until >150 tests');
+          addIssue('tests_bucket_pending', 'warn', `Create "${SUPABASE_TESTS_BUCKET}" bucket before 150–1,100 tests`, `Storage API returned HTTP ${tResp.status}.`, 'Everything works fine right now, and creating this bucket enables ~99% lower bandwidth at 1,100+ tests.', null, '', `In Supabase Dashboard → Storage → Create public bucket named "${SUPABASE_TESTS_BUCKET}" and run public read + anon upload SQL policies.`);
+        }
+      } catch (tErr) {
+        addCheck('Test Questions Bucket (gsp-tests)', 'warn', 'Could not check gsp-tests bucket.', String(tErr.message || tErr));
+      }
+
       // 3a. IndexedDB Large Local Cache Check
       try {
         const idbDb = await _gspIdb.open();
@@ -5616,6 +5777,11 @@
           });
           if (typeof saveState === 'function') saveState();
           logEntry(`Repaired ${fixedCats} test category(ies) and ${fixedIdx} question answer index(es).`);
+        } else if (repairId === 'repair_migrate_tests') {
+          d.running = true;
+          render();
+          await migrateAllTestsToSupabaseBucket();
+          d.running = false;
         } else if (repairId === 'repair_migrate_base64') {
           d.running = true;
           render();
@@ -8723,7 +8889,7 @@ create policy "Allow public presence select"
                     ${best ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-white">✓ Best: ${formatScoreNum(best.score)}/${best.total}</span>` : ''}
                   </div>
                   <h3 class="text-base sm:text-lg font-bold text-white">${escapeAttr(dt.title)}</h3>
-                  <p class="text-xs text-slate-200 mt-0.5">${dt.questions.length} Questions · ${formatTime(dt.durationSeconds)} timer</p>
+                  <p class="text-xs text-slate-200 mt-0.5">${getTestQuestionCount(dt)} Questions · ${formatTime(dt.durationSeconds)} timer</p>
                 </div>
                 <div class="relative z-10 shrink-0 flex flex-wrap items-center gap-2">
                   ${state.isTeacherMode ? `
@@ -9047,7 +9213,7 @@ create policy "Allow public presence select"
                   ${best ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${isFeatured ? 'bg-emerald-500 text-white' : 'bg-emerald-100 text-emerald-800'}">✓ Best: ${formatScoreNum(best.score)}/${best.total}</span>` : ''}
                 </div>
                 <h3 class="text-base sm:text-lg font-bold ${isFeatured ? 'text-white' : 'text-slate-900'}">${escapeAttr(dt.title)}</h3>
-                <p class="text-xs ${isFeatured ? 'text-slate-200' : 'text-slate-500'} mt-0.5">${dt.questions.length} Questions · ${formatTime(dt.durationSeconds)} timer</p>
+                <p class="text-xs ${isFeatured ? 'text-slate-200' : 'text-slate-500'} mt-0.5">${getTestQuestionCount(dt)} Questions · ${formatTime(dt.durationSeconds)} timer</p>
               </div>
               <div class="relative z-10 shrink-0 flex flex-wrap items-center gap-2">
                 ${state.isTeacherMode ? `
@@ -9131,7 +9297,7 @@ create policy "Allow public presence select"
                 ${badge} ${negBadge} ${bestBadge}
               </div>
               <h2 class="text-base sm:text-lg font-bold text-white">${escapeAttr(test.title)}</h2>
-              <p class="text-xs text-slate-200 mt-0.5">${test.questions.length} Questions · ${formatTime(test.durationSeconds)} timer</p>
+              <p class="text-xs text-slate-200 mt-0.5">${getTestQuestionCount(test)} Questions · ${formatTime(test.durationSeconds)} timer</p>
             </div>
             <div class="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               ${state.isTeacherMode ? `
