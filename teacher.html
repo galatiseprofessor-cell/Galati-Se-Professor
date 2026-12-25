@@ -113,7 +113,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 100 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 101 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -4239,6 +4239,91 @@
         }
       };
       reader.readAsArrayBuffer(file);
+    }
+
+    function handleJsonUpload(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        try {
+          const data = JSON.parse(String(ev.target.result || ''));
+          const isObj = data && typeof data === 'object' && !Array.isArray(data);
+          const rawList = Array.isArray(data) ? data : (isObj && Array.isArray(data.questions) ? data.questions : null);
+          if (!rawList || rawList.length === 0) {
+            state.formError = 'No valid "questions" array found in this JSON file.';
+            render();
+            return;
+          }
+
+          const lettersMap = { A: 0, B: 1, C: 2, D: 3, '1': 0, '2': 1, '3': 2, '4': 3 };
+          const defaultSubj = (isObj && data.subject) ? String(data.subject).trim() : '';
+          const parsed = [];
+
+          rawList.forEach(item => {
+            if (!item || typeof item !== 'object') return;
+            const prompt = String(item.prompt || item.question || item.Question || '').trim();
+            let options = Array.isArray(item.options) ? item.options.map(o => String(o ?? '').trim()) : [];
+            if (options.length < 4) {
+              const fallback = [item.OptionA || item.optionA || item.A, item.OptionB || item.optionB || item.B, item.OptionC || item.optionC || item.C, item.OptionD || item.optionD || item.D]
+                .map(o => o !== undefined ? String(o).trim() : '');
+              if (fallback.every(Boolean)) options = fallback;
+            }
+            if (!prompt || options.length < 4 || options.slice(0, 4).some(o => !o)) return;
+
+            let corr = 0;
+            if (typeof item.correctIndex === 'number' && item.correctIndex >= 0 && item.correctIndex <= 3) {
+              corr = item.correctIndex;
+            } else {
+              const cRaw = String(item.correctOption || item.CorrectOption || item.correct || 'A').trim().toUpperCase();
+              corr = lettersMap[cRaw] !== undefined ? lettersMap[cRaw] : 0;
+            }
+
+            const qObj = {
+              prompt,
+              options: options.slice(0, 4),
+              correctIndex: corr,
+              subject: String(item.subject || item.Subject || defaultSubj || '').trim(),
+              explanation: String(item.explanation || item.Explanation || '').trim()
+            };
+            if (typeof item.nearMissIndex === 'number' && item.nearMissIndex >= 0 && item.nearMissIndex <= 3 && item.nearMissIndex !== corr) {
+              qObj.nearMissIndex = item.nearMissIndex;
+            }
+            parsed.push(qObj);
+          });
+
+          if (parsed.length === 0) {
+            state.formError = 'Could not parse any complete 4-option MCQs from this JSON file.';
+            render();
+            return;
+          }
+
+          syncDraftFromDom();
+          let metaFilled = false;
+          if (isObj) {
+            if (typeof data.title === 'string' && data.title.trim()) { state.draftMeta.title = data.title.trim(); metaFilled = true; }
+            if (typeof data.category === 'string' && data.category.trim()) { state.draftMeta.category = data.category.trim(); metaFilled = true; }
+            if (typeof data.stream === 'string') { state.draftMeta.stream = data.stream.trim(); }
+            if (typeof data.subType === 'string' && data.subType.trim()) { state.draftMeta.subType = data.subType.trim(); metaFilled = true; }
+            if (typeof data.subject === 'string' && data.subject.trim()) { state.draftMeta.subject = data.subject.trim(); metaFilled = true; }
+            if (data.price !== undefined && data.price !== null && data.price !== '') { state.draftMeta.price = String(data.price); metaFilled = true; }
+            if (data.negativeMark !== undefined && data.negativeMark !== null && data.negativeMark !== '') { state.draftMeta.negativeMark = String(data.negativeMark); }
+            if (typeof data.durationMinutes === 'number' && data.durationMinutes > 0) {
+              state.draftMeta.durationMinutes = String(Math.round(data.durationMinutes));
+            } else if (typeof data.durationSeconds === 'number' && data.durationSeconds > 0) {
+              state.draftMeta.durationMinutes = String(Math.max(1, Math.round(data.durationSeconds / 60)));
+            }
+          }
+
+          state.draftQuestions = parsed;
+          state.formError = '';
+          state.toastMessage = `Loaded ${parsed.length} questions from JSON${metaFilled ? ' (+ test details auto-filled)' : ''}! Review and click Save & Publish.`;
+          render();
+        } catch (err) {
+          state.formError = `Could not read JSON file: ${err.message}`;
+          render();
+        }
+      };
+      reader.readAsText(file);
     }
 
     // Teacher Test Builder
@@ -8686,8 +8771,8 @@ create policy "Allow public presence select"
         <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm mb-6">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
-              <h2 class="text-base font-bold text-slate-900">Bulk Upload Questions via Excel (.xlsx / .csv)</h2>
-              <p class="text-xs text-slate-500">Download the template, fill your questions, and upload to populate this test in 1 click.</p>
+              <h2 class="text-base font-bold text-slate-900">Bulk Upload Questions (Excel or JSON)</h2>
+              <p class="text-xs text-slate-500">Upload an <strong>.xlsx / .csv</strong> sheet or a <strong>.json</strong> test file (JSON auto-fills test details, duration, marking &amp; near-miss hints).</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button data-action="download-excel-template" type="button" class="px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold">
@@ -8696,6 +8781,10 @@ create policy "Allow public presence select"
               <label class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
                 Upload Excel (.xlsx / .csv)
                 <input id="excel-upload-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+              </label>
+              <label class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">
+                Upload JSON (.json)
+                <input id="json-upload-input" type="file" accept=".json,application/json" class="hidden" />
               </label>
               <button data-action="export-draft-excel" type="button" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">
                 Export Draft (.xlsx)
@@ -10772,6 +10861,10 @@ create policy "Allow public presence select"
       if (e.target && e.target.id === 'draft-category') { syncDraftFromDom(); render(); }
       if (e.target && e.target.id === 'excel-upload-input' && e.target.files[0]) {
         handleExcelUpload(e.target.files[0]);
+      }
+      if (e.target && e.target.id === 'json-upload-input' && e.target.files[0]) {
+        handleJsonUpload(e.target.files[0]);
+        e.target.value = '';
       }
       if (e.target && e.target.id === 'lec-photos-input' && e.target.files.length > 0) {
         state.tempLecturePhotos = [];
