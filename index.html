@@ -654,6 +654,14 @@
     function getGpatSubType(t) { return t && t.subType === 'Quick Test' ? 'Quick Test' : 'GPAT Main'; }
     const CET_SUBTYPES = ['CET Main', 'Physics', 'Chemistry', 'Biology', 'Maths'];
     function getCetSubType(t) { return (t && CET_SUBTYPES.includes(t.subType)) ? t.subType : 'CET Main'; }
+    const CET_STD_OPTIONS = ['Std. XII', 'Std. XI'];
+    const CET_STD_SUBJECTS = ['Physics', 'Chemistry', 'Biology', 'Maths'];
+    function getCetStd(t) {
+      const hay = `${(t && t.title) || ''} ${(t && t.description) || ''} ${(t && t.id) || ''}`.toLowerCase();
+      if (hay.includes('std. xii') || hay.includes('std xii') || hay.includes('stdxii') || hay.includes('12th')) return 'Std. XII';
+      if (hay.includes('std. xi') || hay.includes('std xi') || hay.includes('stdxi') || hay.includes('11th')) return 'Std. XI';
+      return 'Std. XII';
+    }
     const JEE_SUBTYPES = ['JEE Main', 'Physics', 'Chemistry', 'Maths'];
     function getJeeSubType(t) { return (t && JEE_SUBTYPES.includes(t.subType)) ? t.subType : 'JEE Main'; }
     const ALL_INDIA_STATES_UTS = [
@@ -974,6 +982,7 @@
       rankingExamFilter: 'CET',
       rankingScope: 'overall',
       cetSubFilter: 'CET Main',
+      cetStdFilter: 'Std. XII',
       jeeSubFilter: 'JEE Main',
       lastChallengeOutcome: null,
       liveRazorpayPayments: [],
@@ -7105,7 +7114,22 @@
                      ${cs}
                    </button>
                  `).join('')}
-               </div>`
+               </div>
+               ${CET_STD_SUBJECTS.includes(state.cetSubFilter) ? (() => {
+                 const subjTests = tests.filter(t => t && t.category === 'CET' && !isLiveDailyQuickTest(t) && getCetSubType(t) === state.cetSubFilter);
+                 const c12 = subjTests.filter(t => getCetStd(t) === 'Std. XII').length;
+                 const c11 = subjTests.filter(t => getCetStd(t) === 'Std. XI').length;
+                 const activeStd = CET_STD_OPTIONS.includes(state.cetStdFilter) ? state.cetStdFilter : 'Std. XII';
+                 return `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
+                   <span class="text-[11px] font-bold uppercase tracking-wide text-slate-500 mr-1">Class:</span>
+                   <button data-action="cet-std-filter" data-std="Std. XII" class="px-2.5 py-1 rounded-full text-xs font-semibold transition ${activeStd === 'Std. XII' ? 'bg-amber-400 text-slate-950 shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                     Std. XII (80% · ${c12})
+                   </button>
+                   <button data-action="cet-std-filter" data-std="Std. XI" class="px-2.5 py-1 rounded-full text-xs font-semibold transition ${activeStd === 'Std. XI' ? 'bg-amber-400 text-slate-950 shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                     Std. XI (20% · ${c11})
+                   </button>
+                 </div>`;
+               })() : ''}`
             : state.categoryFilter === 'JEE Main'
               ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
                    <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">JEE Main:</span>
@@ -7225,6 +7249,7 @@
         if (state.categoryFilter === 'Engineering' && state.streamFilter !== 'All' && (t.stream || '') !== state.streamFilter) return false;
         if (state.categoryFilter === 'GPAT' && state.gpatSubFilter !== 'All' && getGpatSubType(t) !== state.gpatSubFilter) return false;
         if (state.categoryFilter === 'CET' && getCetSubType(t) !== (CET_SUBTYPES.includes(state.cetSubFilter) ? state.cetSubFilter : 'CET Main')) return false;
+        if (state.categoryFilter === 'CET' && CET_STD_SUBJECTS.includes(state.cetSubFilter) && getCetStd(t) !== (CET_STD_OPTIONS.includes(state.cetStdFilter) ? state.cetStdFilter : 'Std. XII')) return false;
         if (state.categoryFilter === 'JEE Main' && getJeeSubType(t) !== (JEE_SUBTYPES.includes(state.jeeSubFilter) ? state.jeeSubFilter : 'JEE Main')) return false;
         if (searchQ) {
           const hay = `${t.title} ${t.subject} ${t.category || ''} ${t.stream || ''}`.toLowerCase();
@@ -8101,6 +8126,7 @@
       if (action === 'cat-filter') { state.categoryFilter = btn.dataset.category; if (state.categoryFilter !== 'Engineering') state.streamFilter = 'All'; if (state.categoryFilter !== 'GPAT') state.gpatSubFilter = 'All'; render(); }
       if (action === 'gpat-sub-filter') { state.gpatSubFilter = btn.dataset.subtype || 'All'; render(); }
       if (action === 'cet-sub-filter') { state.cetSubFilter = btn.dataset.subtype || 'CET Main'; render(); }
+      if (action === 'cet-std-filter') { state.cetStdFilter = btn.dataset.std || 'Std. XII'; render(); }
       if (action === 'jee-sub-filter') { state.jeeSubFilter = btn.dataset.subtype || 'JEE Main'; render(); }
       if (action === 'rank-exam-filter') { state.rankingExamFilter = btn.dataset.exam || 'CET'; render(); }
       if (action === 'rank-scope-filter') { state.rankingScope = btn.dataset.scope || 'overall'; render(); }
