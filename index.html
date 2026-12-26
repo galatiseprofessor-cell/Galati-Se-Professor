@@ -2181,9 +2181,12 @@
         const profile = cloudProfile ? { ...cloudProfile, passwordHash } : (match ? { ...match, passwordHash } : { ...recMatch, passwordHash });
         state.currentUser = profile;
         ensureStudentRecord(profile);
+        if (!cloudProfile) {
+          await refreshLoggedInStudentFromCloud();
+        }
         logStudentActivity(profile.email, 'Logged In', 'Signed into student account');
         applyCurrentUserUnlocks();
-        saveProgress();
+        _localSaveProgress();
         closeSigninModal();
         const nextPayLogin = state.pendingPaymentAfterAuth;
         state.pendingPaymentAfterAuth = null;
@@ -8246,6 +8249,7 @@ Please unlock it for me.`);
             mergeCloudStudentRecords({ [email]: _normalizeCloudStudentRow(data.studentRecord) });
             applyCurrentUserUnlocks();
             _localSaveProgress();
+            if (state.screen !== 'quiz') render();
           }
           return;
         }
@@ -8282,6 +8286,7 @@ Please unlock it for me.`);
           mergeCloudStudentRecords({ [email]: cloudRec });
           applyCurrentUserUnlocks();
           _localSaveProgress();
+          if (state.screen !== 'quiz') render();
         }
       } catch (err) {}
     }
