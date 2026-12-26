@@ -206,6 +206,24 @@
       <div id="auth-onetime-banner" class="hidden mb-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-3 py-2 text-xs font-semibold"></div>
       <div id="auth-error" class="hidden mb-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 px-3 py-2 text-xs font-medium"></div>
 
+      <!-- Continue with Google OAuth -->
+      <div id="auth-google-wrap" class="mb-3">
+        <button id="google-signin-btn" type="button" class="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 text-sm font-semibold shadow-2xs flex items-center justify-center gap-2.5 transition">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+          </svg>
+          <span id="google-signin-btn-label">Continue with Google</span>
+        </button>
+        <div class="flex items-center gap-2 mt-3">
+          <div class="h-px bg-slate-200 flex-1"></div>
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">or with email</span>
+          <div class="h-px bg-slate-200 flex-1"></div>
+        </div>
+      </div>
+
       <!-- Registration-Only Fields -->
       <div id="auth-register-fields" class="hidden space-y-2.5 mb-3 max-h-[46vh] overflow-y-auto pr-1">
         <div class="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
@@ -1919,6 +1937,7 @@
         if (resetFieldsEl) resetFieldsEl.classList.add('hidden');
         if (pwLabelEl) pwLabelEl.textContent = 'Password *';
         if (forgotBtnEl) forgotBtnEl.classList.add('hidden');
+        const gwReg = document.getElementById('auth-google-wrap'); if (gwReg && !state.currentUser) gwReg.classList.remove('hidden');
         signinSaveBtnEl.textContent = 'Create Account';
       } else if (mode === 'reset') {
         authModeLoginBtn.className = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
@@ -1929,6 +1948,7 @@
         if (resetFieldsEl) resetFieldsEl.classList.remove('hidden');
         if (pwLabelEl) pwLabelEl.textContent = 'New Password *';
         if (forgotBtnEl) forgotBtnEl.classList.add('hidden');
+        const gwRes = document.getElementById('auth-google-wrap'); if (gwRes) gwRes.classList.add('hidden');
         signinSaveBtnEl.textContent = 'Verify & Reset Password';
       } else {
         authModeLoginBtn.className = 'py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition';
@@ -1939,6 +1959,7 @@
         if (resetFieldsEl) resetFieldsEl.classList.add('hidden');
         if (pwLabelEl) pwLabelEl.textContent = 'Password *';
         if (forgotBtnEl) forgotBtnEl.classList.remove('hidden');
+        const gwLog = document.getElementById('auth-google-wrap'); if (gwLog && !state.currentUser) gwLog.classList.remove('hidden');
         signinSaveBtnEl.textContent = 'Login';
       }
     }
@@ -1958,12 +1979,15 @@
       studentPasswordInputEl.value = '';
       state.regPhotoTemp = '';
       regAvatarPreviewEl.innerHTML = 'Photo';
+      const googleWrapEl = document.getElementById('auth-google-wrap');
       if (state.currentUser) {
         studentLogoutBtnEl.classList.remove('hidden');
         loggedInPhotoBoxEl.classList.remove('hidden');
+        if (googleWrapEl) googleWrapEl.classList.add('hidden');
       } else {
         studentLogoutBtnEl.classList.add('hidden');
         loggedInPhotoBoxEl.classList.add('hidden');
+        if (googleWrapEl && initialMode !== 'reset') googleWrapEl.classList.remove('hidden');
       }
       signinModalEl.classList.remove('hidden');
       signinModalEl.classList.add('flex');
@@ -2142,7 +2166,211 @@
       }
     }
 
+    function startGoogleSignIn() {
+      const btn = document.getElementById('google-signin-btn');
+      const lbl = document.getElementById('google-signin-btn-label');
+      if (btn) btn.disabled = true;
+      if (lbl) lbl.textContent = 'Redirecting to Google...';
+      try {
+        if (state.pendingPaymentAfterAuth) {
+          sessionStorage.setItem('gsp_oauth_pending_payment', JSON.stringify(state.pendingPaymentAfterAuth));
+        } else {
+          sessionStorage.removeItem('gsp_oauth_pending_payment');
+        }
+      } catch (e) {}
+      const redirectTo = window.location.origin + window.location.pathname;
+      const authUrl = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}&prompt=select_account`;
+      window.location.href = authUrl;
+    }
+
+    const _googleSigninBtnEl = document.getElementById('google-signin-btn');
+    if (_googleSigninBtnEl) {
+      _googleSigninBtnEl.addEventListener('click', startGoogleSignIn);
+    }
+
+    async function handleGoogleOAuthCallback() {
+      const rawHash = window.location.hash || '';
+      if (!rawHash || (!rawHash.includes('access_token=') && !rawHash.includes('error_description=') && !rawHash.includes('error='))) {
+        return;
+      }
+      const params = new URLSearchParams(rawHash.replace(/^#/, ''));
+      const cleanUrl = window.location.pathname + window.location.search;
+      try {
+        window.history.replaceState(null, '', cleanUrl);
+      } catch (e) {}
+
+      const oauthErr = params.get('error_description') || params.get('error');
+      if (oauthErr) {
+        state.toastMessage = 'Google sign-in was cancelled. You can try again anytime.';
+        render();
+        return;
+      }
+
+      const accessToken = params.get('access_token');
+      if (!accessToken) return;
+
+      try {
+        state.toastMessage = 'Completing Google sign-in...';
+        render();
+
+        const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+          method: 'GET',
+          headers: {
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${accessToken}`
+          }
+        });
+        if (!userRes.ok) {
+          state.toastMessage = 'Google sign-in expired. Please click Continue with Google again.';
+          render();
+          return;
+        }
+        const gUser = await userRes.json();
+        const email = String(gUser.email || '').trim().toLowerCase();
+        if (!email || !email.includes('@')) {
+          state.toastMessage = 'Google account did not share a verified email address.';
+          render();
+          return;
+        }
+        const meta = gUser.user_metadata || {};
+        const fullName = String(meta.full_name || meta.name || email.split('@')[0]).trim();
+        const avatarUrl = String(meta.avatar_url || meta.picture || '').trim();
+
+        try { sessionStorage.setItem('gsp_google_access_token', accessToken); } catch (e) {}
+
+        // 1. Check local accounts / studentRecords first (exact verified email match)
+        let localRec = typeof findStudentRecordByEmail === 'function' ? findStudentRecordByEmail(email) : (state.studentRecords[email] || null);
+        const localAcc = (state.accounts || []).find(a => String(a.email || '').trim().toLowerCase() === email) || null;
+        let cloudRec = null;
+
+        // 2. If not cached locally, try fetching the student's existing cloud record with verified Google JWT
+        if (!localRec) {
+          try {
+            const restRes = await fetch(`${SUPABASE_URL}/rest/v1/students?email=eq.${encodeURIComponent(email)}&select=data,email`, {
+              method: 'GET',
+              headers: {
+                'apikey': SUPABASE_KEY,
+                'Authorization': `Bearer ${accessToken}`
+              }
+            });
+            if (restRes.ok) {
+              const rows = await restRes.json().catch(() => []);
+              if (Array.isArray(rows) && rows.length > 0 && rows[0]) {
+                const candidate = rows[0].data && typeof rows[0].data === 'object' ? rows[0].data : rows[0];
+                if (candidate && typeof candidate === 'object') cloudRec = candidate;
+              }
+            }
+          } catch (e) {}
+        }
+        if (!localRec && !cloudRec) {
+          try {
+            const fnRes = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
+              method: 'POST',
+              headers: {
+                'apikey': SUPABASE_KEY,
+                'Authorization': `Bearer ${accessToken}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ action: 'student_google_login', email, name: fullName, avatar: avatarUrl })
+            });
+            if (fnRes.ok) {
+              const fnData = await fnRes.json().catch(() => ({}));
+              if (fnData && fnData.studentRecord && typeof fnData.studentRecord === 'object') {
+                cloudRec = fnData.studentRecord;
+              }
+            }
+          } catch (e) {}
+        }
+
+        const existingRec = cloudRec || localRec || localAcc;
+        let isNewStudent = false;
+
+        if (existingRec) {
+          if (cloudRec && typeof mergeCloudStudentRecords === 'function') {
+            mergeCloudStudentRecords({ [email]: cloudRec });
+          }
+          const mergedRec = (typeof findStudentRecordByEmail === 'function' ? findStudentRecordByEmail(email) : state.studentRecords[email]) || existingRec;
+          if (mergedRec.bestScores && typeof mergedRec.bestScores === 'object') {
+            state.bestScores = { ...state.bestScores, ...mergedRec.bestScores };
+          }
+          const profile = {
+            ...mergedRec,
+            email,
+            name: mergedRec.name || fullName,
+            photo: mergedRec.photo || avatarUrl,
+            authProvider: 'google'
+          };
+          const accIdx = state.accounts.findIndex(a => String(a.email || '').trim().toLowerCase() === email);
+          if (accIdx >= 0) state.accounts[accIdx] = { ...state.accounts[accIdx], ...profile };
+          else state.accounts.push(profile);
+          state.currentUser = profile;
+          ensureStudentRecord(profile);
+          logStudentActivity(email, 'Logged In', 'Signed in with Google');
+        } else {
+          isNewStudent = true;
+          const newAcc = {
+            name: fullName,
+            email,
+            passwordHash: '',
+            phone: '',
+            aadhaar: '',
+            college: '',
+            university: '',
+            location: '',
+            interests: [],
+            photo: avatarUrl,
+            authProvider: 'google'
+          };
+          state.accounts.push(newAcc);
+          state.currentUser = { ...newAcc };
+          ensureStudentRecord(newAcc);
+          pushTeacherAlert('New Student Registered (Google)', `${fullName} (${email}) signed up with Google.`);
+        }
+
+        applyCurrentUserUnlocks();
+        _localSaveProgress();
+        if (isNewStudent) {
+          syncRankingToCloud({
+            name: state.currentUser.name,
+            email,
+            college: state.currentUser.college || '',
+            studentRecord: state.studentRecords[email]
+          });
+        }
+        closeSigninModal();
+
+        let pendingPay = null;
+        try {
+          const rawPay = sessionStorage.getItem('gsp_oauth_pending_payment');
+          if (rawPay) {
+            pendingPay = JSON.parse(rawPay);
+            sessionStorage.removeItem('gsp_oauth_pending_payment');
+          }
+        } catch (e) {}
+
+        state.toastMessage = isNewStudent
+          ? `Welcome, ${state.currentUser.name}! Signed in with Google.`
+          : `Welcome back, ${state.currentUser.name}! Signed in with Google.`;
+        render();
+
+        if (pendingPay && pendingPay.itemId) {
+          setTimeout(() => openPaymentModal(pendingPay.itemId, pendingPay.kind || 'test'), 120);
+        }
+      } catch (err) {
+        state.toastMessage = 'Could not complete Google sign-in. Please check your connection and try again.';
+        render();
+      }
+    }
+
     function logoutStudent() {
+      const gToken = (() => { try { return sessionStorage.getItem('gsp_google_access_token'); } catch (e) { return null; } })();
+      if (gToken) {
+        try { sessionStorage.removeItem('gsp_google_access_token'); } catch (e) {}
+        fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${gToken}` }
+        }).catch(() => {});
+      }
       state.currentUser = null;
       applyCurrentUserUnlocks();
       saveProgress();
@@ -9259,6 +9487,7 @@
     }
     if (state.screen === 'quiz') startTimer();
     loadFromSupabase();
+    handleGoogleOAuthCallback();
   </script>
 
 <footer id="gsp-legal-footer" class="max-w-6xl mx-auto px-4 pt-6 pb-20 text-center text-xs text-slate-500 border-t border-slate-200/80 mt-8">
