@@ -1413,12 +1413,19 @@
       return rec;
     }
 
+    function _hasUnlockedId(list, id) {
+      if (!Array.isArray(list) || id === undefined || id === null) return false;
+      const target = String(id).trim();
+      if (!target) return false;
+      return list.some(x => String(x || '').trim() === target);
+    }
+
     function isTestUnlockedForCurrentUser(test) {
       if (!test) return false;
       if (Number(test.price) === 0) return true;
       if (state.currentUser && state.currentUser.email) {
         const rec = findStudentRecordByEmail(state.currentUser.email);
-        if (rec && Array.isArray(rec.unlockedTestIds) && rec.unlockedTestIds.includes(test.id)) return true;
+        if (rec && _hasUnlockedId(rec.unlockedTestIds, test.id)) return true;
       }
       return Boolean(test.unlocked);
     }
@@ -1428,7 +1435,7 @@
       const rec = emailKey ? findStudentRecordByEmail(emailKey) : null;
       tests.forEach(t => {
         if (Number(t.price) === 0) t.unlocked = true;
-        else if (rec && Array.isArray(rec.unlockedTestIds)) t.unlocked = rec.unlockedTestIds.includes(t.id);
+        else if (rec && Array.isArray(rec.unlockedTestIds)) t.unlocked = _hasUnlockedId(rec.unlockedTestIds, t.id);
         else if (emailKey) t.unlocked = false;
       });
     }
@@ -3024,9 +3031,8 @@
       }
       state.toastMessage = `Payment verified (${paymentId})! "${item.title}" is now unlocked.`;
       closePaymentModal();
-      render();
+      focusUnlockedTestView(item, kind, state.lastUnlockedNavCtx || null);
       triggerPurchaseSparkleBurst(item.title || 'Test');
-      showRefreshReminderPopup('post_purchase');
     }
 
     const PENDING_RZP_ORDER_KEY = 'gsp_pending_razorpay_order_v1';
@@ -3159,17 +3165,81 @@ Please unlock it for me.`);
       }
     }
 
+    function focusUnlockedTestView(item, kind = 'test', navCtx = null) {
+      if (kind === 'test' && item) {
+        state.screen = 'catalog';
+        state.dashboardTab = 'tests';
+        const ctx = navCtx || {};
+        const cat = ctx.categoryFilter || item.category || '';
+        if (cat && ['CET', 'NEET', 'JEE Main', 'GPAT'].includes(cat)) {
+          state.categoryFilter = cat;
+        }
+        if (state.categoryFilter === 'CET') {
+          if (ctx.cetSubFilter) state.cetSubFilter = ctx.cetSubFilter;
+          else if (item.subType) state.cetSubFilter = item.subType === 'Mathematics' ? 'Maths' : item.subType;
+          if (ctx.cetStdFilter) state.cetStdFilter = ctx.cetStdFilter;
+          else if (typeof item.description === 'string') {
+            if (/std\.?\s*xi\b/i.test(item.description) && !/std\.?\s*xii\b/i.test(item.description)) state.cetStdFilter = 'Std. XI';
+            else if (/std\.?\s*xii\b/i.test(item.description)) state.cetStdFilter = 'Std. XII';
+          }
+        } else if (state.categoryFilter === 'JEE Main') {
+          if (ctx.jeeSubFilter) state.jeeSubFilter = ctx.jeeSubFilter;
+          else if (item.subType) state.jeeSubFilter = item.subType === 'Mathematics' ? 'Maths' : item.subType;
+        } else if (state.categoryFilter === 'GPAT') {
+          if (ctx.gpatSubFilter) state.gpatSubFilter = ctx.gpatSubFilter;
+        }
+        if (typeof ctx.testSearch === 'string') state.testSearch = ctx.testSearch;
+      }
+      render();
+      if (kind === 'test' && item && item.id) {
+        const targetId = String(item.id);
+        setTimeout(() => {
+          const trigger = Array.from(document.querySelectorAll('[data-id]')).find(el => String(el.dataset.id) === targetId);
+          const card = trigger ? (trigger.closest('article, .rounded-2xl, .rounded-xl') || trigger) : null;
+          if (card) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            card.classList.add('ring-4', 'ring-emerald-400', 'ring-offset-2', 'transition');
+            setTimeout(() => card.classList.remove('ring-4', 'ring-emerald-400', 'ring-offset-2'), 5000);
+          }
+        }, 120);
+      }
+    }
+
     let _pendingVerifyCheckRunning = false;
+    async function pollCloudForWebhookUnlock(pending, maxAttempts = 6) {
+      if (!pending || !pending.itemId) return false;
+      const emailKey = String(pending.studentEmail || '').trim().toLowerCase();
+      for (let i = 0; i < maxAttempts; i++) {
+        if (typeof refreshLoggedInStudentFromCloud === 'function') {
+          await refreshLoggedInStudentFromCloud();
+        }
+        const rec = emailKey ? (typeof findStudentRecordByEmail === 'function' ? findStudentRecordByEmail(emailKey) : state.studentRecords[emailKey]) : null;
+        if (rec && _hasUnlockedId(rec.unlockedTestIds, pending.itemId)) {
+          applyCurrentUserUnlocks();
+          clearPendingRazorpayOrder();
+          hidePaymentVerifyOverlay();
+          const matchedItem = (pending.kind === 'event' ? state.paidEvents : tests).find(t => String(t.id) === String(pending.itemId)) || { id: pending.itemId, title: pending.title || pending.itemId };
+          state.toastMessage = `Payment confirmed! "${matchedItem.title}" is now unlocked.`;
+          focusUnlockedTestView(matchedItem, pending.kind || 'test', pending.navCtx || null);
+          triggerPurchaseSparkleBurst(matchedItem.title || 'Test');
+          return true;
+        }
+        if (i < maxAttempts - 1) await new Promise(r => setTimeout(r, 2000));
+      }
+      return false;
+    }
+
     async function checkPendingRazorpayOrder(autoTrigger = true) {
       if (_pendingVerifyCheckRunning) return;
       const pending = loadPendingRazorpayOrder();
       if (!pending) return;
 
-      // If this test is already unlocked for the student, clear the pending marker quietly
       const emailKey = String(pending.studentEmail || '').trim().toLowerCase();
       const rec = emailKey ? (typeof findStudentRecordByEmail === 'function' ? findStudentRecordByEmail(emailKey) : state.studentRecords[emailKey]) : null;
-      if (rec && Array.isArray(rec.unlockedTestIds) && rec.unlockedTestIds.includes(pending.itemId)) {
+      if (rec && _hasUnlockedId(rec.unlockedTestIds, pending.itemId)) {
         clearPendingRazorpayOrder();
+        const matchedItem = (pending.kind === 'event' ? state.paidEvents : tests).find(t => String(t.id) === String(pending.itemId));
+        if (matchedItem) focusUnlockedTestView(matchedItem, pending.kind || 'test', pending.navCtx || null);
         return;
       }
 
@@ -3183,17 +3253,20 @@ Please unlock it for me.`);
         return;
       }
 
-      // Browser returned without paymentId/signature (e.g. mobile UPI app reload)
+      // Poll Supabase in case Razorpay webhook already unlocked the test server-side
+      if (state.currentUser && state.currentUser.passwordHash) {
+        _pendingVerifyCheckRunning = true;
+        try {
+          const unlockedByWebhook = await pollCloudForWebhookUnlock(pending, autoTrigger ? 5 : 3);
+          if (unlockedByWebhook) return;
+        } finally {
+          _pendingVerifyCheckRunning = false;
+        }
+      }
+
       if (!autoTrigger) {
         const supSubject = encodeURIComponent(`Pending Payment Check: ${pending.title || pending.itemId} (${pending.orderId})`);
-        const supBody = encodeURIComponent(`Hi Galati Se Professor,
-
-I started UPI payment for "${pending.title || pending.itemId}" and my browser reloaded.
-
-Student Email: ${pending.studentEmail}
-Order ID: ${pending.orderId}
-
-If the payment was debited, please unlock the test for me.`);
+        const supBody = encodeURIComponent(`Hi Galati Se Professor,\n\nI started UPI payment for "${pending.title || pending.itemId}" and my browser reloaded.\n\nStudent Email: ${pending.studentEmail}\nOrder ID: ${pending.orderId}\n\nIf the payment was debited, please unlock the test for me.`);
         showPaymentVerifyOverlay({
           isError: true,
           hideRetry: true,
@@ -3219,7 +3292,7 @@ If the payment was debited, please unlock the test for me.`);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
           const p = loadPendingRazorpayOrder();
-          if (p && p.paymentId && p.signature) checkPendingRazorpayOrder(true);
+          if (p) checkPendingRazorpayOrder(true);
         }
       });
     })();
@@ -3262,14 +3335,24 @@ If the payment was debited, please unlock the test for me.`);
           throw new Error(orderData.error || `Order setup failed (HTTP ${orderRes.status})`);
         }
 
+        const navCtx = {
+          categoryFilter: state.categoryFilter,
+          cetSubFilter: state.cetSubFilter,
+          cetStdFilter: state.cetStdFilter,
+          jeeSubFilter: state.jeeSubFilter,
+          gpatSubFilter: state.gpatSubFilter,
+          testSearch: state.testSearch || ''
+        };
+        state.lastUnlockedNavCtx = navCtx;
         const pendingEntry = {
           orderId: orderData.order_id,
-          itemId: item.id,
+          itemId: String(item.id),
           kind,
           title: item.title,
           amountInr: payableAmount,
           studentEmail,
           studentName,
+          navCtx,
           paymentId: '',
           signature: ''
         };
@@ -3299,10 +3382,12 @@ If the payment was debited, please unlock the test for me.`);
           },
           modal: {
             ondismiss: function() {
-              const cur = loadPendingRazorpayOrder();
-              if (!cur || !cur.paymentId) clearPendingRazorpayOrder();
               modalConfirmBtnEl.disabled = false;
               modalConfirmBtnEl.textContent = `Pay ₹${payableAmount} & Unlock`;
+              const cur = loadPendingRazorpayOrder();
+              if (cur && !cur.paymentId) {
+                setTimeout(() => checkPendingRazorpayOrder(true), 1500);
+              }
             }
           }
         });
@@ -8374,13 +8459,13 @@ If the payment was debited, please unlock the test for me.`);
         if (!localRec) {
           state.studentRecords[key] = {
             ...cloudRec,
-            unlockedTestIds: Array.isArray(cloudRec.unlockedTestIds) ? Array.from(new Set(cloudRec.unlockedTestIds)) : [],
+            unlockedTestIds: Array.isArray(cloudRec.unlockedTestIds) ? Array.from(new Set(cloudRec.unlockedTestIds.map(x => String(x || '').trim()).filter(Boolean))) : [],
             paymentHistory: mergeUniquePayments([], cloudRec.paymentHistory),
             attempts: mergeUniqueAttempts([], cloudRec.attempts),
             activityLog: mergeUniqueActivity([], cloudRec.activityLog)
           };
         } else {
-          const unlocked = Array.from(new Set([...(localRec.unlockedTestIds || []), ...(cloudRec.unlockedTestIds || [])]));
+          const unlocked = Array.from(new Set([...(localRec.unlockedTestIds || []), ...(cloudRec.unlockedTestIds || [])].map(x => String(x || '').trim()).filter(Boolean)));
           const attempts = mergeUniqueAttempts(localRec.attempts, cloudRec.attempts);
           const payments = mergeUniquePayments(localRec.paymentHistory, cloudRec.paymentHistory);
           const activity = mergeUniqueActivity(localRec.activityLog, cloudRec.activityLog);
