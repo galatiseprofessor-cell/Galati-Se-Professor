@@ -114,7 +114,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 105 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 106 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -7353,7 +7353,7 @@
               : `<div class="w-11 h-11 rounded-xl bg-[#0B192C] text-amber-300 flex items-center justify-center text-base font-extrabold shrink-0">${escapeAttr((rec.name || 'S')[0].toUpperCase())}</div>`;
             const emailKey = (rec.email || rec.loginId || '').toLowerCase();
             const safeKey = emailKey.replace(/[^a-z0-9]/g, '_');
-            const lockedPaidTests = tests.filter(t => Number(t.price) > 0 && !(rec.unlockedTestIds || []).includes(t.id));
+            const lockedPaidTests = tests.filter(t => Number(t.price) > 0 && !(rec.unlockedTestIds || []).includes(t.id)).sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
             return `
               <div class="border-b border-slate-100 last:border-0 p-4 sm:p-5 space-y-3">
                 <div class="flex flex-wrap items-start justify-between gap-3">
@@ -8970,7 +8970,19 @@ create policy "Allow public presence select"
       totalRevenueAll = capturedList.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
       const ledgerRowsHtml = ledgerList.length === 0
         ? '<tr><td colspan="5" class="py-5 px-4 text-center text-xs text-slate-500">No Razorpay payment records loaded yet. Click "Fetch Live Razorpay" to pull directly from Razorpay.</td></tr>'
-        : ledgerList.map(tx => `
+        : ledgerList.map(tx => {
+            const txEmail = String(tx.email || '').trim().toLowerCase();
+            const normItem = String(tx.item || '').replace(/^\[Event\]\s*/i, '').trim().toLowerCase();
+            const matchedTest = tests.find(tt => (tx.testId && String(tt.id) === String(tx.testId)) || String(tt.title || '').trim().toLowerCase() === normItem);
+            const rec = txEmail ? (typeof findStudentRecordByEmail === 'function' ? findStudentRecordByEmail(txEmail) : state.studentRecords[txEmail]) : null;
+            const isUnlocked = Boolean(matchedTest && rec && Array.isArray(rec.unlockedTestIds) && rec.unlockedTestIds.includes(matchedTest.id));
+            const isCaptured = String(tx.status || '').toLowerCase() === 'captured' || String(tx.status || '').toLowerCase() === 'paid';
+            const unlockCellHtml = matchedTest && txEmail && isCaptured
+              ? (isUnlocked
+                  ? '<span class="ml-1.5 inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">✓ Unlocked</span>'
+                  : `<button type="button" data-action="teacher-quick-unlock-payment" data-email="${escapeAttr(txEmail)}" data-testid="${escapeAttr(matchedTest.id)}" data-payid="${escapeAttr(tx.id || '')}" class="ml-1.5 inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer">Unlock Now</button>`)
+              : '';
+            return `
             <tr class="border-b border-slate-100 last:border-0 text-xs">
               <td class="py-2.5 px-4 text-slate-500 whitespace-nowrap">${tx.at ? new Date(tx.at).toLocaleString() : '—'}</td>
               <td class="py-2.5 px-4">
@@ -8982,9 +8994,11 @@ create policy "Allow public presence select"
               <td class="py-2.5 px-4">
                 <span class="font-mono text-[11px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded">${escapeAttr(tx.id)}</span>
                 <span class="ml-1 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${tx.status === 'failed' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-800'}">${escapeAttr(tx.status)}</span>
+                ${unlockCellHtml}
               </td>
             </tr>
-          `).join('');
+          `;
+          }).join('');
 
       return `
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
@@ -10953,6 +10967,37 @@ create policy "Allow public presence select"
         const rec = state.studentRecords[btn.dataset.email];
         const a = rec && rec.attempts ? rec.attempts[Number(btn.dataset.index)] : null;
         if (a) openAnswerSheetModal(a);
+      }
+      if (action === 'teacher-quick-unlock-payment') {
+        const emailKey = String(btn.dataset.email || '').trim().toLowerCase();
+        const selectedTestId = String(btn.dataset.testid || '').trim();
+        const payId = String(btn.dataset.payid || '').trim();
+        const rec = ensureTeacherStudentRecord(emailKey);
+        if (!rec || !selectedTestId) {
+          state.toastMessage = 'Could not locate student record or test ID. Tap Refresh Cloud and try again.';
+          render();
+          return;
+        }
+        const tObj = tests.find(tt => String(tt.id) === selectedTestId);
+        if (!Array.isArray(rec.unlockedTestIds)) rec.unlockedTestIds = [];
+        if (!rec.unlockedTestIds.includes(selectedTestId)) {
+          rec.unlockedTestIds.push(selectedTestId);
+        }
+        const testTitleLabel = tObj ? tObj.title : selectedTestId;
+        if (!Array.isArray(rec.paymentHistory)) rec.paymentHistory = [];
+        rec.paymentHistory.unshift({
+          testId: selectedTestId,
+          testTitle: testTitleLabel,
+          amount: 0,
+          codeUsed: 'TEACHER-UNLOCK',
+          unlockedAt: new Date().toISOString()
+        });
+        logStudentActivity(emailKey, 'Unlocked by Teacher', `${testTitleLabel}${payId ? ` (ref ${payId})` : ''}`);
+        _localSaveProgress();
+        if (typeof syncStudentsToCloud === 'function') syncStudentsToCloud();
+        state.toastMessage = `Unlocked "${testTitleLabel}" for ${rec.name || emailKey} ✓`;
+        render();
+        return;
       }
       if (action === 'teacher-unlock-student-test') {
         const emailKey = String(btn.dataset.email || '').trim().toLowerCase();
