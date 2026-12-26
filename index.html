@@ -3254,7 +3254,7 @@ Please unlock it for me.`);
       }
 
       // Poll Supabase in case Razorpay webhook already unlocked the test server-side
-      if (state.currentUser && state.currentUser.passwordHash) {
+      if (state.currentUser && state.currentUser.email) {
         _pendingVerifyCheckRunning = true;
         try {
           const unlockedByWebhook = await pollCloudForWebhookUnlock(pending, autoTrigger ? 5 : 3);
@@ -8212,19 +8212,74 @@ Please unlock it for me.`);
       }
     }
 
+    function _normalizeCloudStudentRow(row) {
+      if (!row || typeof row !== 'object') return null;
+      const src = (row.data && typeof row.data === 'object') ? row.data : row;
+      return {
+        ...src,
+        email: String(src.email || row.email || '').trim().toLowerCase(),
+        unlockedTestIds: Array.isArray(src.unlockedTestIds) ? src.unlockedTestIds
+          : (Array.isArray(src.unlocked_test_ids) ? src.unlocked_test_ids : []),
+        bestScores: (src.bestScores && typeof src.bestScores === 'object') ? src.bestScores
+          : ((src.best_scores && typeof src.best_scores === 'object') ? src.best_scores : {}),
+        paymentHistory: Array.isArray(src.paymentHistory) ? src.paymentHistory
+          : (Array.isArray(src.payment_history) ? src.payment_history : []),
+        activityLog: Array.isArray(src.activityLog) ? src.activityLog
+          : (Array.isArray(src.activity_log) ? src.activity_log : []),
+        attempts: Array.isArray(src.attempts) ? src.attempts : []
+      };
+    }
+
     async function refreshLoggedInStudentFromCloud() {
       const u = state.currentUser;
-      if (!u || !u.email || !u.passwordHash) return;
+      if (!u || !u.email) return;
       const email = u.email.toLowerCase();
       try {
-        const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
-          method: 'POST',
-          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'student_login', email, passwordHash: u.passwordHash })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.authorized && data.studentRecord) {
-          mergeCloudStudentRecords({ [email]: data.studentRecord });
+        if (u.passwordHash) {
+          const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
+            method: 'POST',
+            headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'student_login', email, passwordHash: u.passwordHash })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.authorized && data.studentRecord) {
+            mergeCloudStudentRecords({ [email]: _normalizeCloudStudentRow(data.studentRecord) });
+            applyCurrentUserUnlocks();
+            _localSaveProgress();
+          }
+          return;
+        }
+        // Google OAuth session (no passwordHash): pull latest unlocks via verified JWT
+        const gToken = (() => { try { return sessionStorage.getItem('gsp_google_access_token'); } catch (e) { return null; } })();
+        if (!gToken) return;
+        let cloudRec = null;
+        try {
+          const restRes = await fetch(`${SUPABASE_URL}/rest/v1/students?email=eq.${encodeURIComponent(email)}&select=email,name,phone,college,university,location,interests,photo,unlocked_test_ids,best_scores,attempts,payment_history,activity_log`, {
+            method: 'GET',
+            headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${gToken}` }
+          });
+          if (restRes.ok) {
+            const rows = await restRes.json().catch(() => []);
+            if (Array.isArray(rows) && rows.length > 0 && rows[0]) {
+              cloudRec = _normalizeCloudStudentRow(rows[0]);
+            }
+          }
+        } catch (e) {}
+        if (!cloudRec) {
+          try {
+            const fnRes = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
+              method: 'POST',
+              headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${gToken}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'student_google_login', email })
+            });
+            const fnData = await fnRes.json().catch(() => ({}));
+            if (fnRes.ok && fnData.studentRecord) {
+              cloudRec = _normalizeCloudStudentRow(fnData.studentRecord);
+            }
+          } catch (e) {}
+        }
+        if (cloudRec) {
+          mergeCloudStudentRecords({ [email]: cloudRec });
           applyCurrentUserUnlocks();
           _localSaveProgress();
         }
