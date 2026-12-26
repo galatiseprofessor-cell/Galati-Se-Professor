@@ -682,8 +682,29 @@
       { id: 'm-niperg-26', year: '2026', state: 'Assam', institute: 'NIPER Guwahati', type: 'National (NIPER)', exam: 'GPAT', cutoff: 'GPAT Top 1,000' }
     ];
     const ENGINEERING_STREAMS = ['Civil', 'Mechanical', 'IT', 'Computer Science', 'Electrical', 'Electronics'];
-    const GPAT_SUBTYPES = ['GPAT Main', 'Quick Test'];
-    function getGpatSubType(t) { return t && t.subType === 'Quick Test' ? 'Quick Test' : 'GPAT Main'; }
+    const GPAT_SUBTYPES = [
+      'GPAT Main Entrance',
+      'Pharmaceutical Chemistry',
+      'Pharmaceutics',
+      'Pharmacology',
+      'Pharmacognosy',
+      'Other BPharm Subjects'
+    ];
+    function getGpatSubType(t) {
+      if (!t) return 'GPAT Main Entrance';
+      if (t.subType === 'Quick Test') return 'Quick Test';
+      const rawSub = String(t.subType || '').trim();
+      if (GPAT_SUBTYPES.includes(rawSub)) return rawSub;
+      const rawSubject = String(t.subject || '').trim();
+      if (GPAT_SUBTYPES.includes(rawSubject)) return rawSubject;
+      const hay = `${rawSub} ${rawSubject} ${String(t.title || '')}`.toLowerCase();
+      if (hay.includes('pharmaceutical chem') || hay.includes('pharmchem') || hay.includes('pharm chem') || hay.includes('medicinal chem')) return 'Pharmaceutical Chemistry';
+      if (hay.includes('pharmaceutics') || hay.includes('industrial pharm') || hay.includes('biopharmaceutics') || hay.includes('physical pharm')) return 'Pharmaceutics';
+      if (hay.includes('pharmacology') || hay.includes('toxicology') || hay.includes('clinical pharm')) return 'Pharmacology';
+      if (hay.includes('pharmacognosy') || hay.includes('phytochem') || hay.includes('herbal')) return 'Pharmacognosy';
+      if (hay.includes('other bpharm') || hay.includes('other b.pharm') || hay.includes('biochem') || hay.includes('microbiol') || hay.includes('pathophys') || hay.includes('biotech') || hay.includes('jurisprudence') || hay.includes('biostat')) return 'Other BPharm Subjects';
+      return 'GPAT Main Entrance';
+    }
     const CET_SUBTYPES = ['CET Main', 'Physics', 'Chemistry', 'Biology', 'Maths'];
     function getCetSubType(t) { return (t && CET_SUBTYPES.includes(t.subType)) ? t.subType : 'CET Main'; }
     const CET_STD_OPTIONS = ['Std. XII', 'Std. XI'];
@@ -1020,7 +1041,7 @@
       stateCollegeSearch: '',
       stateColleges: [...defaultStateColleges],
       streamFilter: 'All',
-      gpatSubFilter: 'All',
+      gpatSubFilter: 'GPAT Main Entrance',
       rankingExamFilter: 'CET',
       rankingScope: 'overall',
       cetSubFilter: 'CET Main',
@@ -7511,7 +7532,7 @@ Please unlock it for me.`);
             </select>
             ${state.draftMeta.category === 'GPAT' ? `
               <select id="draft-gpat-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
-                ${GPAT_SUBTYPES.map(gs => `<option value="${gs}" ${(state.draftMeta.subType || 'GPAT Main') === gs ? 'selected' : ''}>GPAT Type: ${gs}</option>`).join('')}
+                ${[...GPAT_SUBTYPES, 'Quick Test'].map(gs => `<option value="${gs}" ${(state.draftMeta.subType || 'GPAT Main Entrance') === gs ? 'selected' : ''}>GPAT Type: ${gs}</option>`).join('')}
               </select>
             ` : state.draftMeta.category === 'CET' ? `
               <select id="draft-cet-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
@@ -7830,14 +7851,19 @@ Please unlock it for me.`);
              `).join('')}
            </div>`
         : state.categoryFilter === 'GPAT'
-          ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
-               <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">GPAT Mode:</span>
-               ${['All', ...GPAT_SUBTYPES].map(gs => `
-                 <button data-action="gpat-sub-filter" data-subtype="${escapeAttr(gs)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${state.gpatSubFilter === gs ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-                   ${gs === 'All' ? 'All GPAT Tests' : gs === 'GPAT Main' ? 'GPAT Main (Full 100 Qs)' : 'Quick Test (Short)'}
-                 </button>
-               `).join('')}
-             </div>`
+          ? (() => {
+              const activeGpat = GPAT_SUBTYPES.includes(state.gpatSubFilter) ? state.gpatSubFilter : 'GPAT Main Entrance';
+              const gpatAll = tests.filter(t => t && (t.category || '') === 'GPAT' && !t.isDailyQuick);
+              return `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
+                <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">GPAT Subjects:</span>
+                ${GPAT_SUBTYPES.map(gs => {
+                  const cnt = gpatAll.filter(t => getGpatSubType(t) === gs).length;
+                  return `<button data-action="gpat-sub-filter" data-subtype="${escapeAttr(gs)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${activeGpat === gs ? 'bg-[#0B192C] text-amber-300 shadow-sm ring-1 ring-amber-400/60' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                    ${escapeAttr(gs)} <span class="opacity-75">(${cnt})</span>
+                  </button>`;
+                }).join('')}
+              </div>`;
+            })()
           : state.categoryFilter === 'CET'
             ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
                  <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">CET Section:</span>
@@ -7990,7 +8016,7 @@ Please unlock it for me.`);
         const cat = t.category || 'Engineering';
         if (state.categoryFilter !== 'All' && cat !== state.categoryFilter) return false;
         if (state.categoryFilter === 'Engineering' && state.streamFilter !== 'All' && (t.stream || '') !== state.streamFilter) return false;
-        if (state.categoryFilter === 'GPAT' && state.gpatSubFilter !== 'All' && getGpatSubType(t) !== state.gpatSubFilter) return false;
+        if (state.categoryFilter === 'GPAT' && getGpatSubType(t) !== (GPAT_SUBTYPES.includes(state.gpatSubFilter) ? state.gpatSubFilter : 'GPAT Main Entrance')) return false;
         if (state.categoryFilter === 'CET' && getCetSubType(t) !== (CET_SUBTYPES.includes(state.cetSubFilter) ? state.cetSubFilter : 'CET Main')) return false;
         if (state.categoryFilter === 'CET' && CET_STD_SUBJECTS.includes(state.cetSubFilter) && getCetStd(t) !== (CET_STD_OPTIONS.includes(state.cetStdFilter) ? state.cetStdFilter : 'Std. XII')) return false;
         if (state.categoryFilter === 'JEE Main' && getJeeSubType(t) !== (JEE_SUBTYPES.includes(state.jeeSubFilter) ? state.jeeSubFilter : 'JEE Main')) return false;
@@ -8924,8 +8950,8 @@ Please unlock it for me.`);
         window.scrollTo(0, 0);
         render();
       }
-      if (action === 'cat-filter') { state.categoryFilter = btn.dataset.category; if (state.categoryFilter !== 'Engineering') state.streamFilter = 'All'; if (state.categoryFilter !== 'GPAT') state.gpatSubFilter = 'All'; render(); }
-      if (action === 'gpat-sub-filter') { state.gpatSubFilter = btn.dataset.subtype || 'All'; render(); }
+      if (action === 'cat-filter') { state.categoryFilter = btn.dataset.category; if (state.categoryFilter !== 'Engineering') state.streamFilter = 'All'; if (state.categoryFilter === 'GPAT' && !GPAT_SUBTYPES.includes(state.gpatSubFilter)) state.gpatSubFilter = 'GPAT Main Entrance'; render(); }
+      if (action === 'gpat-sub-filter') { state.gpatSubFilter = btn.dataset.subtype || 'GPAT Main Entrance'; render(); }
       if (action === 'cet-sub-filter') { state.cetSubFilter = btn.dataset.subtype || 'CET Main'; render(); }
       if (action === 'cet-std-filter') { state.cetStdFilter = btn.dataset.std || 'Std. XII'; render(); }
       if (action === 'jee-sub-filter') { state.jeeSubFilter = btn.dataset.subtype || 'JEE Main'; render(); }
