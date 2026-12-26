@@ -331,6 +331,28 @@
     </div>
   </div>
 
+  <!-- Visible Payment Verification & Auto-Recovery Overlay -->
+  <div id="payment-verify-overlay" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-900/70 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 text-center">
+      <div id="pv-spinner" class="mx-auto mb-3 w-11 h-11 rounded-full border-4 border-indigo-100 border-t-[#0B192C] animate-spin"></div>
+      <div id="pv-error-icon" class="hidden mx-auto mb-3 w-11 h-11 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-xl font-bold">!</div>
+      <h3 id="pv-title" class="text-base font-bold text-slate-900">Verifying your payment…</h3>
+      <p id="pv-message" class="text-xs text-slate-600 mt-1.5 leading-relaxed">Please don't close this page. Your test will unlock in a moment.</p>
+      <p id="pv-meta" class="hidden mt-2 text-[11px] font-mono bg-slate-100 text-slate-700 rounded-lg px-2.5 py-1.5 break-all"></p>
+      <div id="pv-actions" class="hidden mt-4 flex flex-col gap-2">
+        <button id="pv-retry-btn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-[#0B192C] hover:bg-[#13294B] text-amber-300 text-sm font-semibold transition">
+          Retry Verification
+        </button>
+        <a id="pv-support-link" href="mailto:galatiseprofessor@gmail.com" class="w-full py-2 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+          Email Support with Payment ID
+        </a>
+        <button id="pv-close-btn" type="button" class="w-full py-1.5 px-4 rounded-xl text-slate-500 hover:text-slate-700 text-xs font-medium">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Razorpay Automatic Payment Modal (Paid Tests & Paid Events) -->
   <div id="payment-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-6 text-center">
@@ -2987,6 +3009,9 @@
         };
         rec.paymentHistory = mergeUniquePayments([entry], rec.paymentHistory);
       }
+      applyCurrentUserUnlocks();
+      clearPendingRazorpayOrder();
+      hidePaymentVerifyOverlay();
       pushTeacherAlert('New Paid Unlock', `${studentName} (${cleanEmail}) unlocked "${item.title}" via Razorpay.`);
       _localSaveProgress();
       const syncPromise = syncRankingToCloud({ name: studentName, email: cleanEmail, college: rec ? rec.college : '', studentRecord: rec });
@@ -3004,6 +3029,201 @@
       showRefreshReminderPopup('post_purchase');
     }
 
+    const PENDING_RZP_ORDER_KEY = 'gsp_pending_razorpay_order_v1';
+
+    function savePendingRazorpayOrder(data) {
+      try {
+        if (!data || !data.orderId) return;
+        localStorage.setItem(PENDING_RZP_ORDER_KEY, JSON.stringify({ ...data, savedAt: Date.now() }));
+      } catch (e) {}
+    }
+
+    function loadPendingRazorpayOrder() {
+      try {
+        const raw = localStorage.getItem(PENDING_RZP_ORDER_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.orderId) return null;
+        // Expire stale pending entries older than 48 hours
+        if (parsed.savedAt && Date.now() - Number(parsed.savedAt) > 48 * 60 * 60 * 1000) {
+          localStorage.removeItem(PENDING_RZP_ORDER_KEY);
+          return null;
+        }
+        return parsed;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function clearPendingRazorpayOrder() {
+      try { localStorage.removeItem(PENDING_RZP_ORDER_KEY); } catch (e) {}
+    }
+
+    function showPaymentVerifyOverlay(opts = {}) {
+      const ov = document.getElementById('payment-verify-overlay');
+      const spin = document.getElementById('pv-spinner');
+      const icon = document.getElementById('pv-error-icon');
+      const title = document.getElementById('pv-title');
+      const msg = document.getElementById('pv-message');
+      const meta = document.getElementById('pv-meta');
+      const actions = document.getElementById('pv-actions');
+      const supLink = document.getElementById('pv-support-link');
+      const retryBtn = document.getElementById('pv-retry-btn');
+      if (!ov) return;
+      const isError = Boolean(opts.isError);
+      if (spin) spin.classList.toggle('hidden', isError);
+      if (icon) icon.classList.toggle('hidden', !isError);
+      if (title) title.textContent = opts.title || (isError ? 'Verification needs another try' : 'Verifying your payment…');
+      if (msg) msg.textContent = opts.message || (isError ? 'We could not finish confirming your payment yet.' : "Please don't close this page. Your test will unlock in a moment.");
+      if (meta) {
+        if (opts.meta) {
+          meta.textContent = opts.meta;
+          meta.classList.remove('hidden');
+        } else {
+          meta.classList.add('hidden');
+        }
+      }
+      if (actions) actions.classList.toggle('hidden', !isError);
+      if (retryBtn) {
+        retryBtn.classList.toggle('hidden', opts.hideRetry === true);
+        retryBtn.disabled = false;
+        retryBtn.textContent = opts.retryLabel || 'Retry Verification';
+      }
+      if (supLink && opts.supportHref) supLink.href = opts.supportHref;
+      ov.classList.remove('hidden');
+      ov.classList.add('flex');
+    }
+
+    function hidePaymentVerifyOverlay() {
+      const ov = document.getElementById('payment-verify-overlay');
+      if (!ov) return;
+      ov.classList.add('hidden');
+      ov.classList.remove('flex');
+    }
+
+    async function verifyRazorpayPayload(pending) {
+      if (!pending || !pending.orderId || !pending.paymentId || !pending.signature) return false;
+      const kind = pending.kind || 'test';
+      const item = kind === 'event'
+        ? state.paidEvents.find(e => e.id === pending.itemId)
+        : tests.find(t => t.id === pending.itemId);
+      const safeItem = item || { id: pending.itemId, title: pending.title || pending.itemId, price: Number(pending.amountInr) || 0 };
+
+      showPaymentVerifyOverlay({
+        isError: false,
+        title: 'Verifying your payment…',
+        message: `Confirming "${safeItem.title}" with Razorpay. Please keep this tab open.`
+      });
+
+      try {
+        const verifyRes = await fetch(`${SUPABASE_URL}/functions/v1/verify-payment`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            razorpay_order_id: pending.orderId,
+            razorpay_payment_id: pending.paymentId,
+            razorpay_signature: pending.signature,
+            testId: safeItem.id,
+            testTitle: safeItem.title,
+            amountInr: Number(pending.amountInr) || (kind === 'event' ? safeItem.price : getDiscountedPrice(safeItem)),
+            studentEmail: pending.studentEmail,
+            studentName: pending.studentName
+          })
+        });
+        const verifyData = await verifyRes.json().catch(() => ({}));
+        if (!verifyRes.ok || !verifyData.verified) {
+          throw new Error(verifyData.error || `Verification failed (HTTP ${verifyRes.status})`);
+        }
+        finalizeVerifiedUnlock(safeItem, kind, pending.studentEmail, pending.studentName, pending.paymentId, pending.orderId);
+        return true;
+      } catch (verErr) {
+        const supSubject = encodeURIComponent(`Unlock Help: ${safeItem.title} (${pending.paymentId})`);
+        const supBody = encodeURIComponent(`Hi Galati Se Professor,
+
+My payment was completed but did not unlock automatically.
+
+Student Email: ${pending.studentEmail}
+Test: ${safeItem.title}
+Payment ID: ${pending.paymentId}
+Order ID: ${pending.orderId}
+
+Please unlock it for me.`);
+        showPaymentVerifyOverlay({
+          isError: true,
+          title: 'Payment received — verification paused',
+          message: `We saved your payment details safely, so you will NOT be charged again. Error: ${verErr.message}. Tap Retry Verification below.`,
+          meta: `Payment ID: ${pending.paymentId} | Order: ${pending.orderId}`,
+          supportHref: `mailto:galatiseprofessor@gmail.com?subject=${supSubject}&body=${supBody}`
+        });
+        return false;
+      }
+    }
+
+    let _pendingVerifyCheckRunning = false;
+    async function checkPendingRazorpayOrder(autoTrigger = true) {
+      if (_pendingVerifyCheckRunning) return;
+      const pending = loadPendingRazorpayOrder();
+      if (!pending) return;
+
+      // If this test is already unlocked for the student, clear the pending marker quietly
+      const emailKey = String(pending.studentEmail || '').trim().toLowerCase();
+      const rec = emailKey ? (typeof findStudentRecordByEmail === 'function' ? findStudentRecordByEmail(emailKey) : state.studentRecords[emailKey]) : null;
+      if (rec && Array.isArray(rec.unlockedTestIds) && rec.unlockedTestIds.includes(pending.itemId)) {
+        clearPendingRazorpayOrder();
+        return;
+      }
+
+      if (pending.paymentId && pending.signature) {
+        _pendingVerifyCheckRunning = true;
+        try {
+          await verifyRazorpayPayload(pending);
+        } finally {
+          _pendingVerifyCheckRunning = false;
+        }
+        return;
+      }
+
+      // Browser returned without paymentId/signature (e.g. mobile UPI app reload)
+      if (!autoTrigger) {
+        const supSubject = encodeURIComponent(`Pending Payment Check: ${pending.title || pending.itemId} (${pending.orderId})`);
+        const supBody = encodeURIComponent(`Hi Galati Se Professor,
+
+I started UPI payment for "${pending.title || pending.itemId}" and my browser reloaded.
+
+Student Email: ${pending.studentEmail}
+Order ID: ${pending.orderId}
+
+If the payment was debited, please unlock the test for me.`);
+        showPaymentVerifyOverlay({
+          isError: true,
+          hideRetry: true,
+          title: 'Unfinished payment detected',
+          message: `We noticed a payment attempt for "${pending.title || pending.itemId}". If money was debited in your UPI app, email us with the Order ID below and we will unlock it right away.`,
+          meta: `Order ID: ${pending.orderId}`,
+          supportHref: `mailto:galatiseprofessor@gmail.com?subject=${supSubject}&body=${supBody}`
+        });
+      }
+    }
+
+    (function bindPaymentVerifyOverlay() {
+      const retryBtn = document.getElementById('pv-retry-btn');
+      const closeBtn = document.getElementById('pv-close-btn');
+      if (retryBtn) {
+        retryBtn.addEventListener('click', () => {
+          retryBtn.disabled = true;
+          retryBtn.textContent = 'Retrying…';
+          checkPendingRazorpayOrder(false);
+        });
+      }
+      if (closeBtn) closeBtn.addEventListener('click', hidePaymentVerifyOverlay);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          const p = loadPendingRazorpayOrder();
+          if (p && p.paymentId && p.signature) checkPendingRazorpayOrder(true);
+        }
+      });
+    })();
+
     async function confirmRazorpayPayment() {
       if (!state.pendingUnlockId) return;
       const kind = state.pendingPaymentKind || 'test';
@@ -3019,6 +3239,7 @@
         return;
       }
       const studentName = (state.currentUser && state.currentUser.name) || studentEmail.split('@')[0];
+      const payableAmount = kind === 'event' ? item.price : getDiscountedPrice(item);
       paymentErrorEl.classList.add('hidden');
 
       if (typeof Razorpay !== 'function') {
@@ -3033,13 +3254,26 @@
         const orderRes = await fetch(`${SUPABASE_URL}/functions/v1/create-order`, {
           method: 'POST',
           headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ testId: item.id, testTitle: item.title, amountInr: kind === 'event' ? item.price : getDiscountedPrice(item), studentEmail })
+          body: JSON.stringify({ testId: item.id, testTitle: item.title, amountInr: payableAmount, studentEmail })
         });
         const orderData = await orderRes.json();
         state.lastRazorpayOrderId = orderData.order_id || '';
         if (!orderRes.ok || !orderData.order_id) {
           throw new Error(orderData.error || `Order setup failed (HTTP ${orderRes.status})`);
         }
+
+        const pendingEntry = {
+          orderId: orderData.order_id,
+          itemId: item.id,
+          kind,
+          title: item.title,
+          amountInr: payableAmount,
+          studentEmail,
+          studentName,
+          paymentId: '',
+          signature: ''
+        };
+        savePendingRazorpayOrder(pendingEntry);
 
         const rzp = new Razorpay({
           key: RAZORPAY_KEY_ID,
@@ -3051,50 +3285,46 @@
           prefill: { name: studentName, email: studentEmail },
           theme: { color: '#0B192C' },
           handler: async function(response) {
-            modalConfirmBtnEl.textContent = 'Verifying Payment...';
-            try {
-              const verifyRes = await fetch(`${SUPABASE_URL}/functions/v1/verify-payment`, {
-                method: 'POST',
-                headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  razorpay_order_id: response.razorpay_order_id,
-                  razorpay_payment_id: response.razorpay_payment_id,
-                  razorpay_signature: response.razorpay_signature,
-                  testId: item.id,
-                  testTitle: item.title,
-                  amountInr: kind === 'event' ? item.price : getDiscountedPrice(item),
-                  studentEmail,
-                  studentName
-                })
-              });
-              const verifyData = await verifyRes.json();
-              if (!verifyRes.ok || !verifyData.verified) throw new Error(verifyData.error || 'Signature verification failed');
-              finalizeVerifiedUnlock(item, kind, studentEmail, studentName, response.razorpay_payment_id, response.razorpay_order_id || orderData.order_id || '');
-            } catch (verErr) {
-              modalConfirmBtnEl.disabled = false;
-              modalConfirmBtnEl.textContent = `Pay ₹${item.price} & Unlock`;
-              showPaymentError(`Payment verification failed: ${verErr.message}`);
-            }
+            const updatedPending = {
+              ...pendingEntry,
+              orderId: response.razorpay_order_id || pendingEntry.orderId,
+              paymentId: response.razorpay_payment_id || '',
+              signature: response.razorpay_signature || ''
+            };
+            savePendingRazorpayOrder(updatedPending);
+            modalConfirmBtnEl.disabled = false;
+            modalConfirmBtnEl.textContent = `Pay ₹${payableAmount} & Unlock`;
+            await verifyRazorpayPayload(updatedPending);
           },
           modal: {
             ondismiss: function() {
+              const cur = loadPendingRazorpayOrder();
+              if (!cur || !cur.paymentId) clearPendingRazorpayOrder();
               modalConfirmBtnEl.disabled = false;
-              modalConfirmBtnEl.textContent = `Pay ₹${item.price} & Unlock`;
+              modalConfirmBtnEl.textContent = `Pay ₹${payableAmount} & Unlock`;
             }
           }
         });
 
         rzp.on('payment.failed', function(resp) {
+          clearPendingRazorpayOrder();
           modalConfirmBtnEl.disabled = false;
-          modalConfirmBtnEl.textContent = `Pay ₹${item.price} & Unlock`;
-          showPaymentError(resp.error && resp.error.description ? resp.error.description : 'Payment failed.');
+          modalConfirmBtnEl.textContent = `Pay ₹${payableAmount} & Unlock`;
+          const errMsg = resp.error && resp.error.description ? resp.error.description : 'Payment failed or was cancelled.';
+          showPaymentVerifyOverlay({
+            isError: true,
+            hideRetry: true,
+            title: 'Payment not completed',
+            message: errMsg + ' If money was deducted, contact support with your Order ID.',
+            meta: `Order ID: ${orderData.order_id}`
+          });
         });
 
         closePaymentModal();
         rzp.open();
       } catch (err) {
         modalConfirmBtnEl.disabled = false;
-        modalConfirmBtnEl.textContent = `Pay ₹${item.price} & Unlock`;
+        modalConfirmBtnEl.textContent = `Pay ₹${payableAmount} & Unlock`;
         showPaymentError(`Could not start Razorpay checkout (${err.message}).`);
       }
     }
@@ -9488,6 +9718,7 @@
     if (state.screen === 'quiz') startTimer();
     loadFromSupabase();
     handleGoogleOAuthCallback();
+    setTimeout(() => checkPendingRazorpayOrder(true), 800);
   </script>
 
 <footer id="gsp-legal-footer" class="max-w-6xl mx-auto px-4 pt-6 pb-20 text-center text-xs text-slate-500 border-t border-slate-200/80 mt-8">
