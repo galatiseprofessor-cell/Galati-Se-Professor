@@ -3283,6 +3283,7 @@ If the payment was debited, please unlock the test for me.`);
           description: item.title,
           order_id: orderData.order_id,
           prefill: { name: studentName, email: studentEmail },
+          notes: { testId: String(item.id), testTitle: String(item.title || ''), studentEmail, studentName, kind },
           theme: { color: '#0B192C' },
           handler: async function(response) {
             const updatedPending = {
