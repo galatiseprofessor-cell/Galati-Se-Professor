@@ -649,6 +649,16 @@
     function getCetSubType(t) { return (t && CET_SUBTYPES.includes(t.subType)) ? t.subType : 'CET Main'; }
     const JEE_SUBTYPES = ['JEE Main', 'Physics', 'Chemistry', 'Maths'];
     function getJeeSubType(t) { return (t && JEE_SUBTYPES.includes(t.subType)) ? t.subType : 'JEE Main'; }
+    const NEET_SUBTYPES = ['NEET Main', 'Physics', 'Chemistry', 'Biology'];
+    function getNeetSubType(t) {
+      if (!t) return 'NEET Main';
+      if (NEET_SUBTYPES.includes(t.subType)) return t.subType;
+      const s = String(t.subject || t.subType || t.title || '').toLowerCase();
+      if (s.includes('bio') || s.includes('botany') || s.includes('zoology')) return 'Biology';
+      if (s.includes('phys')) return 'Physics';
+      if (s.includes('chem')) return 'Chemistry';
+      return 'NEET Main';
+    }
     const ALL_INDIA_STATES_UTS = [
       'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
       'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand',
@@ -968,6 +978,7 @@
       rankingScope: 'overall',
       cetSubFilter: 'CET Main',
       jeeSubFilter: 'JEE Main',
+      neetSubFilter: 'NEET Main',
       lastChallengeOutcome: null,
       liveRazorpayPayments: [],
       expandedSavedQuizKey: null,
@@ -4283,6 +4294,11 @@
         const p = pickFrom(s) || pickFrom(subj) || pickFrom(title);
         return (p && p !== 'Biology') ? p : 'JEE Main';
       }
+      if (cat === 'NEET') {
+        if (typeof NEET_SUBTYPES !== 'undefined' && NEET_SUBTYPES.includes(rawSubType)) return rawSubType;
+        const p = pickFrom(s) || pickFrom(subj) || pickFrom(title);
+        return (p && p !== 'Maths') ? p : 'NEET Main';
+      }
       if (cat === 'GPAT') {
         return s.includes('quick') ? 'Quick Test' : 'GPAT Main';
       }
@@ -4635,6 +4651,7 @@
       const gpatSubEl = document.getElementById('draft-gpat-sub');
       const cetSubEl = document.getElementById('draft-cet-sub');
       const jeeSubEl = document.getElementById('draft-jee-sub');
+      const neetSubEl = document.getElementById('draft-neet-sub');
       const subjectEl = document.getElementById('draft-subject');
       const priceEl = document.getElementById('draft-price');
       const discEl = document.getElementById('draft-discount');
@@ -4649,6 +4666,7 @@
       if (gpatSubEl) state.draftMeta.subType = gpatSubEl.value;
       if (cetSubEl) state.draftMeta.subType = cetSubEl.value;
       if (jeeSubEl) state.draftMeta.subType = jeeSubEl.value;
+      if (neetSubEl) state.draftMeta.subType = neetSubEl.value;
       if (subjectEl) state.draftMeta.subject = subjectEl.value;
       if (priceEl) state.draftMeta.price = priceEl.value;
       if (discEl) state.draftMeta.discountPct = discEl.value;
@@ -4685,6 +4703,8 @@
           ? (CET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'CET Main')
           : category === 'JEE Main'
             ? (JEE_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'JEE Main')
+            : category === 'NEET'
+              ? (NEET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'NEET Main')
             : '';
       const subject = state.draftMeta.subject.trim();
       const price = Math.max(0, Number(state.draftMeta.price) || 0);
@@ -9433,6 +9453,10 @@ create policy "Allow public presence select"
               <select id="draft-jee-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
                 ${JEE_SUBTYPES.map(js => `<option value="${js}" ${(JEE_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'JEE Main') === js ? 'selected' : ''}>JEE Section: ${js}</option>`).join('')}
               </select>
+            ` : state.draftMeta.category === 'NEET' ? `
+              <select id="draft-neet-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
+                ${NEET_SUBTYPES.map(ns => `<option value="${ns}" ${(NEET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'NEET Main') === ns ? 'selected' : ''}>NEET Section: ${ns}</option>`).join('')}
+              </select>
             ` : `
               <select id="draft-stream" ${state.draftMeta.category === 'Engineering' ? '' : 'disabled'} class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm ${state.draftMeta.category === 'Engineering' ? '' : 'opacity-50'}">
                 ${ENGINEERING_STREAMS.map(st => `<option value="${st}" ${state.draftMeta.stream === st ? 'selected' : ''}>Stream: ${st}</option>`).join('')}
@@ -9807,7 +9831,16 @@ create policy "Allow public presence select"
                      </button>
                    `).join('')}
                  </div>`
-              : '';
+              : state.categoryFilter === 'NEET'
+                ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
+                     <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">NEET:</span>
+                     ${NEET_SUBTYPES.map(ns => `
+                       <button data-action="neet-sub-filter" data-subtype="${escapeAttr(ns)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${state.neetSubFilter === ns ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                         ${ns}
+                       </button>
+                     `).join('')}
+                   </div>`
+                : '';
 
       const todayIso = new Date().toISOString().slice(0, 10);
       const _testRecency = (t) => {
@@ -9918,6 +9951,7 @@ create policy "Allow public presence select"
         if (state.categoryFilter === 'GPAT' && state.gpatSubFilter !== 'All' && getGpatSubType(t) !== state.gpatSubFilter) return false;
         if (state.categoryFilter === 'CET' && getCetSubType(t) !== (CET_SUBTYPES.includes(state.cetSubFilter) ? state.cetSubFilter : 'CET Main')) return false;
         if (state.categoryFilter === 'JEE Main' && getJeeSubType(t) !== (JEE_SUBTYPES.includes(state.jeeSubFilter) ? state.jeeSubFilter : 'JEE Main')) return false;
+        if (state.categoryFilter === 'NEET' && getNeetSubType(t) !== (NEET_SUBTYPES.includes(state.neetSubFilter) ? state.neetSubFilter : 'NEET Main')) return false;
         if (searchQ) {
           const hay = `${t.title} ${t.subject} ${t.category || ''} ${t.stream || ''}`.toLowerCase();
           if (!hay.includes(searchQ)) return false;
@@ -10860,6 +10894,7 @@ create policy "Allow public presence select"
       if (action === 'gpat-sub-filter') { state.gpatSubFilter = btn.dataset.subtype || 'All'; render(); }
       if (action === 'cet-sub-filter') { state.cetSubFilter = btn.dataset.subtype || 'CET Main'; render(); }
       if (action === 'jee-sub-filter') { state.jeeSubFilter = btn.dataset.subtype || 'JEE Main'; render(); }
+      if (action === 'neet-sub-filter') { state.neetSubFilter = btn.dataset.subtype || 'NEET Main'; render(); }
       if (action === 'rank-exam-filter') { state.rankingExamFilter = btn.dataset.exam || 'CET'; render(); }
       if (action === 'rank-scope-filter') { state.rankingScope = btn.dataset.scope || 'overall'; render(); }
       if (action === 'open-benefit-detail') {
