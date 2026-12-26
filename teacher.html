@@ -100,6 +100,8 @@
     }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body class="bg-gradient-to-br from-slate-100 via-amber-50/30 to-indigo-50/40 text-slate-900 min-h-screen">
   <!-- Header -->
@@ -114,7 +116,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 106 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 107 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -3263,7 +3265,7 @@
           <div class="space-y-3">
             <div>
               <div class="flex items-center justify-between text-xs mb-1">
-                <span class="font-bold text-emerald-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>Clarity <span class="font-normal text-slate-500">(Exact Correct)</span></span>
+                <span class="font-bold text-emerald-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>Clarity</span>
                 <span class="font-bold text-emerald-700">${p.clarityPct}% <span class="font-normal text-slate-400">(${p.clarityCount})</span></span>
               </div>
               <div class="w-full h-3 rounded-full bg-emerald-50 overflow-hidden border border-emerald-100">
@@ -3272,7 +3274,7 @@
             </div>
             <div>
               <div class="flex items-center justify-between text-xs mb-1">
-                <span class="font-bold text-amber-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>Confusion <span class="font-normal text-slate-500">(Close / Related Option)</span></span>
+                <span class="font-bold text-amber-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>Confusion</span>
                 <span class="font-bold text-amber-700">${p.confusionPct}% <span class="font-normal text-slate-400">(${p.confusionCount})</span></span>
               </div>
               <div class="w-full h-3 rounded-full bg-amber-50 overflow-hidden border border-amber-100">
@@ -3281,7 +3283,7 @@
             </div>
             <div>
               <div class="flex items-center justify-between text-xs mb-1">
-                <span class="font-bold text-rose-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>Off-Track <span class="font-normal text-slate-500">(Unrelated Wrong)</span></span>
+                <span class="font-bold text-rose-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>Off-Track</span>
                 <span class="font-bold text-rose-700">${p.offTrackPct}% <span class="font-normal text-slate-400">(${p.offTrackCount})</span></span>
               </div>
               <div class="w-full h-3 rounded-full bg-rose-50 overflow-hidden border border-rose-100">
@@ -5466,106 +5468,327 @@
       `;
     }
 
+    const GSP_INDIA_COORDS = {
+      // Maharashtra
+      'kopargaon': [19.8927, 74.4777], 'shirdi': [19.7645, 74.4762], 'nashik': [19.9975, 73.7898],
+      'pune': [18.5204, 73.8567], 'mumbai': [19.0760, 72.8777], 'thane': [19.2183, 72.9781],
+      'navi mumbai': [19.0330, 73.0297], 'nagpur': [21.1458, 79.0882], 'ahmednagar': [19.0948, 74.7480],
+      'ahilyanagar': [19.0948, 74.7480], 'aurangabad': [19.8762, 75.3433], 'chhatrapati sambhajinagar': [19.8762, 75.3433],
+      'kolhapur': [16.7050, 74.2433], 'solapur': [17.6599, 75.9064], 'satara': [17.6805, 74.0183],
+      'sangli': [16.8524, 74.5815], 'jalgaon': [21.0077, 75.5626], 'amravati': [20.9374, 77.7796],
+      'akola': [20.7002, 77.0082], 'nanded': [19.1383, 77.3210], 'latur': [18.4088, 76.5604],
+      'dhule': [20.9042, 74.7749], 'wardha': [20.7453, 78.6022], 'chandrapur': [19.9615, 79.2961],
+      'yavatmal': [20.3888, 78.1204], 'beed': [18.9891, 75.7601], 'parbhani': [19.2608, 76.7748],
+      'ratnagiri': [16.9902, 73.3120], 'malegaon': [20.5579, 74.5089], 'sangamner': [19.5771, 74.2079],
+      'yeola': [20.0422, 74.4892], 'shrirampur': [19.6195, 74.6587], 'rahata': [19.7219, 74.4847],
+      'baramati': [18.1517, 74.5777], 'pimpri': [18.6298, 73.7997], 'chinchwad': [18.6298, 73.7997],
+      // Major Indian Cities
+      'delhi': [28.7041, 77.1025], 'new delhi': [28.6139, 77.2090], 'noida': [28.5355, 77.3910],
+      'gurugram': [28.4595, 77.0266], 'gurgaon': [28.4595, 77.0266], 'bengaluru': [12.9716, 77.5946],
+      'bangalore': [12.9716, 77.5946], 'hyderabad': [17.3850, 78.4867], 'chennai': [13.0827, 80.2707],
+      'kolkata': [22.5726, 88.3639], 'ahmedabad': [23.0225, 72.5714], 'surat': [21.1702, 72.8311],
+      'vadodara': [22.3072, 73.1812], 'rajkot': [22.3039, 70.8022], 'jaipur': [26.9124, 75.7873],
+      'udaipur': [24.5854, 73.7125], 'jodhpur': [26.2389, 73.0243], 'kota': [25.2138, 75.8648],
+      'indore': [22.7196, 75.8577], 'bhopal': [23.2599, 77.4126], 'lucknow': [26.8467, 80.9462],
+      'kanpur': [26.4499, 80.3319], 'varanasi': [25.3176, 82.9739], 'prayagraj': [25.4358, 81.8463],
+      'patna': [25.5941, 85.1376], 'bhubaneswar': [20.2961, 85.8245], 'ranchi': [23.3441, 85.3096],
+      'raipur': [21.2514, 81.6296], 'chandigarh': [30.7333, 76.7794], 'amritsar': [31.6340, 74.8723],
+      'ludhiana': [30.9010, 75.8573], 'dehradun': [30.3165, 78.0322], 'shimla': [31.1048, 77.1734],
+      'guwahati': [26.1445, 91.7362], 'kochi': [9.9312, 76.2673], 'thiruvananthapuram': [8.5241, 76.9366],
+      'coimbatore': [11.0168, 76.9558], 'madurai': [9.9252, 78.1198], 'visakhapatnam': [17.6868, 83.2185],
+      'vijayawada': [16.5062, 80.6480], 'mysuru': [12.2958, 76.6394], 'mangaluru': [12.9141, 74.8560],
+      'panaji': [15.4909, 73.8278], 'goa': [15.2993, 74.1240], 'srinagar': [34.0837, 74.7973],
+      // States (fallback centroids)
+      'maharashtra': [19.7515, 75.7139], 'gujarat': [22.2587, 71.1924], 'karnataka': [15.3173, 75.7139],
+      'tamil nadu': [11.1271, 78.6569], 'telangana': [18.1124, 79.0193], 'andhra pradesh': [15.9129, 79.7400],
+      'kerala': [10.8505, 76.2711], 'madhya pradesh': [22.9734, 78.6569], 'uttar pradesh': [26.8467, 80.9462],
+      'rajasthan': [27.0238, 74.2179], 'west bengal': [22.9868, 87.8550], 'bihar': [25.0961, 85.3131],
+      'odisha': [20.9517, 85.0985], 'punjab': [31.1471, 75.3412], 'haryana': [29.0588, 76.0856],
+      'jharkhand': [23.6102, 85.2799], 'chhattisgarh': [21.2787, 81.8661], 'assam': [26.2006, 92.9376],
+      'uttarakhand': [30.0668, 79.0193], 'himachal pradesh': [31.1048, 77.1734], 'jammu': [32.7266, 74.8570]
+    };
+
+    function _resolveIndiaCoords(locStr) {
+      const clean = String(locStr || '').toLowerCase().replace(/[^a-z\s,]/g, ' ').trim();
+      if (!clean || clean === 'unspecified') return null;
+      const parts = clean.split(',').map(p => p.trim()).filter(Boolean);
+      for (const p of parts) {
+        if (GSP_INDIA_COORDS[p]) return GSP_INDIA_COORDS[p];
+      }
+      for (const key of Object.keys(GSP_INDIA_COORDS)) {
+        if (clean.includes(key)) return GSP_INDIA_COORDS[key];
+      }
+      return null;
+    }
+
+    let _gspIndiaMapInstance = null;
+    function _initGspIndiaMap(markersData) {
+      const mapEl = document.getElementById('gsp-india-map');
+      if (!mapEl || typeof L === 'undefined') return;
+      if (_gspIndiaMapInstance) {
+        try { _gspIndiaMapInstance.remove(); } catch (e) {}
+        _gspIndiaMapInstance = null;
+      }
+      const map = L.map(mapEl, { scrollWheelZoom: true }).setView([22.0, 78.9], 5);
+      _gspIndiaMapInstance = map;
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap',
+        maxZoom: 16,
+        minZoom: 4
+      }).addTo(map);
+      markersData.forEach(m => {
+        const radius = Math.min(28, 12 + Math.sqrt(m.count) * 4);
+        const icon = L.divIcon({
+          className: 'gsp-map-bubble',
+          html: `<div style="width:${radius * 2}px;height:${radius * 2}px;border-radius:9999px;background:#0B192C;border:2.5px solid #FBBF24;color:#FBBF24;font-weight:800;font-size:${radius > 18 ? 13 : 11}px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(11,25,44,0.35);">${m.count}</div>`,
+          iconSize: [radius * 2, radius * 2],
+          iconAnchor: [radius, radius]
+        });
+        const collegesList = Array.from(m.colleges).slice(0, 5).map(c => escapeAttr(c)).join(', ');
+        L.marker([m.lat, m.lng], { icon })
+          .addTo(map)
+          .bindPopup(`<div style="font-family:system-ui,sans-serif;font-size:12px;line-height:1.45;"><strong>${escapeAttr(m.label)}</strong><br/>Students: <strong>${m.count}</strong>${collegesList ? `<br/><span style="color:#475569;">Colleges: ${collegesList}</span>` : ''}</div>`);
+      });
+      const resetBtn = document.getElementById('gsp-map-reset-btn');
+      if (resetBtn) resetBtn.onclick = () => map.setView([22.0, 78.9], 5);
+      setTimeout(() => map.invalidateSize(), 150);
+    }
+
     function renderAnalyticsTab() {
-      const records = Object.values(state.studentRecords);
+      const records = Object.values(state.studentRecords || {}).filter(r => r && typeof r === 'object');
       const totalStudents = records.length;
       let totalRevenue = 0;
       let totalUnlocks = 0;
       let totalAttempts = 0;
-      let pctSum = 0;
-      const locationCounts = {};
-      const collegeCounts = {};
-      const interestCounts = {};
+
+      const collegeMap = new Map();
+      const locMap = new Map();
+      const subjectPurchaseMap = new Map();
+
+      const testsById = new Map(tests.map(tt => [String(tt.id), tt]));
 
       records.forEach(r => {
-        const loc = (r.location || 'Unspecified').trim();
-        locationCounts[loc] = (locationCounts[loc] || 0) + 1;
-        const col = (r.college || 'Unspecified').trim();
-        collegeCounts[col] = (collegeCounts[col] || 0) + 1;
-        (r.interests || []).forEach(ex => {
-          interestCounts[ex] = (interestCounts[ex] || 0) + 1;
-        });
-        (r.paymentHistory || []).forEach(p => {
-          totalUnlocks += 1;
-          totalRevenue += Number(p.amount) || 0;
-        });
-        (r.attempts || []).forEach(a => {
-          totalAttempts += 1;
-          pctSum += Number(a.pct) || 0;
+        const colName = String(r.college || 'Unspecified').trim() || 'Unspecified';
+        const locName = String(r.location || 'Unspecified').trim() || 'Unspecified';
+        const unlockedIds = Array.isArray(r.unlockedTestIds) ? r.unlockedTestIds : [];
+        const attempts = Array.isArray(r.attempts) ? r.attempts : [];
+        const payments = Array.isArray(r.paymentHistory) ? r.paymentHistory : [];
+
+        const paidAmt = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        totalRevenue += paidAmt;
+        totalUnlocks += unlockedIds.length;
+        totalAttempts += attempts.length;
+
+        if (!collegeMap.has(colName)) {
+          collegeMap.set(colName, { name: colName, locations: new Set(), students: [], unlocks: 0, attempts: 0, revenue: 0 });
+        }
+        const cEntry = collegeMap.get(colName);
+        if (locName && locName !== 'Unspecified') cEntry.locations.add(locName);
+        cEntry.students.push(r);
+        cEntry.unlocks += unlockedIds.length;
+        cEntry.attempts += attempts.length;
+        cEntry.revenue += paidAmt;
+
+        if (locName && locName !== 'Unspecified') {
+          if (!locMap.has(locName)) locMap.set(locName, { label: locName, count: 0, colleges: new Set() });
+          const lEntry = locMap.get(locName);
+          lEntry.count += 1;
+          if (colName !== 'Unspecified') lEntry.colleges.add(colName);
+        }
+
+        const seenSubjForStu = new Set();
+        payments.forEach(p => {
+          const tObj = testsById.get(String(p.testId || ''));
+          const cat = tObj ? (tObj.category || 'Other') : 'Other';
+          const subj = tObj ? (tObj.subType || tObj.subject || tObj.title || 'General') : (p.testTitle || 'General');
+          const key = `${cat} · ${subj}`;
+          if (!subjectPurchaseMap.has(key)) {
+            subjectPurchaseMap.set(key, { key, category: cat, subject: subj, buyers: new Set(), unlocks: 0, revenue: 0, colleges: new Set(), locations: new Set() });
+          }
+          const sp = subjectPurchaseMap.get(key);
+          sp.unlocks += 1;
+          sp.revenue += Number(p.amount) || 0;
+          const stuEmail = String(r.email || r.loginId || '').toLowerCase();
+          if (stuEmail && !seenSubjForStu.has(key)) {
+            sp.buyers.add(stuEmail);
+            seenSubjForStu.add(key);
+          }
+          if (colName !== 'Unspecified') sp.colleges.add(colName);
+          if (locName !== 'Unspecified') sp.locations.add(locName);
         });
       });
 
-      const avgScorePct = totalAttempts > 0 ? Math.round(pctSum / totalAttempts) : 0;
-      const alertsHtml = state.teacherAlerts.length === 0
-        ? '<p class="text-xs text-slate-400">No recent student activity alerts yet.</p>'
-        : state.teacherAlerts.slice(0, 8).map(a => `
-            <div class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
-              <span><strong>${escapeAttr(a.title)}:</strong> ${escapeAttr(a.body)}</span>
-              <span class="text-[10px] text-slate-400 shrink-0">${new Date(a.createdAt).toLocaleTimeString()}</span>
-            </div>
+      const collegesSorted = Array.from(collegeMap.values()).sort((a, b) => b.students.length - a.students.length || b.revenue - a.revenue);
+      const subjectPurchasesSorted = Array.from(subjectPurchaseMap.values()).sort((a, b) => b.buyers.size - a.buyers.size || b.unlocks - a.unlocks);
+
+      // Prepare India map markers grouped by coordinate
+      const markerBuckets = new Map();
+      const unmappedLocations = [];
+      locMap.forEach(lEntry => {
+        const coords = _resolveIndiaCoords(lEntry.label);
+        if (!coords) {
+          unmappedLocations.push(lEntry);
+          return;
+        }
+        const mKey = `${coords[0].toFixed(2)},${coords[1].toFixed(2)}`;
+        if (!markerBuckets.has(mKey)) {
+          markerBuckets.set(mKey, { lat: coords[0], lng: coords[1], label: lEntry.label, count: 0, colleges: new Set() });
+        }
+        const mb = markerBuckets.get(mKey);
+        mb.count += lEntry.count;
+        lEntry.colleges.forEach(c => mb.colleges.add(c));
+      });
+      const mapMarkers = Array.from(markerBuckets.values());
+      setTimeout(() => _initGspIndiaMap(mapMarkers), 50);
+
+      const expandedCol = state.expandedAnalyticsCollege || '';
+      const collegeRowsHtml = collegesSorted.length === 0
+        ? '<tr><td colspan="6" class="py-5 px-4 text-center text-xs text-slate-500">No student college records yet.</td></tr>'
+        : collegesSorted.map(c => {
+            const isOpen = expandedCol === c.name;
+            const locText = c.locations.size ? Array.from(c.locations).slice(0, 2).join(', ') : '—';
+            const stuDetailRows = isOpen ? `
+              <tr class="bg-slate-50">
+                <td colspan="6" class="p-3">
+                  <div class="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                      <thead class="bg-slate-100 text-[10px] uppercase tracking-wider text-slate-500">
+                        <tr>
+                          <th class="py-2 px-3">Student</th>
+                          <th class="py-2 px-3">Phone</th>
+                          <th class="py-2 px-3">Location</th>
+                          <th class="py-2 px-3">Exams</th>
+                          <th class="py-2 px-3 text-center">Purchased</th>
+                          <th class="py-2 px-3 text-center">Attempted</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${c.students.map(s => `
+                          <tr class="border-t border-slate-100">
+                            <td class="py-2 px-3"><strong class="text-slate-900">${escapeAttr(s.name || 'Student')}</strong><br/><span class="text-[11px] text-slate-500">${escapeAttr(s.email || s.loginId || '')}</span></td>
+                            <td class="py-2 px-3 font-mono text-[11px] text-slate-700">${escapeAttr(s.phone || '—')}</td>
+                            <td class="py-2 px-3 text-slate-600">${escapeAttr(s.location || '—')}</td>
+                            <td class="py-2 px-3 text-slate-600">${escapeAttr((s.interests || []).join(', ') || '—')}</td>
+                            <td class="py-2 px-3 text-center font-semibold text-amber-700">${(s.unlockedTestIds || []).length}</td>
+                            <td class="py-2 px-3 text-center font-semibold text-indigo-700">${(s.attempts || []).length}</td>
+                          </tr>
+                        `).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                </td>
+              </tr>
+            ` : '';
+            return `
+              <tr data-action="toggle-analytics-college" data-college="${escapeAttr(c.name)}" class="border-b border-slate-100 hover:bg-indigo-50/40 cursor-pointer text-xs transition">
+                <td class="py-3 px-4 font-bold text-slate-900">${isOpen ? '▾' : '▸'} ${escapeAttr(c.name)}</td>
+                <td class="py-3 px-4 text-slate-600">${escapeAttr(locText)}</td>
+                <td class="py-3 px-4 text-center"><span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold">${c.students.length}</span></td>
+                <td class="py-3 px-4 text-center font-semibold text-amber-700">${c.unlocks}</td>
+                <td class="py-3 px-4 text-center font-semibold text-slate-700">${c.attempts}</td>
+                <td class="py-3 px-4 text-right font-bold text-emerald-700">₹${c.revenue}</td>
+              </tr>
+              ${stuDetailRows}
+            `;
+          }).join('');
+
+      const subjRowsHtml = subjectPurchasesSorted.length === 0
+        ? '<tr><td colspan="5" class="py-5 px-4 text-center text-xs text-slate-500">No paid subject purchases yet.</td></tr>'
+        : subjectPurchasesSorted.map(sp => `
+            <tr class="border-b border-slate-100 last:border-0 text-xs">
+              <td class="py-2.5 px-4 font-bold text-slate-900">${escapeAttr(sp.key)}</td>
+              <td class="py-2.5 px-4 text-center font-semibold text-indigo-700">${sp.buyers.size}</td>
+              <td class="py-2.5 px-4 text-slate-600">${escapeAttr(Array.from(sp.colleges).slice(0, 3).join(', ') || '—')}${sp.colleges.size > 3 ? ` +${sp.colleges.size - 3}` : ''}</td>
+              <td class="py-2.5 px-4 text-slate-600">${escapeAttr(Array.from(sp.locations).slice(0, 3).join(', ') || '—')}${sp.locations.size > 3 ? ` +${sp.locations.size - 3}` : ''}</td>
+              <td class="py-2.5 px-4 text-right font-bold text-emerald-700">₹${sp.revenue}</td>
+            </tr>
           `).join('');
 
-      const locRows = Object.entries(locationCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
-        `<span class="text-xs bg-indigo-50 text-indigo-800 px-2.5 py-1 rounded-full font-semibold">${escapeAttr(k)}: ${v}</span>`
-      ).join('');
-      const colRows = Object.entries(collegeCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
-        `<span class="text-xs bg-amber-50 text-amber-900 px-2.5 py-1 rounded-full font-semibold">${escapeAttr(k)}: ${v}</span>`
-      ).join('');
-
-      const allPlatformAttempts = [];
-      records.forEach(r => { (r.attempts || []).forEach(a => allPlatformAttempts.push(a)); });
-      const platformThinking = computeThinkingProfile(allPlatformAttempts);
-      const platformSubjects = computeSubjectStats(allPlatformAttempts);
-
       return `
-        <div class="space-y-6">
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-              <p class="text-[11px] font-bold uppercase text-slate-500">Registered Students</p>
-              <p class="text-2xl font-bold text-slate-900 mt-1">${totalStudents}</p>
+        <div class="space-y-5">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Registered Students</p>
+              <p class="text-2xl font-extrabold text-slate-900 mt-1">${totalStudents}</p>
             </div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-              <p class="text-[11px] font-bold uppercase text-slate-500">Paid Unlocks & Revenue</p>
-              <p class="text-2xl font-bold text-emerald-700 mt-1">₹${totalRevenue}</p>
-              <p class="text-[11px] text-slate-500">${totalUnlocks} paid unlocks</p>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Colleges Reached</p>
+              <p class="text-2xl font-extrabold text-indigo-700 mt-1">${collegesSorted.filter(c => c.name !== 'Unspecified').length}</p>
             </div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-              <p class="text-[11px] font-bold uppercase text-slate-500">Total Test Attempts</p>
-              <p class="text-2xl font-bold text-indigo-600 mt-1">${totalAttempts}</p>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Tests Purchased</p>
+              <p class="text-2xl font-extrabold text-amber-600 mt-1">${totalUnlocks}</p>
             </div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-              <p class="text-[11px] font-bold uppercase text-slate-500">Avg Student Score</p>
-              <p class="text-2xl font-bold text-amber-600 mt-1">${avgScorePct}%</p>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <h3 class="text-sm font-bold text-slate-900 mb-3">Students by Location</h3>
-              <div class="relative h-52 mb-3"><canvas id="chart-locations"></canvas></div>
-              <div class="flex flex-wrap gap-1.5">${locRows || '<span class="text-xs text-slate-400">No location data yet</span>'}</div>
-            </div>
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <h3 class="text-sm font-bold text-slate-900 mb-3">Students by Exam Interest</h3>
-              <div class="relative h-52 mb-3"><canvas id="chart-interests"></canvas></div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Revenue</p>
+              <p class="text-2xl font-extrabold text-emerald-700 mt-1">₹${totalRevenue}</p>
             </div>
           </div>
 
-          ${renderThinkingProfileCard(platformThinking, 'Student Thinking Ability', 'Aggregated across all recorded student attempts')}
+          <!-- Interactive Zoomable Map of India -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="bg-[#0B192C] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm sm:text-base font-bold">Student Distribution Map — India</h2>
+                <p class="text-[11px] text-slate-300">Zoom in state-wise &amp; city-wise. Tap any bubble to see student count &amp; colleges.</p>
+              </div>
+              <button id="gsp-map-reset-btn" type="button" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0B192C] text-xs font-bold">Reset View</button>
+            </div>
+            <div id="gsp-india-map" style="height:380px;width:100%;z-index:1;"></div>
+            ${unmappedLocations.length > 0 ? `<p class="px-4 py-2 text-[11px] text-slate-500 bg-slate-50 border-t border-slate-100">Other entered locations: ${unmappedLocations.map(l => `${escapeAttr(l.label)} (${l.count})`).join(', ')}</p>` : ''}
+          </div>
 
-          ${renderSubjectMarksTable(platformSubjects, 'Subject-Wise Performance & Marking Overview')}
+          <!-- College-Wise Students (Click any college to expand students) -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h2 class="text-sm sm:text-base font-bold text-slate-900">College-Wise Students</h2>
+                <p class="text-xs text-slate-500">Click any college row to view all registered students, phone numbers, and activity.</p>
+              </div>
+              <span class="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full">${collegesSorted.length} college(s)</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left">
+                <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th class="py-2.5 px-4">College</th>
+                    <th class="py-2.5 px-4">Location</th>
+                    <th class="py-2.5 px-4 text-center">Students</th>
+                    <th class="py-2.5 px-4 text-center">Purchased</th>
+                    <th class="py-2.5 px-4 text-center">Attempts</th>
+                    <th class="py-2.5 px-4 text-right">Revenue</th>
+                  </tr>
+                </thead>
+                <tbody>${collegeRowsHtml}</tbody>
+              </table>
+            </div>
+          </div>
 
-          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-            <h3 class="text-sm font-bold text-slate-900 mb-2">Enrolled Students by College</h3>
-            <div class="flex flex-wrap gap-1.5 mb-4">${colRows || '<span class="text-xs text-slate-400">No college data yet</span>'}</div>
-            <h3 class="text-sm font-bold text-slate-900 mb-2 pt-3 border-t border-slate-100">Teacher Activity Notifications</h3>
-            <div class="space-y-1.5">${alertsHtml}</div>
+          <!-- Subject Purchases by College & Location -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-200">
+              <h2 class="text-sm sm:text-base font-bold text-slate-900">Subject &amp; Test Purchases by College / Location</h2>
+              <p class="text-xs text-slate-500">Which subjects are purchased, by how many students, and from which colleges &amp; cities.</p>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left">
+                <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th class="py-2.5 px-4">Exam · Subject</th>
+                    <th class="py-2.5 px-4 text-center">Students Bought</th>
+                    <th class="py-2.5 px-4">College(s)</th>
+                    <th class="py-2.5 px-4">Location(s)</th>
+                    <th class="py-2.5 px-4 text-right">Revenue</th>
+                  </tr>
+                </thead>
+                <tbody>${subjRowsHtml}</tbody>
+              </table>
+            </div>
           </div>
         </div>
       `;
     }
 
-    let locChartInst = null, intChartInst = null;
     function renderAnalyticsCharts() {
       if (typeof Chart === 'undefined') return;
       const records = Object.values(state.studentRecords);
@@ -6039,7 +6262,7 @@
         }
         if (!t.category || !EXAM_CATEGORIES.includes(t.category)) badCatCount += 1;
         const qs = Array.isArray(t.questions) ? t.questions : [];
-        if (qs.length === 0) emptyTestCount += 1;
+        if (qs.length === 0 && !t.questionsUrl) emptyTestCount += 1;
         qs.forEach(q => {
           const opts = q && Array.isArray(q.options) ? q.options : [];
           if (!q || opts.length < 2 || typeof q.correctIndex !== 'number' || q.correctIndex < 0 || q.correctIndex >= opts.length) {
@@ -7306,121 +7529,141 @@
 
 
     function renderRegisteredStudentsTab() {
-      const mergedMap = {};
-      Object.entries(state.studentRecords || {}).forEach(([k, v]) => {
-        if (k === 'records' || !v || typeof v !== 'object') return;
-        const normKey = String(v.email || v.loginId || k).trim().toLowerCase();
-        if (normKey) mergedMap[normKey] = v;
+      const recordsMap = new Map();
+      Object.values(state.studentRecords || {}).forEach(r => {
+        if (!r || typeof r !== 'object') return;
+        const k = String(r.email || r.loginId || '').trim().toLowerCase();
+        if (k) recordsMap.set(k, r);
       });
-      (state.cloudRankings || []).forEach(cr => {
-        if (cr && cr.email) {
-          const k = cr.email.trim().toLowerCase();
-          if (!mergedMap[k]) {
-            mergedMap[k] = {
-              name: cr.name || k.split('@')[0],
-              email: cr.email,
-              loginId: cr.email,
-              college: cr.college || '',
-              points: cr.points || 0,
-              unlockedTestIds: [],
-              attempts: [],
-              interests: []
-            };
-          }
-        }
-      });
-
-      const allStudents = Object.values(mergedMap).sort((a, b) => new Date(b.enrolledAt || b.lastLoginAt || 0) - new Date(a.enrolledAt || a.lastLoginAt || 0));
       const q = (state.regStudentsSearch || '').trim().toLowerCase();
-      const filtered = q
-        ? allStudents.filter(r =>
-            (r.name || '').toLowerCase().includes(q) ||
-            (r.email || '').toLowerCase().includes(q) ||
-            (r.phone || '').toLowerCase().includes(q) ||
-            (r.aadhaar || '').toLowerCase().includes(q) ||
-            (r.college || '').toLowerCase().includes(q) ||
-            (r.university || '').toLowerCase().includes(q) ||
-            (r.location || '').toLowerCase().includes(q) ||
-            (r.interests || []).join(' ').toLowerCase().includes(q)
-          )
-        : allStudents;
+      const allStudents = Array.from(recordsMap.values()).filter(r => {
+        if (!q) return true;
+        return [r.name, r.email, r.phone, r.college, r.university, r.location, (r.interests || []).join(' ')]
+          .some(v => String(v || '').toLowerCase().includes(q));
+      }).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
 
-      const listHtml = filtered.length === 0
-        ? '<div class="p-8 text-center text-sm text-slate-500">No matching registered students found.</div>'
-        : filtered.map(rec => {
-            const avatarHtml = rec.photo
-              ? `<button type="button" data-action="view-photo" data-src="${escapeAttr(rec.photo)}" data-name="${escapeAttr(rec.name)}" data-college="${escapeAttr(rec.college || '')}" class="w-11 h-11 rounded-xl overflow-hidden border-2 border-amber-400 shrink-0 cursor-pointer"><img src="${rec.photo}" class="w-full h-full object-cover object-top" /></button>`
-              : `<div class="w-11 h-11 rounded-xl bg-[#0B192C] text-amber-300 flex items-center justify-center text-base font-extrabold shrink-0">${escapeAttr((rec.name || 'S')[0].toUpperCase())}</div>`;
-            const emailKey = (rec.email || rec.loginId || '').toLowerCase();
+      const expandedEmail = String(state.expandedStudentEmail || '').toLowerCase();
+
+      const rowsHtml = allStudents.length === 0
+        ? '<tr><td colspan="9" class="py-6 px-4 text-center text-xs text-slate-500">No registered students match your search.</td></tr>'
+        : allStudents.map(rec => {
+            const emailKey = String(rec.email || rec.loginId || '').trim().toLowerCase();
             const safeKey = emailKey.replace(/[^a-z0-9]/g, '_');
-            const lockedPaidTests = tests.filter(t => Number(t.price) > 0 && !(rec.unlockedTestIds || []).includes(t.id)).sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+            const isOpen = expandedEmail === emailKey;
+            const attempts = Array.isArray(rec.attempts) ? rec.attempts : [];
+            const unlockedIds = Array.isArray(rec.unlockedTestIds) ? rec.unlockedTestIds : [];
+            const payments = Array.isArray(rec.paymentHistory) ? rec.paymentHistory : [];
+            const totalPaid = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+            const avgPct = attempts.length > 0 ? Math.round(attempts.reduce((s, a) => s + (Number(a.pct) || 0), 0) / attempts.length) : null;
+            const lockedPaidTests = tests
+              .filter(tt => Number(tt.price) > 0 && !unlockedIds.includes(tt.id))
+              .sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+            const recentAttempts = attempts.slice(0, 8);
+            const tp = typeof computeThinkingProfile === 'function' ? computeThinkingProfile(attempts) : null;
+
+            const expandedRow = isOpen ? `
+              <tr class="bg-slate-50 border-b border-slate-200">
+                <td colspan="9" class="p-4">
+                  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2.5">
+                      <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Manual Unlock &amp; Account Controls</h4>
+                      ${lockedPaidTests.length > 0 ? `
+                        <div class="flex flex-wrap items-center gap-2">
+                          <select id="unlock-sel-${safeKey}" class="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs">
+                            ${lockedPaidTests.map(lt => `<option value="${escapeAttr(lt.id)}">${escapeAttr(lt.title)} (₹${getDiscountedPrice(lt)})</option>`).join('')}
+                          </select>
+                          <button type="button" data-action="teacher-unlock-student-test" data-email="${escapeAttr(emailKey)}" data-safekey="${safeKey}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Unlock Test</button>
+                        </div>
+                      ` : '<p class="text-xs text-emerald-700 font-semibold">All paid tests unlocked ✓</p>'}
+                      <div class="pt-1">
+                        <p class="text-[11px] font-semibold text-slate-600 mb-1">Unlocked Tests (${unlockedIds.length}):</p>
+                        <p class="text-[11px] text-slate-500 leading-relaxed">${unlockedIds.length ? unlockedIds.map(id => { const tObj = tests.find(tt => String(tt.id) === String(id)); return escapeAttr(tObj ? tObj.title : id); }).join(' · ') : 'None yet'}</p>
+                      </div>
+                      ${tp && tp.totalAnswered > 0 ? `
+                        <div class="pt-2 border-t border-slate-100 flex flex-wrap gap-3 text-xs">
+                          <span class="font-bold text-emerald-700">Clarity: ${tp.clarityPct}%</span>
+                          <span class="font-bold text-amber-700">Confusion: ${tp.confusionPct}%</span>
+                          <span class="font-bold text-rose-700">Off-Track: ${tp.offTrackPct}%</span>
+                        </div>
+                      ` : ''}
+                    </div>
+                    <div class="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2">
+                      <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Recent Test Results (${attempts.length})</h4>
+                      ${recentAttempts.length === 0 ? '<p class="text-xs text-slate-400">No attempts yet.</p>' : `
+                        <div class="divide-y divide-slate-100 max-h-48 overflow-y-auto">
+                          ${recentAttempts.map(a => `
+                            <div class="py-1.5 flex items-center justify-between gap-2 text-xs">
+                              <span class="font-medium text-slate-800 truncate">${escapeAttr(a.testTitle || a.title || 'Test')}</span>
+                              <span class="shrink-0 font-bold ${Number(a.pct) >= 60 ? 'text-emerald-700' : 'text-amber-700'}">${Math.round(Number(a.pct) || 0)}%</span>
+                            </div>
+                          `).join('')}
+                        </div>
+                      `}
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            ` : '';
+
             return `
-              <div class="border-b border-slate-100 last:border-0 p-4 sm:p-5 space-y-3">
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                  <div class="flex items-start gap-3">
-                    ${avatarHtml}
-                    <div>
-                      <h3 class="text-sm sm:text-base font-bold text-slate-900">${escapeAttr(rec.name || 'Student')}</h3>
-                      <p class="text-xs text-slate-600">Email: <strong>${escapeAttr(rec.email || rec.loginId || '—')}</strong> · Phone: <strong>${escapeAttr(rec.phone || '—')}</strong></p>
-                      <p class="text-xs text-slate-500">Recovery PIN: ${escapeAttr(rec.aadhaar ? maskAadhaar(rec.aadhaar) : '—')} · College: ${escapeAttr(rec.college || '—')} (${escapeAttr(rec.university || '—')}) · ${escapeAttr(rec.location || '—')}</p>
-                      <p class="text-[11px] text-slate-400 mt-0.5">Registered: ${rec.enrolledAt ? new Date(rec.enrolledAt).toLocaleString() : '—'} · Last Login: ${rec.lastLoginAt ? new Date(rec.lastLoginAt).toLocaleString() : '—'}</p>
-                    </div>
-                  </div>
-                  <div class="flex flex-wrap gap-1.5">
-                    <span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-full">${rec.points || 0}/500 pts</span>
-                    <span class="text-xs font-bold bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-full">${(rec.attempts || []).length} Attempt(s)</span>
-                    <span class="text-xs font-bold bg-amber-50 text-amber-800 px-2.5 py-1 rounded-full">${(rec.unlockedTestIds || []).length} Unlocked</span>
-                    <span class="text-xs font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">${escapeAttr((rec.interests || []).join(', ') || 'No interests')}</span>
-                  </div>
-                </div>
-                ${emailKey ? `
-                  <div class="flex flex-wrap items-center gap-2 bg-slate-50 rounded-xl border border-slate-200 p-2.5 text-xs">
-                    ${lockedPaidTests.length > 0 ? `
-                      <select id="unlock-sel-${safeKey}" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs max-w-[220px]">
-                        ${lockedPaidTests.map(lt => `<option value="${escapeAttr(lt.id)}">${escapeAttr(lt.title)} (₹${getDiscountedPrice(lt)})</option>`).join('')}
-                      </select>
-                      <button type="button" data-action="teacher-unlock-student-test" data-email="${escapeAttr(emailKey)}" data-safekey="${safeKey}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Unlock Test</button>
-                    ` : '<span class="text-[11px] text-emerald-700 font-semibold">All paid tests unlocked ✓</span>'}
-                    <div class="flex items-center gap-1.5 ml-auto">
-                      <input id="tpw-${safeKey}" type="text" placeholder="New temp password" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs w-36" />
-                      <button type="button" data-action="teacher-reset-pw" data-email="${escapeAttr(emailKey)}" data-safekey="${safeKey}" class="px-3 py-1.5 rounded-lg bg-[#0B192C] text-amber-300 font-semibold">Reset Password</button>
-                    </div>
-                  </div>
-                ` : ''}
-              </div>
+              <tr class="border-b border-slate-100 hover:bg-slate-50/80 text-xs">
+                <td class="py-2.5 px-3">
+                  <div class="font-bold text-slate-900">${escapeAttr(rec.name || 'Student')}</div>
+                  <div class="text-[11px] text-slate-500">${escapeAttr(emailKey)}</div>
+                </td>
+                <td class="py-2.5 px-3 font-mono text-[11px] text-slate-700 whitespace-nowrap">${escapeAttr(rec.phone || '—')}</td>
+                <td class="py-2.5 px-3">
+                  <div class="font-medium text-slate-800">${escapeAttr(rec.college || '—')}</div>
+                  <div class="text-[11px] text-slate-500">${escapeAttr(rec.university || '')}</div>
+                </td>
+                <td class="py-2.5 px-3 text-slate-600">${escapeAttr(rec.location || '—')}</td>
+                <td class="py-2.5 px-3 text-slate-600">${escapeAttr((rec.interests || []).join(', ') || '—')}</td>
+                <td class="py-2.5 px-3 text-center font-bold text-amber-700">${unlockedIds.length}</td>
+                <td class="py-2.5 px-3 text-center font-bold text-indigo-700">${attempts.length}${avgPct !== null ? ` <span class="text-[10px] font-normal text-slate-500">(${avgPct}%)</span>` : ''}</td>
+                <td class="py-2.5 px-3 text-right font-bold text-emerald-700 whitespace-nowrap">₹${totalPaid}</td>
+                <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                  <button type="button" data-action="toggle-student-row" data-email="${escapeAttr(emailKey)}" class="px-2.5 py-1 rounded-lg ${isOpen ? 'bg-slate-800 text-white' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'} text-[11px] font-bold transition">
+                    ${isOpen ? 'Hide' : 'Details / Unlock'}
+                  </button>
+                </td>
+              </tr>
+              ${expandedRow}
             `;
           }).join('');
 
       return `
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="bg-[#0B192C] text-white px-5 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 class="text-lg font-bold text-slate-900">Registered Students (${allStudents.length})</h2>
-              <p class="text-xs text-slate-500">Directory of all registered student profiles, contact info, college & exam interests.</p>
+              <h2 class="text-base font-bold">Registered Students (${allStudents.length})</h2>
+              <p class="text-[11px] text-slate-300">Audit-ready competition roster with phone, college, university, location, purchases &amp; inline results.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-              <input id="reg-students-search" type="text" value="${escapeAttr(state.regStudentsSearch)}" placeholder="Search name, email, phone, college..." class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm flex-1 sm:w-60 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-              <button data-action="refresh-teacher-cloud" class="px-3.5 py-2 rounded-xl bg-[#0B192C] text-amber-300 text-xs font-semibold shrink-0">Refresh Cloud</button>
-              <button data-action="export-student-records" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0">Export Excel</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="reg-students-search" type="text" value="${escapeAttr(state.regStudentsSearch || '')}" placeholder="Search name, college, city..." class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400" />
+              <button type="button" data-action="export-students-csv" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0B192C] text-xs font-bold">Export CSV</button>
             </div>
           </div>
-          <div>${listHtml}</div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left">
+              <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th class="py-2.5 px-3">Student</th>
+                  <th class="py-2.5 px-3">Phone</th>
+                  <th class="py-2.5 px-3">College &amp; Univ.</th>
+                  <th class="py-2.5 px-3">Location</th>
+                  <th class="py-2.5 px-3">Exams</th>
+                  <th class="py-2.5 px-3 text-center">Purchased</th>
+                  <th class="py-2.5 px-3 text-center">Attempted</th>
+                  <th class="py-2.5 px-3 text-right">Paid</th>
+                  <th class="py-2.5 px-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
         </div>
       `;
     }
-
-
-    const GSP_INDIAN_STATES = [
-      'Maharashtra', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar',
-      'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand',
-      'Karnataka', 'Kerala', 'Madhya Pradesh', 'Manipur', 'Meghalaya', 'Mizoram',
-      'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu',
-      'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
-      'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu',
-      'Delhi', 'Jammu and Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry'
-    ];
-    const GSP_EXPENSE_STORAGE_KEY = 'gsp_tax_expenses_v1';
-    const GSP_SETTLEMENT_STORAGE_KEY = 'gsp_tax_settlements_v1';
 
     function loadTaxExpenses() {
       try {
@@ -9411,8 +9654,6 @@ create policy "Allow public presence select"
             { id: 'students', label: 'Registered Students' },
             { id: 'exams', label: 'Exam Registrations' },
             { id: 'live', label: 'Live Users' },
-            { id: 'results', label: 'Student Results' },
-            { id: 'student_analytics', label: 'Student Analytics' },
             { id: 'analytics', label: 'Analytics' }
           ]
         },
@@ -10967,6 +11208,38 @@ create policy "Allow public presence select"
         const rec = state.studentRecords[btn.dataset.email];
         const a = rec && rec.attempts ? rec.attempts[Number(btn.dataset.index)] : null;
         if (a) openAnswerSheetModal(a);
+      }
+      if (action === 'toggle-analytics-college') {
+        const col = String(btn.dataset.college || '');
+        state.expandedAnalyticsCollege = state.expandedAnalyticsCollege === col ? '' : col;
+        render();
+        return;
+      }
+      if (action === 'toggle-student-row') {
+        const em = String(btn.dataset.email || '').trim().toLowerCase();
+        state.expandedStudentEmail = state.expandedStudentEmail === em ? '' : em;
+        render();
+        return;
+      }
+      if (action === 'export-students-csv') {
+        const rows = Object.values(state.studentRecords || {}).filter(r => r && typeof r === 'object');
+        const headers = ['Name','Email','Phone','College','University','Location','Exams','Tests_Purchased','Tests_Attempted','Total_Paid_INR'];
+        const csvEsc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+        const lines = [headers.join(',')];
+        rows.forEach(r => {
+          const paid = (r.paymentHistory || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
+          lines.push([
+            r.name || '', r.email || r.loginId || '', r.phone || '', r.college || '',
+            r.university || '', r.location || '', (r.interests || []).join('; '),
+            (r.unlockedTestIds || []).length, (r.attempts || []).length, paid
+          ].map(csvEsc).join(','));
+        });
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `GSP_Registered_Students_${new Date().toISOString().slice(0,10)}.csv`;
+        a.click();
+        return;
       }
       if (action === 'teacher-quick-unlock-payment') {
         const emailKey = String(btn.dataset.email || '').trim().toLowerCase();
