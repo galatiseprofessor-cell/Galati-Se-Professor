@@ -643,8 +643,29 @@
       { id: 'm-niperg-26', year: '2026', state: 'Assam', institute: 'NIPER Guwahati', type: 'National (NIPER)', exam: 'GPAT', cutoff: 'GPAT Top 1,000' }
     ];
     const ENGINEERING_STREAMS = ['Civil', 'Mechanical', 'IT', 'Computer Science', 'Electrical', 'Electronics'];
-    const GPAT_SUBTYPES = ['GPAT Main', 'Quick Test'];
-    function getGpatSubType(t) { return t && t.subType === 'Quick Test' ? 'Quick Test' : 'GPAT Main'; }
+    const GPAT_SUBTYPES = [
+      'GPAT Main Entrance',
+      'Pharmaceutical Chemistry',
+      'Pharmaceutics',
+      'Pharmacology',
+      'Pharmacognosy',
+      'Other BPharm Subjects'
+    ];
+    function getGpatSubType(t) {
+      if (!t) return 'GPAT Main Entrance';
+      if (t.subType === 'Quick Test') return 'Quick Test';
+      const rawSub = String(t.subType || '').trim();
+      if (GPAT_SUBTYPES.includes(rawSub)) return rawSub;
+      const rawSubject = String(t.subject || '').trim();
+      if (GPAT_SUBTYPES.includes(rawSubject)) return rawSubject;
+      const hay = `${rawSub} ${rawSubject} ${String(t.title || '')}`.toLowerCase();
+      if (hay.includes('pharmaceutical chem') || hay.includes('pharmchem') || hay.includes('pharm chem') || hay.includes('medicinal chem')) return 'Pharmaceutical Chemistry';
+      if (hay.includes('pharmaceutics') || hay.includes('industrial pharm') || hay.includes('biopharmaceutics') || hay.includes('physical pharm')) return 'Pharmaceutics';
+      if (hay.includes('pharmacology') || hay.includes('toxicology') || hay.includes('clinical pharm')) return 'Pharmacology';
+      if (hay.includes('pharmacognosy') || hay.includes('phytochem') || hay.includes('herbal')) return 'Pharmacognosy';
+      if (hay.includes('other bpharm') || hay.includes('other b.pharm') || hay.includes('biochem') || hay.includes('microbiol') || hay.includes('pathophys') || hay.includes('biotech') || hay.includes('jurisprudence') || hay.includes('biostat')) return 'Other BPharm Subjects';
+      return 'GPAT Main Entrance';
+    }
     const CET_SUBTYPES = ['CET Main', 'Physics', 'Chemistry', 'Biology', 'Maths'];
     function getCetSubType(t) { return (t && CET_SUBTYPES.includes(t.subType)) ? t.subType : 'CET Main'; }
     const JEE_SUBTYPES = ['JEE Main', 'Physics', 'Chemistry', 'Maths'];
@@ -973,7 +994,7 @@
       stateCollegeSearch: '',
       stateColleges: [...defaultStateColleges],
       streamFilter: 'All',
-      gpatSubFilter: 'All',
+      gpatSubFilter: 'GPAT Main Entrance',
       rankingExamFilter: 'CET',
       rankingScope: 'overall',
       cetSubFilter: 'CET Main',
@@ -4300,12 +4321,16 @@
         return (p && p !== 'Maths') ? p : 'NEET Main';
       }
       if (cat === 'GPAT') {
-        return s.includes('quick') ? 'Quick Test' : 'GPAT Main';
+        if (s.includes('quick')) return 'Quick Test';
+        if (typeof getGpatSubType === 'function') {
+          return getGpatSubType({ subType: rawSubType, subject: rawSubject, title: fallbackTitle });
+        }
+        return 'GPAT Main Entrance';
       }
       return '';
     }
 
-    async function handleBulkJsonUpload(files) {
+    async function handleBulkJsonUpload(files, overrideMeta = null) {
       const rawFiles = Array.from(files || []).filter(Boolean);
       if (rawFiles.length === 0) return;
       const entries = [];
@@ -4413,11 +4438,16 @@
           }
 
           const title = sanitizeGspText((isObj && data.title) ? data.title : file.name.replace(/\.json$/i, '').replace(/_/g, ' '));
-          const rawCat = (isObj && data.category) ? String(data.category).trim() : 'CET';
+          const rawCat = (overrideMeta && overrideMeta.category) ? String(overrideMeta.category).trim() : ((isObj && data.category) ? String(data.category).trim() : 'CET');
           const category = ['CET', 'NEET', 'JEE Main', 'GPAT', 'Engineering'].includes(rawCat) ? rawCat : 'CET';
           const rawSubject = (isObj && data.subject) ? String(data.subject).trim() : '';
-          const subType = normalizeBulkSubType(category, isObj ? data.subType : '', rawSubject, title + ' ' + file.name);
-          const subject = rawSubject || subType || category;
+          const detectedSub = normalizeBulkSubType(category, isObj ? data.subType : '', rawSubject, title + ' ' + file.name);
+          const subType = (overrideMeta && overrideMeta.subType && !(isObj && (GPAT_SUBTYPES.includes(String(data.subType || '').trim()) || GPAT_SUBTYPES.includes(rawSubject) || String(data.subType || '').trim() === 'Quick Test')))
+            ? String(overrideMeta.subType).trim()
+            : detectedSub;
+          const subject = (category === 'GPAT' && GPAT_SUBTYPES.includes(subType) && (!rawSubject || !GPAT_SUBTYPES.includes(rawSubject)))
+            ? subType
+            : (rawSubject || (overrideMeta && overrideMeta.subject) || subType || category);
 
           const titleKey = makeDupKey(category, subType, title);
           if (existingTitles.has(titleKey)) {
@@ -9443,7 +9473,7 @@ create policy "Allow public presence select"
             </select>
             ${state.draftMeta.category === 'GPAT' ? `
               <select id="draft-gpat-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
-                ${GPAT_SUBTYPES.map(gs => `<option value="${gs}" ${(state.draftMeta.subType || 'GPAT Main') === gs ? 'selected' : ''}>GPAT Type: ${gs}</option>`).join('')}
+                ${[...GPAT_SUBTYPES, 'Quick Test'].map(gs => `<option value="${gs}" ${(state.draftMeta.subType || 'GPAT Main Entrance') === gs ? 'selected' : ''}>GPAT Type: ${gs}</option>`).join('')}
               </select>
             ` : state.draftMeta.category === 'CET' ? `
               <select id="draft-cet-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
@@ -9805,14 +9835,48 @@ create policy "Allow public presence select"
              `).join('')}
            </div>`
         : state.categoryFilter === 'GPAT'
-          ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
-               <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">GPAT Mode:</span>
-               ${['All', ...GPAT_SUBTYPES].map(gs => `
-                 <button data-action="gpat-sub-filter" data-subtype="${escapeAttr(gs)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${state.gpatSubFilter === gs ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-                   ${gs === 'All' ? 'All GPAT Tests' : gs === 'GPAT Main' ? 'GPAT Main (Full 100 Qs)' : 'Quick Test (Short)'}
-                 </button>
-               `).join('')}
-             </div>`
+          ? (() => {
+              const activeGpat = GPAT_SUBTYPES.includes(state.gpatSubFilter) ? state.gpatSubFilter : 'GPAT Main Entrance';
+              const gpatAll = tests.filter(t => t && (t.category || '') === 'GPAT' && !t.isDailyQuick);
+              const tabsMarkup = GPAT_SUBTYPES.map(gs => {
+                const cnt = gpatAll.filter(t => getGpatSubType(t) === gs).length;
+                return `<button data-action="gpat-sub-filter" data-subtype="${escapeAttr(gs)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${activeGpat === gs ? 'bg-[#0B192C] text-amber-300 shadow-sm ring-1 ring-amber-400/60' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                  ${escapeAttr(gs)} <span class="opacity-75">(${cnt})</span>
+                </button>`;
+              }).join('');
+              const uploadBox = `
+                <div class="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold text-emerald-950">Upload Tests to: <span class="text-emerald-700">${escapeAttr(activeGpat)}</span></div>
+                    <div class="text-[11px] text-emerald-800/90">Drop or pick a <code>.zip</code> or <code>.json</code> bundle (auto-assigns GPAT · ${escapeAttr(activeGpat)}).</div>
+                  </div>
+                  <label class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow-sm">
+                    Upload .zip / .json
+                    <input id="gpat-tab-zip-upload-input" data-subtype="${escapeAttr(activeGpat)}" type="file" accept=".zip,.json,application/zip,application/json" multiple class="hidden" />
+                  </label>
+                </div>
+                <div id="gsp-bulk-upload-panel" class="hidden rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 sm:p-5 mt-2.5 shadow-sm">
+                  <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div>
+                      <h3 id="gsp-bulk-title" class="text-sm font-bold text-emerald-950">Bulk JSON Import</h3>
+                      <p id="gsp-bulk-status" class="text-xs text-emerald-800 mt-0.5">Ready.</p>
+                    </div>
+                    <button id="gsp-bulk-dismiss-btn" type="button" onclick="document.getElementById('gsp-bulk-upload-panel').classList.add('hidden')" class="hidden px-2.5 py-1 rounded-lg border border-emerald-300 bg-white text-emerald-900 text-xs font-semibold hover:bg-emerald-100">Dismiss</button>
+                  </div>
+                  <div class="w-full h-2.5 rounded-full bg-emerald-200 overflow-hidden mb-3">
+                    <div id="gsp-bulk-bar" class="h-full bg-emerald-600 transition-all duration-150" style="width:0%"></div>
+                  </div>
+                  <div id="gsp-bulk-counts" class="flex flex-wrap gap-2 text-[11px] font-semibold text-emerald-950 mb-2"></div>
+                  <div id="gsp-bulk-log" class="max-h-36 overflow-y-auto rounded-lg bg-white/90 border border-emerald-200 p-2 text-[11px] font-mono text-slate-700 space-y-0.5"></div>
+                </div>`;
+              return `<div class="mt-2 pt-2 border-t border-slate-200/70">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">GPAT Subjects:</span>
+                  ${tabsMarkup}
+                </div>
+                ${uploadBox}
+              </div>`;
+            })()
           : state.categoryFilter === 'CET'
             ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
                  <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">CET Section:</span>
@@ -9948,7 +10012,7 @@ create policy "Allow public presence select"
         const cat = t.category || 'Engineering';
         if (state.categoryFilter !== 'All' && cat !== state.categoryFilter) return false;
         if (state.categoryFilter === 'Engineering' && state.streamFilter !== 'All' && (t.stream || '') !== state.streamFilter) return false;
-        if (state.categoryFilter === 'GPAT' && state.gpatSubFilter !== 'All' && getGpatSubType(t) !== state.gpatSubFilter) return false;
+        if (state.categoryFilter === 'GPAT' && getGpatSubType(t) !== (GPAT_SUBTYPES.includes(state.gpatSubFilter) ? state.gpatSubFilter : 'GPAT Main Entrance')) return false;
         if (state.categoryFilter === 'CET' && getCetSubType(t) !== (CET_SUBTYPES.includes(state.cetSubFilter) ? state.cetSubFilter : 'CET Main')) return false;
         if (state.categoryFilter === 'JEE Main' && getJeeSubType(t) !== (JEE_SUBTYPES.includes(state.jeeSubFilter) ? state.jeeSubFilter : 'JEE Main')) return false;
         if (state.categoryFilter === 'NEET' && getNeetSubType(t) !== (NEET_SUBTYPES.includes(state.neetSubFilter) ? state.neetSubFilter : 'NEET Main')) return false;
@@ -10890,8 +10954,8 @@ create policy "Allow public presence select"
         if (state.dashboardTab === 'live') fetchLivePresence(true);
         render();
       }
-      if (action === 'cat-filter') { state.categoryFilter = btn.dataset.category; if (state.categoryFilter !== 'Engineering') state.streamFilter = 'All'; if (state.categoryFilter !== 'GPAT') state.gpatSubFilter = 'All'; render(); }
-      if (action === 'gpat-sub-filter') { state.gpatSubFilter = btn.dataset.subtype || 'All'; render(); }
+      if (action === 'cat-filter') { state.categoryFilter = btn.dataset.category; if (state.categoryFilter !== 'Engineering') state.streamFilter = 'All'; if (state.categoryFilter === 'GPAT' && !GPAT_SUBTYPES.includes(state.gpatSubFilter)) state.gpatSubFilter = 'GPAT Main Entrance'; render(); }
+      if (action === 'gpat-sub-filter') { state.gpatSubFilter = btn.dataset.subtype || 'GPAT Main Entrance'; render(); }
       if (action === 'cet-sub-filter') { state.cetSubFilter = btn.dataset.subtype || 'CET Main'; render(); }
       if (action === 'jee-sub-filter') { state.jeeSubFilter = btn.dataset.subtype || 'JEE Main'; render(); }
       if (action === 'neet-sub-filter') { state.neetSubFilter = btn.dataset.subtype || 'NEET Main'; render(); }
@@ -11541,6 +11605,12 @@ create policy "Allow public presence select"
         const picked = Array.from(e.target.files);
         e.target.value = '';
         handleBulkJsonUpload(picked);
+      }
+      if (e.target && e.target.id === 'gpat-tab-zip-upload-input' && e.target.files && e.target.files.length > 0) {
+        const picked = Array.from(e.target.files);
+        const tabSub = e.target.dataset.subtype || (GPAT_SUBTYPES.includes(state.gpatSubFilter) ? state.gpatSubFilter : 'GPAT Main Entrance');
+        e.target.value = '';
+        handleBulkJsonUpload(picked, { category: 'GPAT', subType: tabSub, subject: tabSub });
       }
       if (e.target && e.target.id === 'lec-photos-input' && e.target.files.length > 0) {
         state.tempLecturePhotos = [];
