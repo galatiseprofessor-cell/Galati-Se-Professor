@@ -113,7 +113,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 102 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 103 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -4256,6 +4256,248 @@
         .replace(/\u2153/g, '(1/3)')
         .replace(/\u21d2/g, '→')
         .trim();
+    }
+
+    function normalizeBulkSubType(category, rawSubType, rawSubject, fallbackTitle) {
+      const cat = String(category || 'CET').trim();
+      const s = String(rawSubType || '').trim().toLowerCase();
+      const subj = String(rawSubject || '').trim().toLowerCase();
+      const title = String(fallbackTitle || '').trim().toLowerCase();
+      const pickFrom = (val) => {
+        if (!val) return '';
+        if (val.includes('phys')) return 'Physics';
+        if (val.includes('chem')) return 'Chemistry';
+        if (val.includes('bio')) return 'Biology';
+        if (val.includes('math')) return 'Maths';
+        return '';
+      };
+      if (cat === 'CET') {
+        if (typeof CET_SUBTYPES !== 'undefined' && CET_SUBTYPES.includes(rawSubType)) return rawSubType;
+        return pickFrom(s) || pickFrom(subj) || pickFrom(title) || 'CET Main';
+      }
+      if (cat === 'JEE Main') {
+        if (typeof JEE_SUBTYPES !== 'undefined' && JEE_SUBTYPES.includes(rawSubType)) return rawSubType;
+        const p = pickFrom(s) || pickFrom(subj) || pickFrom(title);
+        return (p && p !== 'Biology') ? p : 'JEE Main';
+      }
+      if (cat === 'GPAT') {
+        return s.includes('quick') ? 'Quick Test' : 'GPAT Main';
+      }
+      return '';
+    }
+
+    async function handleBulkJsonUpload(files) {
+      const jsonFiles = (files || []).filter(f => f && (/\.json$/i.test(f.name) || f.type === 'application/json'));
+      if (jsonFiles.length === 0) return;
+
+      const panel = document.getElementById('gsp-bulk-upload-panel');
+      const titleEl = document.getElementById('gsp-bulk-title');
+      const statusEl = document.getElementById('gsp-bulk-status');
+      const barEl = document.getElementById('gsp-bulk-bar');
+      const countsEl = document.getElementById('gsp-bulk-counts');
+      const logEl = document.getElementById('gsp-bulk-log');
+      const dismissBtn = document.getElementById('gsp-bulk-dismiss-btn');
+
+      if (panel) panel.classList.remove('hidden');
+      if (dismissBtn) dismissBtn.classList.add('hidden');
+      if (logEl) logEl.innerHTML = '';
+
+      const appendLog = (msg, tone) => {
+        if (!logEl) return;
+        const div = document.createElement('div');
+        div.className = tone === 'err' ? 'text-rose-700' : (tone === 'skip' ? 'text-amber-700' : 'text-emerald-800');
+        div.textContent = msg;
+        logEl.appendChild(div);
+        logEl.scrollTop = logEl.scrollHeight;
+      };
+
+      const existingTitles = new Set(
+        (Array.isArray(tests) ? tests : []).map(t => String(t && t.title || '').trim().toLowerCase()).filter(Boolean)
+      );
+      const lettersMap = { A: 0, B: 1, C: 2, D: 3, '1': 0, '2': 1, '3': 2, '4': 3 };
+      const subjectTotals = {};
+      let uploaded = 0;
+      let skipped = 0;
+      let failed = 0;
+      const total = jsonFiles.length;
+      const nowMs = Date.now();
+      const nowIso = new Date().toISOString();
+
+      const updateHud = (idx, label) => {
+        const pct = total > 0 ? Math.round((idx / total) * 100) : 0;
+        if (titleEl) titleEl.textContent = `Bulk JSON Import (${idx} / ${total} · ${pct}%)`;
+        if (statusEl) statusEl.textContent = label;
+        if (barEl) barEl.style.width = `${pct}%`;
+        if (countsEl) {
+          const subjChips = Object.entries(subjectTotals)
+            .map(([k, v]) => `<span class="px-2 py-0.5 rounded-full bg-white border border-emerald-200">${k}: ${v}</span>`)
+            .join('');
+          countsEl.innerHTML =
+            `<span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white">Uploaded: ${uploaded}</span>` +
+            `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">Skipped: ${skipped}</span>` +
+            `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300">Failed: ${failed}</span>` +
+            subjChips;
+        }
+      };
+
+      updateHud(0, `Starting import of ${total} file(s)...`);
+
+      for (let i = 0; i < total; i++) {
+        const file = jsonFiles[i];
+        updateHud(i, `Uploading ${file.name}...`);
+        try {
+          const rawText = await file.text();
+          const data = JSON.parse(rawText);
+          const isObj = data && typeof data === 'object' && !Array.isArray(data);
+          const rawList = Array.isArray(data) ? data : (isObj && Array.isArray(data.questions) ? data.questions : null);
+          if (!rawList || rawList.length === 0) {
+            failed += 1;
+            appendLog(`FAIL ${file.name}: No valid "questions" array`, 'err');
+            continue;
+          }
+
+          const title = sanitizeGspText((isObj && data.title) ? data.title : file.name.replace(/\.json$/i, '').replace(/_/g, ' '));
+          const titleKey = title.trim().toLowerCase();
+          if (existingTitles.has(titleKey)) {
+            skipped += 1;
+            appendLog(`SKIP ${file.name}: Duplicate title "${title}"`, 'skip');
+            continue;
+          }
+
+          const rawCat = (isObj && data.category) ? String(data.category).trim() : 'CET';
+          const category = ['CET', 'NEET', 'JEE Main', 'GPAT', 'Engineering'].includes(rawCat) ? rawCat : 'CET';
+          const rawSubject = (isObj && data.subject) ? String(data.subject).trim() : '';
+          const subType = normalizeBulkSubType(category, isObj ? data.subType : '', rawSubject, title + ' ' + file.name);
+          const subject = rawSubject || subType || category;
+          const stream = category === 'Engineering'
+            ? String((isObj && data.stream) || 'Computer Science').trim()
+            : '';
+          const price = Math.max(0, Number(isObj && data.price !== undefined ? data.price : 9) || 0);
+          const discountPct = Math.min(90, Math.max(0, Number(isObj && data.discountPct) || 0));
+          const durationSeconds = Math.max(60, Math.round(Number(isObj && data.durationSeconds) || 2700));
+          const negativeMark = Math.max(0, Number(isObj && data.negativeMark) || 0);
+          const unlockCode = String((isObj && data.unlockCode) || `TEST${price}`).trim().toUpperCase();
+
+          const cleanedQuestions = [];
+          rawList.forEach(item => {
+            if (!item || typeof item !== 'object') return;
+            const prompt = sanitizeGspText(item.prompt || item.question || item.Question || '');
+            let options = Array.isArray(item.options) ? item.options.map(o => sanitizeGspText(o ?? '')) : [];
+            if (options.length < 4) {
+              const fb = [item.OptionA || item.optionA || item.A, item.OptionB || item.optionB || item.B, item.OptionC || item.optionC || item.C, item.OptionD || item.optionD || item.D]
+                .map(o => o !== undefined ? sanitizeGspText(String(o).trim()) : '');
+              if (fb.every(Boolean)) options = fb;
+            }
+            if (!prompt || options.length < 4 || options.slice(0, 4).some(o => !o)) return;
+            let corr = 0;
+            if (typeof item.correctIndex === 'number' && item.correctIndex >= 0 && item.correctIndex <= 3) {
+              corr = item.correctIndex;
+            } else {
+              const cRaw = String(item.correctOption || item.CorrectOption || item.correct || 'A').trim().toUpperCase();
+              corr = lettersMap[cRaw] !== undefined ? lettersMap[cRaw] : 0;
+            }
+            const qObj = {
+              prompt,
+              options: options.slice(0, 4),
+              correctIndex: corr,
+              explanation: sanitizeGspText(item.explanation || 'Review this concept to strengthen your score.'),
+              topicUrl: String(item.topicUrl || '').trim(),
+              subject: sanitizeGspText(item.subject || item.Subject || subject)
+            };
+            if (typeof item.nearMissIndex === 'number' && item.nearMissIndex >= 0 && item.nearMissIndex <= 3 && item.nearMissIndex !== corr) {
+              qObj.nearMissIndex = item.nearMissIndex;
+            }
+            cleanedQuestions.push(qObj);
+          });
+
+          if (cleanedQuestions.length === 0) {
+            failed += 1;
+            appendLog(`FAIL ${file.name}: 0 valid MCQs after parsing`, 'err');
+            continue;
+          }
+
+          const slug = file.name.replace(/\.json$/i, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 42).toLowerCase();
+          const newId = `bulk-${slug || ('t' + i)}-${nowMs.toString(36)}-${i}`;
+
+          let questionsUrl = null;
+          for (let attempt = 0; attempt < 2 && !questionsUrl; attempt++) {
+            questionsUrl = await uploadTestQuestionsToSupabase({ id: newId, questions: cleanedQuestions });
+          }
+          if (!questionsUrl) {
+            failed += 1;
+            appendLog(`FAIL ${file.name}: Upload to gsp-tests bucket failed`, 'err');
+            continue;
+          }
+
+          // Store lightweight metadata only (questions served from gsp-tests CDN & cached in IndexedDB)
+          const newTest = {
+            id: newId,
+            title,
+            category,
+            stream,
+            subType,
+            subject,
+            price,
+            discountPct,
+            unlockCode,
+            durationSeconds,
+            negativeMark,
+            isDailyQuick: false,
+            dailyDate: '',
+            allowWhatsappUnlock: false,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            unlocked: price === 0,
+            questionCount: cleanedQuestions.length,
+            questionsUrl,
+            questions: []
+          };
+
+          state.customTests.push(newTest);
+          tests.push(newTest);
+          existingTitles.add(titleKey);
+          uploaded += 1;
+          const bucketLabel = `${category} · ${subType || subject}`;
+          subjectTotals[bucketLabel] = (subjectTotals[bucketLabel] || 0) + 1;
+        } catch (err) {
+          failed += 1;
+          appendLog(`FAIL ${file.name}: ${err && err.message ? err.message : 'Invalid JSON'}`, 'err');
+        }
+      }
+
+      if (uploaded > 0) {
+        if (typeof _localSaveProgress === 'function') _localSaveProgress();
+        if (typeof saveProgress === 'function') saveProgress(false);
+        if (typeof syncCatalogToCloud === 'function') {
+          try { await syncCatalogToCloud(); } catch (_) {}
+        }
+      }
+
+      updateHud(total, `Done! Uploaded ${uploaded}, skipped ${skipped} duplicate(s), failed ${failed}.`);
+      if (dismissBtn) dismissBtn.classList.remove('hidden');
+      if (typeof showToast === 'function') {
+        showToast(`Bulk upload complete: ${uploaded} uploaded, ${skipped} skipped, ${failed} failed.`);
+      }
+      if (uploaded > 0) {
+        render();
+        // Re-show completed panel after render()
+        const p2 = document.getElementById('gsp-bulk-upload-panel');
+        const t2 = document.getElementById('gsp-bulk-title');
+        const s2 = document.getElementById('gsp-bulk-status');
+        const b2 = document.getElementById('gsp-bulk-bar');
+        const c2 = document.getElementById('gsp-bulk-counts');
+        const l2 = document.getElementById('gsp-bulk-log');
+        const d2 = document.getElementById('gsp-bulk-dismiss-btn');
+        if (p2 && panel) {
+          p2.classList.remove('hidden');
+          if (t2 && titleEl) t2.textContent = titleEl.textContent;
+          if (s2 && statusEl) s2.textContent = statusEl.textContent;
+          if (b2 && barEl) b2.style.width = barEl.style.width;
+          if (c2 && countsEl) c2.innerHTML = countsEl.innerHTML;
+          if (l2 && logEl) l2.innerHTML = logEl.innerHTML;
+          if (d2) d2.classList.remove('hidden');
+        }
+      }
     }
 
     function handleJsonUpload(file) {
@@ -8803,11 +9045,30 @@ create policy "Allow public presence select"
                 Upload JSON (.json)
                 <input id="json-upload-input" type="file" accept=".json,application/json" class="hidden" />
               </label>
+              <label class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
+                Bulk Upload JSONs
+                <input id="bulk-json-upload-input" type="file" accept=".json,application/json" multiple class="hidden" />
+              </label>
               <button data-action="export-draft-excel" type="button" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">
                 Export Draft (.xlsx)
               </button>
             </div>
           </div>
+        </div>
+
+        <div id="gsp-bulk-upload-panel" class="hidden rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 sm:p-5 mb-6 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div>
+              <h3 id="gsp-bulk-title" class="text-sm font-bold text-emerald-950">Bulk JSON Import</h3>
+              <p id="gsp-bulk-status" class="text-xs text-emerald-800 mt-0.5">Ready.</p>
+            </div>
+            <button id="gsp-bulk-dismiss-btn" type="button" onclick="document.getElementById('gsp-bulk-upload-panel').classList.add('hidden')" class="hidden px-2.5 py-1 rounded-lg border border-emerald-300 bg-white text-emerald-900 text-xs font-semibold hover:bg-emerald-100">Dismiss</button>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-emerald-200 overflow-hidden mb-3">
+            <div id="gsp-bulk-bar" class="h-full bg-emerald-600 transition-all duration-150" style="width:0%"></div>
+          </div>
+          <div id="gsp-bulk-counts" class="flex flex-wrap gap-2 text-[11px] font-semibold text-emerald-950 mb-2"></div>
+          <div id="gsp-bulk-log" class="max-h-36 overflow-y-auto rounded-lg bg-white/90 border border-emerald-200 p-2 text-[11px] font-mono text-slate-700 space-y-0.5"></div>
         </div>
 
         <div class="rounded-2xl bg-gradient-to-br from-[#0B192C] via-[#13294B] to-[#1E3A5F] text-white p-5 sm:p-6 shadow-md mb-6 border border-amber-400/40">
@@ -10882,6 +11143,11 @@ create policy "Allow public presence select"
       if (e.target && e.target.id === 'json-upload-input' && e.target.files[0]) {
         handleJsonUpload(e.target.files[0]);
         e.target.value = '';
+      }
+      if (e.target && e.target.id === 'bulk-json-upload-input' && e.target.files && e.target.files.length > 0) {
+        const picked = Array.from(e.target.files);
+        e.target.value = '';
+        handleBulkJsonUpload(picked);
       }
       if (e.target && e.target.id === 'lec-photos-input' && e.target.files.length > 0) {
         state.tempLecturePhotos = [];
