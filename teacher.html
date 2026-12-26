@@ -99,6 +99,7 @@
       .no-print-quiz { display: none !important; }
     }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body class="bg-gradient-to-br from-slate-100 via-amber-50/30 to-indigo-50/40 text-slate-900 min-h-screen">
   <!-- Header -->
@@ -113,7 +114,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 103 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 104 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -4287,8 +4288,39 @@
     }
 
     async function handleBulkJsonUpload(files) {
-      const jsonFiles = (files || []).filter(f => f && (/\.json$/i.test(f.name) || f.type === 'application/json'));
-      if (jsonFiles.length === 0) return;
+      const rawFiles = Array.from(files || []).filter(Boolean);
+      if (rawFiles.length === 0) return;
+      const entries = [];
+      for (const f of rawFiles) {
+        if (/\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed') {
+          if (typeof JSZip === 'undefined') {
+            if (typeof showToast === 'function') showToast('ZIP library failed to load. Please refresh or unzip files first.');
+            continue;
+          }
+          try {
+            const zip = await JSZip.loadAsync(f);
+            const names = Object.keys(zip.files).sort();
+            for (const zname of names) {
+              const zobj = zip.files[zname];
+              if (zobj.dir) continue;
+              if (zname.includes('__MACOSX/')) continue;
+              const base = zname.split('/').pop() || zname;
+              if (!/\.json$/i.test(base)) continue;
+              if (/^(test_index|manifest)\.json$/i.test(base)) continue;
+              entries.push({ name: base, getText: () => zobj.async('string') });
+            }
+          } catch (err) {
+            if (typeof showToast === 'function') showToast(`Could not read ZIP "${f.name}".`);
+          }
+        } else if (/\.json$/i.test(f.name) || f.type === 'application/json') {
+          entries.push({ name: f.name, getText: () => f.text() });
+        }
+      }
+      const jsonFiles = entries;
+      if (jsonFiles.length === 0) {
+        if (typeof showToast === 'function') showToast('No valid test .json files found.');
+        return;
+      }
 
       const panel = document.getElementById('gsp-bulk-upload-panel');
       const titleEl = document.getElementById('gsp-bulk-title');
@@ -4346,7 +4378,7 @@
         const file = jsonFiles[i];
         updateHud(i, `Uploading ${file.name}...`);
         try {
-          const rawText = await file.text();
+          const rawText = await file.getText();
           const data = JSON.parse(rawText);
           const isObj = data && typeof data === 'object' && !Array.isArray(data);
           const rawList = Array.isArray(data) ? data : (isObj && Array.isArray(data.questions) ? data.questions : null);
@@ -4430,9 +4462,11 @@
           }
 
           // Store lightweight metadata only (questions served from gsp-tests CDN & cached in IndexedDB)
+          const description = sanitizeGspText((isObj && data.description) ? data.description : '');
           const newTest = {
             id: newId,
             title,
+            description,
             category,
             stream,
             subType,
@@ -9046,8 +9080,8 @@ create policy "Allow public presence select"
                 <input id="json-upload-input" type="file" accept=".json,application/json" class="hidden" />
               </label>
               <label class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
-                Bulk Upload JSONs
-                <input id="bulk-json-upload-input" type="file" accept=".json,application/json" multiple class="hidden" />
+                Bulk Upload (.json / .zip)
+                <input id="bulk-json-upload-input" type="file" accept=".json,.zip,application/json,application/zip" multiple class="hidden" />
               </label>
               <button data-action="export-draft-excel" type="button" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">
                 Export Draft (.xlsx)
