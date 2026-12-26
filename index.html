@@ -183,7 +183,7 @@
     </button>
   </footer>
 
-  <!-- Student Login & Full Registration Modal -->
+  <!-- Student Account Modal (Google-Only Sign-In + Mandatory Registration Details) -->
   <div id="signin-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-6 my-8">
       <div class="flex items-center justify-between mb-3">
@@ -191,41 +191,20 @@
         <button id="signin-close-btn" type="button" class="text-slate-400 hover:text-slate-700 text-lg font-bold leading-none px-1" aria-label="Close sign-in modal">×</button>
       </div>
 
-      <div id="auth-tabs" class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl mb-4">
-        <button id="auth-mode-login" type="button" class="py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition">
-          Login
-        </button>
-        <button id="auth-mode-register" type="button" class="py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
-          Register
-        </button>
-      </div>
-
-      <h3 id="auth-modal-heading" class="text-lg font-bold text-slate-900">Student Login</h3>
-      <p id="auth-modal-sub" class="text-xs text-slate-500 mt-0.5 mb-3">Sign in with your email ID and password.</p>
+      <h3 id="auth-modal-heading" class="text-lg font-bold text-slate-900">Sign In with Google</h3>
+      <p id="auth-modal-sub" class="text-xs text-slate-500 mt-0.5 mb-3">Use your verified Google account to access tests, rankings &amp; inter/intra-college competitions.</p>
 
       <div id="auth-onetime-banner" class="hidden mb-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-3 py-2 text-xs font-semibold"></div>
       <div id="auth-error" class="hidden mb-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 px-3 py-2 text-xs font-medium"></div>
 
-      <!-- Continue with Google OAuth -->
-      <div id="auth-google-wrap" class="mb-3">
-        <button id="google-signin-btn" type="button" class="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 text-sm font-semibold shadow-2xs flex items-center justify-center gap-2.5 transition">
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
-            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-          </svg>
-          <span id="google-signin-btn-label">Continue with Google</span>
-        </button>
-        <div class="flex items-center gap-2 mt-3">
-          <div class="h-px bg-slate-200 flex-1"></div>
-          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">or with email</span>
-          <div class="h-px bg-slate-200 flex-1"></div>
-        </div>
+      <!-- Verified Google Email Pill (shown when completing profile after Google sign-in) -->
+      <div id="auth-google-email-pill" class="hidden mb-3 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900 flex items-center justify-between gap-2">
+        <span class="truncate">Verified Google Account: <strong id="auth-google-email-text"></strong></span>
+        <span class="shrink-0 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-600 text-white">Verified</span>
       </div>
 
-      <!-- Registration-Only Fields -->
-      <div id="auth-register-fields" class="hidden space-y-2.5 mb-3 max-h-[46vh] overflow-y-auto pr-1">
+      <!-- Required Competition Registration Fields -->
+      <div id="auth-register-fields" class="space-y-2.5 mb-3 max-h-[50vh] overflow-y-auto pr-1">
         <div class="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
           <div id="reg-avatar-preview" class="w-12 h-12 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm overflow-hidden shrink-0">
             Photo
@@ -241,15 +220,9 @@
           <input id="student-name-input" type="text" maxlength="50" placeholder="e.g. Ananya Deshmukh" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Contact Number *</label>
-            <input id="student-phone-input" type="tel" maxlength="15" placeholder="10-digit mobile" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Account Recovery PIN (4–6 digits) *</label>
-            <input id="student-aadhaar-input" type="text" inputmode="numeric" maxlength="12" placeholder="e.g. 4829 (for password reset)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Contact Number (Mobile / WhatsApp) *</label>
+          <input id="student-phone-input" type="tel" maxlength="15" placeholder="10-digit mobile number" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -265,7 +238,7 @@
 
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1">Location (City, State) *</label>
-          <input id="student-location-input" type="text" maxlength="60" placeholder="e.g. Nagpur, Maharashtra" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input id="student-location-input" type="text" maxlength="60" placeholder="e.g. Kopargaon, Maharashtra" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
 
         <div>
@@ -279,32 +252,18 @@
         </div>
       </div>
 
-      <div class="mb-2.5">
-        <label class="block text-xs font-semibold text-slate-700 mb-1">Email ID *</label>
-        <input id="student-email-input" type="email" placeholder="student@example.com" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-      </div>
-
-      <!-- Forgot Password Verification Fields -->
-      <div id="auth-reset-fields" class="hidden space-y-2.5 mb-3">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Registered Contact Number *</label>
-          <input id="reset-phone-input" type="tel" maxlength="15" placeholder="10-digit registered mobile" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Recovery PIN (4–6 digits) *</label>
-          <input id="reset-aadhaar-input" type="text" inputmode="numeric" maxlength="12" placeholder="Your recovery PIN (or legacy ID)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-        </div>
-      </div>
-
-      <div class="mb-3">
-        <div class="flex items-center justify-between mb-1">
-          <label id="auth-password-label" class="block text-xs font-semibold text-slate-700">Password *</label>
-          <div class="flex items-center gap-2.5">
-            <button id="forgot-pw-btn" type="button" class="text-[11px] font-semibold text-indigo-600 hover:underline">Forgot Password?</button>
-            <button id="login-new-reg-btn" type="button" class="text-[11px] font-bold text-amber-700 hover:underline">New Registration</button>
-          </div>
-        </div>
-        <input id="student-password-input" type="password" placeholder="Enter password" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <!-- Continue with Google OAuth (Primary Sign-In) -->
+      <div id="auth-google-wrap" class="mb-3">
+        <button id="google-signin-btn" type="button" class="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 text-sm font-semibold shadow-2xs flex items-center justify-center gap-2.5 transition">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+          </svg>
+          <span id="google-signin-btn-label">Continue with Google</span>
+        </button>
+        <p class="text-[11px] text-slate-500 text-center mt-1.5">Already registered? Leave the fields blank and click Continue with Google.</p>
       </div>
 
       <!-- Logged-in Profile Photo Update Box -->
@@ -313,15 +272,13 @@
         <input id="update-photo-input" type="file" accept="image/*" class="block w-full text-xs text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-white file:text-indigo-700" />
       </div>
 
-
-
       <div class="flex flex-col gap-2">
         <div class="flex gap-2.5">
           <button id="signin-cancel-btn" type="button" class="flex-1 py-2.5 px-4 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold transition">
             Cancel
           </button>
-          <button id="signin-save-btn" type="button" class="flex-1 py-2.5 px-4 rounded-xl bg-[#0B192C] hover:bg-[#13294B] text-amber-300 text-sm font-semibold transition">
-            Login
+          <button id="signin-save-btn" type="button" class="hidden flex-1 py-2.5 px-4 rounded-xl bg-[#0B192C] hover:bg-[#13294B] text-amber-300 text-sm font-semibold transition">
+            Save Profile
           </button>
         </div>
         <button id="student-logout-btn" type="button" class="hidden w-full py-2 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">
@@ -1951,45 +1908,69 @@
     });
 
     // Auth Modal
+    function _isStudentProfileComplete(p) {
+      if (!p || typeof p !== 'object') return false;
+      const phoneDigits = String(p.phone || '').replace(/\D/g, '');
+      const hasInterests = Array.isArray(p.interests) && p.interests.length > 0;
+      return Boolean(
+        String(p.name || '').trim() &&
+        phoneDigits.length >= 10 &&
+        String(p.college || '').trim() &&
+        String(p.university || '').trim() &&
+        String(p.location || '').trim() &&
+        hasInterests
+      );
+    }
+
+    function _readRegDraftFromForm() {
+      return {
+        name: (studentNameInputEl && studentNameInputEl.value || '').trim(),
+        phone: (studentPhoneInputEl && studentPhoneInputEl.value || '').trim(),
+        college: (studentCollegeInputEl && studentCollegeInputEl.value || '').trim(),
+        university: (studentUniversityInputEl && studentUniversityInputEl.value || '').trim(),
+        location: (studentLocationInputEl && studentLocationInputEl.value || '').trim(),
+        interests: Array.from(document.querySelectorAll('.reg-interest-cb:checked')).map(cb => cb.value),
+        photo: state.regPhotoTemp || ''
+      };
+    }
+
     function setAuthMode(mode) {
-      state.authMode = mode;
-      authErrorEl.classList.add('hidden');
-      const resetFieldsEl = document.getElementById('auth-reset-fields');
-      const pwLabelEl = document.getElementById('auth-password-label');
-      const forgotBtnEl = document.getElementById('forgot-pw-btn');
-      if (mode === 'register') {
-        authModeRegisterBtn.className = 'py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition';
-        authModeLoginBtn.className = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
-        authHeadingEl.textContent = 'Student Registration';
-        authSubEl.textContent = 'One-time process — register once to save all your unlocked tests, scores, and receipts forever. Your details remain private.';
-        authRegisterFieldsEl.classList.remove('hidden');
-        if (resetFieldsEl) resetFieldsEl.classList.add('hidden');
-        if (pwLabelEl) pwLabelEl.textContent = 'Password *';
-        if (forgotBtnEl) forgotBtnEl.classList.add('hidden');
-        const gwReg = document.getElementById('auth-google-wrap'); if (gwReg && !state.currentUser) gwReg.classList.remove('hidden');
-        signinSaveBtnEl.textContent = 'Create Account';
-      } else if (mode === 'reset') {
-        authModeLoginBtn.className = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
-        authModeRegisterBtn.className = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
-        authHeadingEl.textContent = 'Reset Forgotten Password';
-        authSubEl.textContent = 'Verify your registered Email, Phone & Recovery PIN to recover your account and purchased tests.';
-        authRegisterFieldsEl.classList.add('hidden');
-        if (resetFieldsEl) resetFieldsEl.classList.remove('hidden');
-        if (pwLabelEl) pwLabelEl.textContent = 'New Password *';
-        if (forgotBtnEl) forgotBtnEl.classList.add('hidden');
-        const gwRes = document.getElementById('auth-google-wrap'); if (gwRes) gwRes.classList.add('hidden');
-        signinSaveBtnEl.textContent = 'Verify & Reset Password';
+      state.authMode = mode || 'google';
+      if (authErrorEl) authErrorEl.classList.add('hidden');
+      const googleWrapEl = document.getElementById('auth-google-wrap');
+      const emailPillEl = document.getElementById('auth-google-email-pill');
+      const emailTextEl = document.getElementById('auth-google-email-text');
+      const isCompleteMode = mode === 'complete' && state.currentUser && state.currentUser.email;
+
+      if (isCompleteMode) {
+        if (authHeadingEl) authHeadingEl.textContent = 'Complete Your Profile';
+        if (authSubEl) authSubEl.textContent = 'One-time details required for inter & intra-college competitions, rankings & receipts.';
+        if (authRegisterFieldsEl) authRegisterFieldsEl.classList.remove('hidden');
+        if (googleWrapEl) googleWrapEl.classList.add('hidden');
+        if (signinSaveBtnEl) {
+          signinSaveBtnEl.classList.remove('hidden');
+          signinSaveBtnEl.textContent = 'Save & Continue';
+        }
+        if (emailPillEl) emailPillEl.classList.remove('hidden');
+        if (emailTextEl) emailTextEl.textContent = state.currentUser.email;
+      } else if (state.currentUser && state.currentUser.email) {
+        if (authHeadingEl) authHeadingEl.textContent = 'Update Student Profile';
+        if (authSubEl) authSubEl.textContent = 'Keep your competition & contact details up to date.';
+        if (authRegisterFieldsEl) authRegisterFieldsEl.classList.remove('hidden');
+        if (googleWrapEl) googleWrapEl.classList.add('hidden');
+        if (signinSaveBtnEl) {
+          signinSaveBtnEl.classList.remove('hidden');
+          signinSaveBtnEl.textContent = 'Save Profile';
+        }
+        if (emailPillEl) emailPillEl.classList.remove('hidden');
+        if (emailTextEl) emailTextEl.textContent = state.currentUser.email;
       } else {
-        authModeLoginBtn.className = 'py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition';
-        authModeRegisterBtn.className = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
-        authHeadingEl.textContent = 'Student Login';
-        authSubEl.textContent = 'Sign in with your email ID and password.';
-        authRegisterFieldsEl.classList.add('hidden');
-        if (resetFieldsEl) resetFieldsEl.classList.add('hidden');
-        if (pwLabelEl) pwLabelEl.textContent = 'Password *';
-        if (forgotBtnEl) forgotBtnEl.classList.remove('hidden');
-        const gwLog = document.getElementById('auth-google-wrap'); if (gwLog && !state.currentUser) gwLog.classList.remove('hidden');
-        signinSaveBtnEl.textContent = 'Login';
+        if (authHeadingEl) authHeadingEl.textContent = 'Student Sign In / Register';
+        if (authSubEl) authSubEl.textContent = 'New students: fill the required details below, then click Continue with Google. Returning students: click Continue with Google directly.';
+        if (authRegisterFieldsEl) authRegisterFieldsEl.classList.remove('hidden');
+        if (googleWrapEl) googleWrapEl.classList.remove('hidden');
+        if (signinSaveBtnEl) signinSaveBtnEl.classList.add('hidden');
+        if (emailPillEl) emailPillEl.classList.add('hidden');
       }
     }
 
@@ -2003,204 +1984,131 @@
           bannerEl.classList.add('hidden');
         }
       }
-      setAuthMode(initialMode);
-      studentEmailInputEl.value = state.currentUser ? state.currentUser.email : '';
-      studentPasswordInputEl.value = '';
+      const mode = initialMode === 'complete' ? 'complete' : (state.currentUser ? 'edit' : 'google');
+      setAuthMode(mode);
+
+      const u = state.currentUser;
+      const rec = (u && u.email) ? (findStudentRecordByEmail(u.email) || u) : null;
+      if (studentNameInputEl) studentNameInputEl.value = (rec && rec.name) || '';
+      if (studentPhoneInputEl) studentPhoneInputEl.value = (rec && rec.phone) || '';
+      if (studentCollegeInputEl) studentCollegeInputEl.value = (rec && rec.college) || '';
+      if (studentUniversityInputEl) studentUniversityInputEl.value = (rec && rec.university) || '';
+      if (studentLocationInputEl) studentLocationInputEl.value = (rec && rec.location) || '';
+      const curInterests = (rec && Array.isArray(rec.interests)) ? rec.interests : [];
+      document.querySelectorAll('.reg-interest-cb').forEach(cb => {
+        cb.checked = curInterests.includes(cb.value);
+      });
+
       state.regPhotoTemp = '';
-      regAvatarPreviewEl.innerHTML = 'Photo';
-      const googleWrapEl = document.getElementById('auth-google-wrap');
-      if (state.currentUser) {
-        studentLogoutBtnEl.classList.remove('hidden');
-        loggedInPhotoBoxEl.classList.remove('hidden');
-        if (googleWrapEl) googleWrapEl.classList.add('hidden');
-      } else {
-        studentLogoutBtnEl.classList.add('hidden');
-        loggedInPhotoBoxEl.classList.add('hidden');
-        if (googleWrapEl && initialMode !== 'reset') googleWrapEl.classList.remove('hidden');
+      if (regAvatarPreviewEl) {
+        if (rec && rec.photo) {
+          regAvatarPreviewEl.innerHTML = `<img src="${escapeAttr(rec.photo)}" alt="Avatar" class="w-full h-full object-cover" />`;
+        } else {
+          regAvatarPreviewEl.innerHTML = 'Photo';
+        }
       }
-      signinModalEl.classList.remove('hidden');
-      signinModalEl.classList.add('flex');
-      studentEmailInputEl.focus();
+      if (u) {
+        if (studentLogoutBtnEl) studentLogoutBtnEl.classList.remove('hidden');
+        if (loggedInPhotoBoxEl) loggedInPhotoBoxEl.classList.remove('hidden');
+      } else {
+        if (studentLogoutBtnEl) studentLogoutBtnEl.classList.add('hidden');
+        if (loggedInPhotoBoxEl) loggedInPhotoBoxEl.classList.add('hidden');
+      }
+      if (signinModalEl) {
+        signinModalEl.classList.remove('hidden');
+        signinModalEl.classList.add('flex');
+      }
     }
 
     function closeSigninModal() {
+      if (!signinModalEl) return;
       signinModalEl.classList.add('hidden');
       signinModalEl.classList.remove('flex');
     }
 
     function showAuthError(msg) {
+      if (!authErrorEl) return;
       authErrorEl.textContent = msg;
       authErrorEl.classList.remove('hidden');
     }
 
     async function handleAuthSubmit() {
-      const email = studentEmailInputEl.value.trim().toLowerCase();
-      const password = studentPasswordInputEl.value;
+      if (!state.currentUser || !state.currentUser.email) {
+        return showAuthError('Please click Continue with Google first to verify your account.');
+      }
+      const email = String(state.currentUser.email).trim().toLowerCase();
+      const draft = _readRegDraftFromForm();
+      const phoneDigits = draft.phone.replace(/\D/g, '');
+      if (!draft.name || !draft.phone || !draft.college || !draft.university || !draft.location) {
+        return showAuthError('Please fill in Full Name, Contact Number, College, University, and Location.');
+      }
+      if (phoneDigits.length < 10) {
+        return showAuthError('Please enter a valid 10-digit contact number.');
+      }
+      if (draft.interests.length === 0) {
+        return showAuthError('Please select at least one interested exam.');
+      }
 
-      if (!email || !email.includes('@')) return showAuthError('Please enter a valid email ID.');
-      if (!password || password.length < 4) return showAuthError('Password must be at least 4 characters.');
-
-      const passwordHash = await hashPassword(password);
-
-      if (state.authMode === 'register') {
-        const name = studentNameInputEl.value.trim();
-        const phone = studentPhoneInputEl.value.trim();
-        const aadhaar = studentAadhaarInputEl.value.replace(/\s+/g, '').trim();
-        const college = studentCollegeInputEl.value.trim();
-        const university = studentUniversityInputEl.value.trim();
-        const location = studentLocationInputEl.value.trim();
-        const interests = Array.from(document.querySelectorAll('.reg-interest-cb:checked')).map(cb => cb.value);
-
-        if (!name || !phone || !aadhaar || !college || !university || !location) {
-          return showAuthError('Please fill in all required student, college, university, and location fields.');
-        }
-        if (!/^\d{4,12}$/.test(aadhaar)) {
-          return showAuthError('Please choose a 4 to 6 digit numeric Recovery PIN.');
-        }
-        if (interests.length === 0) {
-          return showAuthError('Please select at least one interested exam.');
-        }
-        if (state.accounts.some(acc => acc.email.toLowerCase() === email)) {
-          return showAuthError('An account with this email already exists. Switch to Login.');
-        }
-
-        const newAcc = {
-          name, email, passwordHash, phone, aadhaar, college, university, location, interests,
-          photo: state.regPhotoTemp || ''
-        };
-        state.accounts.push(newAcc);
-        state.currentUser = { ...newAcc };
-        ensureStudentRecord(newAcc);
-        pushTeacherAlert('New Student Registered', `${name} (${college}, ${location}) registered for ${interests.join(', ')}.`);
-        applyCurrentUserUnlocks();
-        _localSaveProgress();
-        syncRankingToCloud({ name, email, college, studentRecord: state.studentRecords[email] });
-        closeSigninModal();
-        const nextPayReg = state.pendingPaymentAfterAuth;
-        state.pendingPaymentAfterAuth = null;
-        state.toastMessage = `Welcome, ${name}! One-time registration complete.`;
-        render();
-        if (nextPayReg && nextPayReg.itemId) {
-          setTimeout(() => openPaymentModal(nextPayReg.itemId, nextPayReg.kind || 'test'), 80);
-        }
-      } else if (state.authMode === 'reset') {
-        const phone = (document.getElementById('reset-phone-input').value || '').trim();
-        const aadhaar = (document.getElementById('reset-aadhaar-input').value || '').replace(/\s+/g, '').trim();
-        if (!phone || !/^\d{4,12}$/.test(aadhaar)) {
-          return showAuthError('Enter your registered phone number and Recovery PIN (4–6 digits, or legacy code).');
-        }
-        const localRec = state.studentRecords[email];
-        const phoneDigits = phone.replace(/\D/g, '').slice(-10);
-        let recovered = null;
-        if (localRec && (localRec.aadhaar || '').replace(/\s+/g, '') === aadhaar && (localRec.phone || '').replace(/\D/g, '').slice(-10) === phoneDigits) {
-          localRec.passwordHash = passwordHash;
-          recovered = localRec;
-        } else {
-          signinSaveBtnEl.disabled = true;
-          signinSaveBtnEl.textContent = 'Verifying...';
-          try {
-            const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
-              method: 'POST',
-              headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'student_reset_password', email, phone, aadhaar, passwordHash })
-            });
-            const data = await res.json();
-            if (res.ok && data.authorized && data.studentRecord) {
-              recovered = data.studentRecord;
-              state.studentRecords[email] = recovered;
-            }
-          } catch (err) {}
-          signinSaveBtnEl.disabled = false;
-          signinSaveBtnEl.textContent = 'Verify & Reset Password';
-        }
-        if (!recovered) {
-          return showAuthError('Details did not match any registered account. Email galatiseprofessor@gmail.com for help.');
-        }
-        if (recovered.bestScores && typeof recovered.bestScores === 'object') {
-          state.bestScores = { ...state.bestScores, ...recovered.bestScores };
-        }
-        const accIdx = state.accounts.findIndex(a => (a.email || '').toLowerCase() === email);
-        if (accIdx >= 0) state.accounts[accIdx] = { ...state.accounts[accIdx], ...recovered, passwordHash };
-        else state.accounts.push({ ...recovered, passwordHash });
-        state.currentUser = { ...recovered, passwordHash };
-        applyCurrentUserUnlocks();
-        _localSaveProgress();
-        syncRankingToCloud({ name: recovered.name, email, college: recovered.college || '', studentRecord: recovered });
-        closeSigninModal();
-        state.toastMessage = 'Password reset! Your profile and purchased tests have been restored.';
-        render();
-      } else {
-        const match = state.accounts.find(acc =>
-          acc.email.toLowerCase() === email &&
-          (acc.passwordHash ? acc.passwordHash === passwordHash : acc.password === password)
-        );
-        const recMatch = state.studentRecords[email];
-        const recValid = recMatch && recMatch.passwordHash && recMatch.passwordHash === passwordHash;
-        let cloudProfile = null;
-        if (!match && !recValid) {
-          signinSaveBtnEl.disabled = true;
-          signinSaveBtnEl.textContent = 'Checking cloud...';
-          try {
-            const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
-              method: 'POST',
-              headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'student_login', email, passwordHash })
-            });
-            const data = await res.json();
-            if (res.ok && data.authorized && data.studentRecord) {
-              cloudProfile = data.studentRecord;
-              state.studentRecords[email] = cloudProfile;
-              if (cloudProfile.bestScores && typeof cloudProfile.bestScores === 'object') {
-                state.bestScores = { ...state.bestScores, ...cloudProfile.bestScores };
-              }
-              if (!state.accounts.some(a => (a.email || '').toLowerCase() === email)) {
-                state.accounts.push({ ...cloudProfile, passwordHash });
-              }
-            }
-          } catch (err) {}
-          signinSaveBtnEl.disabled = false;
-          signinSaveBtnEl.textContent = 'Login';
-        }
-        if (!match && !recValid && !cloudProfile) {
-          const emailExistsLocally = state.accounts.some(acc => (acc.email || '').toLowerCase() === email) || Boolean(state.studentRecords[email]);
-          if (emailExistsLocally) {
-            return showAuthError('Incorrect password. Please try again or click Forgot Password? to reset it.');
-          }
-          authErrorEl.innerHTML = 'You are not registered yet. Kindly register to create your account. <button type="button" id="popup-new-reg-btn" class="ml-1.5 inline-flex items-center px-2.5 py-0.5 rounded-lg bg-[#0B192C] text-amber-300 text-[11px] font-bold hover:bg-slate-800 cursor-pointer">New Registration</button>';
-          authErrorEl.classList.remove('hidden');
-          const pBtn = document.getElementById('popup-new-reg-btn');
-          if (pBtn) {
-            pBtn.addEventListener('click', () => {
-              const keepEmail = studentEmailInputEl.value;
-              setAuthMode('register');
-              studentEmailInputEl.value = keepEmail;
-            });
-          }
-          return;
-        }
-        const profile = cloudProfile ? { ...cloudProfile, passwordHash } : (match ? { ...match, passwordHash } : { ...recMatch, passwordHash });
-        state.currentUser = profile;
-        ensureStudentRecord(profile);
-        if (!cloudProfile) {
-          await refreshLoggedInStudentFromCloud();
-        }
-        logStudentActivity(profile.email, 'Logged In', 'Signed into student account');
-        applyCurrentUserUnlocks();
-        _localSaveProgress();
-        closeSigninModal();
-        const nextPayLogin = state.pendingPaymentAfterAuth;
-        state.pendingPaymentAfterAuth = null;
-        state.toastMessage = `Logged in as ${profile.name}.`;
-        render();
-        if (nextPayLogin && nextPayLogin.itemId) {
-          setTimeout(() => openPaymentModal(nextPayLogin.itemId, nextPayLogin.kind || 'test'), 80);
-        }
+      const existingRec = findStudentRecordByEmail(email) || state.currentUser;
+      const updated = {
+        ...existingRec,
+        email,
+        name: draft.name,
+        phone: draft.phone,
+        college: draft.college,
+        university: draft.university,
+        location: draft.location,
+        interests: draft.interests,
+        photo: draft.photo || existingRec.photo || '',
+        authProvider: existingRec.authProvider || 'google'
+      };
+      const accIdx = state.accounts.findIndex(a => String(a.email || '').trim().toLowerCase() === email);
+      if (accIdx >= 0) state.accounts[accIdx] = { ...state.accounts[accIdx], ...updated };
+      else state.accounts.push(updated);
+      state.currentUser = updated;
+      state.studentRecords[email] = { ...(state.studentRecords[email] || {}), ...updated };
+      ensureStudentRecord(updated);
+      pushTeacherAlert('Student Profile Updated', `${updated.name} (${updated.college}, ${updated.location}) — ${updated.interests.join(', ')}.`);
+      applyCurrentUserUnlocks();
+      _localSaveProgress();
+      syncRankingToCloud({
+        name: updated.name,
+        email,
+        college: updated.college,
+        studentRecord: state.studentRecords[email]
+      });
+      closeSigninModal();
+      const nextPay = state.pendingPaymentAfterAuth;
+      state.pendingPaymentAfterAuth = null;
+      state.toastMessage = `Profile saved! Welcome, ${updated.name}.`;
+      render();
+      if (nextPay && nextPay.itemId) {
+        setTimeout(() => openPaymentModal(nextPay.itemId, nextPay.kind || 'test'), 80);
       }
     }
 
     function startGoogleSignIn() {
       const btn = document.getElementById('google-signin-btn');
       const lbl = document.getElementById('google-signin-btn-label');
+      // If user started filling any registration field, require all fields & save draft across Google redirect
+      const draft = _readRegDraftFromForm();
+      const startedFilling = Boolean(draft.name || draft.phone || draft.college || draft.university || draft.location || draft.interests.length > 0);
+      if (startedFilling) {
+        const phoneDigits = draft.phone.replace(/\D/g, '');
+        if (!draft.name || !draft.phone || !draft.college || !draft.university || !draft.location) {
+          return showAuthError('Please complete all required fields (*) before clicking Continue with Google — or leave all fields blank if you already registered.');
+        }
+        if (phoneDigits.length < 10) {
+          return showAuthError('Please enter a valid 10-digit contact number.');
+        }
+        if (draft.interests.length === 0) {
+          return showAuthError('Please select at least one interested exam.');
+        }
+        try { sessionStorage.setItem('gsp_oauth_reg_draft', JSON.stringify(draft)); } catch (e) {}
+      } else {
+        try { sessionStorage.removeItem('gsp_oauth_reg_draft'); } catch (e) {}
+      }
+
       if (btn) btn.disabled = true;
       if (lbl) lbl.textContent = 'Redirecting to Google...';
       try {
@@ -2211,8 +2119,7 @@
         }
       } catch (e) {}
       const redirectTo = window.location.origin + window.location.pathname;
-      const authUrl = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}&prompt=select_account`;
-      window.location.href = authUrl;
+      window.location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}&prompt=select_account`;
     }
 
     const _googleSigninBtnEl = document.getElementById('google-signin-btn');
@@ -2226,9 +2133,8 @@
         return;
       }
       const params = new URLSearchParams(rawHash.replace(/^#/, ''));
-      const cleanUrl = window.location.pathname + window.location.search;
       try {
-        window.history.replaceState(null, '', cleanUrl);
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
       } catch (e) {}
 
       const oauthErr = params.get('error_description') || params.get('error');
@@ -2247,10 +2153,7 @@
 
         const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
           method: 'GET',
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': `Bearer ${accessToken}`
-          }
+          headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${accessToken}` }
         });
         if (!userRes.ok) {
           state.toastMessage = 'Google sign-in expired. Please click Continue with Google again.';
@@ -2267,109 +2170,95 @@
         const meta = gUser.user_metadata || {};
         const fullName = String(meta.full_name || meta.name || email.split('@')[0]).trim();
         const avatarUrl = String(meta.avatar_url || meta.picture || '').trim();
-
         try { sessionStorage.setItem('gsp_google_access_token', accessToken); } catch (e) {}
 
-        // 1. Check local accounts / studentRecords first (exact verified email match)
+        let regDraft = null;
+        try {
+          const rawDraft = sessionStorage.getItem('gsp_oauth_reg_draft');
+          if (rawDraft) {
+            regDraft = JSON.parse(rawDraft);
+            sessionStorage.removeItem('gsp_oauth_reg_draft');
+          }
+        } catch (e) {}
+
         let localRec = typeof findStudentRecordByEmail === 'function' ? findStudentRecordByEmail(email) : (state.studentRecords[email] || null);
         const localAcc = (state.accounts || []).find(a => String(a.email || '').trim().toLowerCase() === email) || null;
         let cloudRec = null;
 
-        // 2. If not cached locally, try fetching the student's existing cloud record with verified Google JWT
-        if (!localRec) {
-          try {
-            const restRes = await fetch(`${SUPABASE_URL}/rest/v1/students?email=eq.${encodeURIComponent(email)}&select=data,email`, {
-              method: 'GET',
-              headers: {
-                'apikey': SUPABASE_KEY,
-                'Authorization': `Bearer ${accessToken}`
-              }
-            });
-            if (restRes.ok) {
-              const rows = await restRes.json().catch(() => []);
-              if (Array.isArray(rows) && rows.length > 0 && rows[0]) {
-                const candidate = rows[0].data && typeof rows[0].data === 'object' ? rows[0].data : rows[0];
-                if (candidate && typeof candidate === 'object') cloudRec = candidate;
-              }
+        try {
+          const restRes = await fetch(`${SUPABASE_URL}/rest/v1/students?email=eq.${encodeURIComponent(email)}&select=email,name,phone,college,university,location,interests,photo,unlocked_test_ids,best_scores,attempts,payment_history,activity_log`, {
+            method: 'GET',
+            headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${accessToken}` }
+          });
+          if (restRes.ok) {
+            const rows = await restRes.json().catch(() => []);
+            if (Array.isArray(rows) && rows.length > 0 && rows[0]) {
+              cloudRec = _normalizeCloudStudentRow(rows[0]);
             }
-          } catch (e) {}
-        }
-        if (!localRec && !cloudRec) {
+          }
+        } catch (e) {}
+
+        if (!cloudRec) {
           try {
             const fnRes = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
               method: 'POST',
-              headers: {
-                'apikey': SUPABASE_KEY,
-                'Authorization': `Bearer ${accessToken}`,
-                'Content-Type': 'application/json'
-              },
+              headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
               body: JSON.stringify({ action: 'student_google_login', email, name: fullName, avatar: avatarUrl })
             });
             if (fnRes.ok) {
               const fnData = await fnRes.json().catch(() => ({}));
-              if (fnData && fnData.studentRecord && typeof fnData.studentRecord === 'object') {
-                cloudRec = fnData.studentRecord;
-              }
+              if (fnData && fnData.studentRecord) cloudRec = _normalizeCloudStudentRow(fnData.studentRecord);
             }
           } catch (e) {}
         }
 
         const existingRec = cloudRec || localRec || localAcc;
-        let isNewStudent = false;
+        let isNewStudent = !existingRec;
 
-        if (existingRec) {
-          if (cloudRec && typeof mergeCloudStudentRecords === 'function') {
-            mergeCloudStudentRecords({ [email]: cloudRec });
-          }
-          const mergedRec = (typeof findStudentRecordByEmail === 'function' ? findStudentRecordByEmail(email) : state.studentRecords[email]) || existingRec;
-          if (mergedRec.bestScores && typeof mergedRec.bestScores === 'object') {
-            state.bestScores = { ...state.bestScores, ...mergedRec.bestScores };
-          }
-          const profile = {
-            ...mergedRec,
-            email,
-            name: mergedRec.name || fullName,
-            photo: mergedRec.photo || avatarUrl,
-            authProvider: 'google'
-          };
-          const accIdx = state.accounts.findIndex(a => String(a.email || '').trim().toLowerCase() === email);
-          if (accIdx >= 0) state.accounts[accIdx] = { ...state.accounts[accIdx], ...profile };
-          else state.accounts.push(profile);
-          state.currentUser = profile;
-          ensureStudentRecord(profile);
-          logStudentActivity(email, 'Logged In', 'Signed in with Google');
-        } else {
-          isNewStudent = true;
-          const newAcc = {
-            name: fullName,
-            email,
-            passwordHash: '',
-            phone: '',
-            aadhaar: '',
-            college: '',
-            university: '',
-            location: '',
-            interests: [],
-            photo: avatarUrl,
-            authProvider: 'google'
-          };
-          state.accounts.push(newAcc);
-          state.currentUser = { ...newAcc };
-          ensureStudentRecord(newAcc);
-          pushTeacherAlert('New Student Registered (Google)', `${fullName} (${email}) signed up with Google.`);
+        if (existingRec && cloudRec && typeof mergeCloudStudentRecords === 'function') {
+          mergeCloudStudentRecords({ [email]: cloudRec });
         }
 
+        const baseRec = (typeof findStudentRecordByEmail === 'function' ? findStudentRecordByEmail(email) : state.studentRecords[email]) || existingRec || {};
+        if (baseRec.bestScores && typeof baseRec.bestScores === 'object') {
+          state.bestScores = { ...state.bestScores, ...baseRec.bestScores };
+        }
+
+        const profile = {
+          ...baseRec,
+          email,
+          name: (regDraft && regDraft.name) || baseRec.name || fullName,
+          phone: (regDraft && regDraft.phone) || baseRec.phone || '',
+          college: (regDraft && regDraft.college) || baseRec.college || '',
+          university: (regDraft && regDraft.university) || baseRec.university || '',
+          location: (regDraft && regDraft.location) || baseRec.location || '',
+          interests: (regDraft && Array.isArray(regDraft.interests) && regDraft.interests.length > 0) ? regDraft.interests : (Array.isArray(baseRec.interests) ? baseRec.interests : []),
+          photo: (regDraft && regDraft.photo) || baseRec.photo || avatarUrl,
+          authProvider: 'google'
+        };
+
+        const accIdx = state.accounts.findIndex(a => String(a.email || '').trim().toLowerCase() === email);
+        if (accIdx >= 0) state.accounts[accIdx] = { ...state.accounts[accIdx], ...profile };
+        else state.accounts.push(profile);
+        state.currentUser = profile;
+        state.studentRecords[email] = { ...(state.studentRecords[email] || {}), ...profile };
+        ensureStudentRecord(profile);
+        logStudentActivity(email, isNewStudent ? 'Registered (Google)' : 'Logged In', 'Signed in with Google');
         applyCurrentUserUnlocks();
         _localSaveProgress();
-        if (isNewStudent) {
+
+        const completeNow = _isStudentProfileComplete(profile);
+        if (isNewStudent || regDraft) {
+          if (isNewStudent) {
+            pushTeacherAlert('New Student Registered (Google)', `${profile.name} (${email}) — ${profile.college || 'Profile pending'}.`);
+          }
           syncRankingToCloud({
-            name: state.currentUser.name,
+            name: profile.name,
             email,
-            college: state.currentUser.college || '',
+            college: profile.college || '',
             studentRecord: state.studentRecords[email]
           });
         }
-        closeSigninModal();
 
         let pendingPay = null;
         try {
@@ -2380,11 +2269,18 @@
           }
         } catch (e) {}
 
-        state.toastMessage = isNewStudent
-          ? `Welcome, ${state.currentUser.name}! Signed in with Google.`
-          : `Welcome back, ${state.currentUser.name}! Signed in with Google.`;
-        render();
+        if (!completeNow) {
+          if (pendingPay) state.pendingPaymentAfterAuth = pendingPay;
+          render();
+          openSigninModal('complete', 'Almost done! Please complete your required details once for inter & intra-college competitions.');
+          return;
+        }
 
+        closeSigninModal();
+        state.toastMessage = isNewStudent
+          ? `Welcome, ${profile.name}! Registered with Google.`
+          : `Welcome back, ${profile.name}!`;
+        render();
         if (pendingPay && pendingPay.itemId) {
           setTimeout(() => openPaymentModal(pendingPay.itemId, pendingPay.kind || 'test'), 120);
         }
@@ -3828,7 +3724,7 @@ Please unlock it for me.`);
           <div class="space-y-3">
             <div>
               <div class="flex items-center justify-between text-xs mb-1">
-                <span class="font-bold text-emerald-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>Clarity <span class="font-normal text-slate-500">(Exact Correct)</span></span>
+                <span class="font-bold text-emerald-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>Clarity</span>
                 <span class="font-bold text-emerald-700">${p.clarityPct}% <span class="font-normal text-slate-400">(${p.clarityCount})</span></span>
               </div>
               <div class="w-full h-3 rounded-full bg-emerald-50 overflow-hidden border border-emerald-100">
@@ -3837,7 +3733,7 @@ Please unlock it for me.`);
             </div>
             <div>
               <div class="flex items-center justify-between text-xs mb-1">
-                <span class="font-bold text-amber-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>Confusion <span class="font-normal text-slate-500">(Close / Related Option)</span></span>
+                <span class="font-bold text-amber-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>Confusion</span>
                 <span class="font-bold text-amber-700">${p.confusionPct}% <span class="font-normal text-slate-400">(${p.confusionCount})</span></span>
               </div>
               <div class="w-full h-3 rounded-full bg-amber-50 overflow-hidden border border-amber-100">
@@ -3846,7 +3742,7 @@ Please unlock it for me.`);
             </div>
             <div>
               <div class="flex items-center justify-between text-xs mb-1">
-                <span class="font-bold text-rose-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>Off-Track <span class="font-normal text-slate-500">(Unrelated Wrong)</span></span>
+                <span class="font-bold text-rose-700 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>Off-Track</span>
                 <span class="font-bold text-rose-700">${p.offTrackPct}% <span class="font-normal text-slate-400">(${p.offTrackCount})</span></span>
               </div>
               <div class="w-full h-3 rounded-full bg-rose-50 overflow-hidden border border-rose-100">
@@ -9323,8 +9219,8 @@ Please unlock it for me.`);
     });
 
     signinBtnEl.addEventListener('click', openSigninModal);
-    authModeLoginBtn.addEventListener('click', () => setAuthMode('login'));
-    authModeRegisterBtn.addEventListener('click', () => setAuthMode('register'));
+    if (authModeLoginBtn) authModeLoginBtn.addEventListener('click', () => setAuthMode('login'));
+    if (authModeRegisterBtn) authModeRegisterBtn.addEventListener('click', () => setAuthMode('register'));
 
     document.getElementById('signin-close-btn').addEventListener('click', closeSigninModal);
     document.getElementById('signin-cancel-btn').addEventListener('click', closeSigninModal);
