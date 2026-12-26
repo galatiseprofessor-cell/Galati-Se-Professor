@@ -107,6 +107,41 @@
     @media print {
       .no-print-quiz { display: none !important; }
     }
+  
+    @keyframes gspUnlockShimmer {
+      0% { transform: translateX(-140%) skewX(-22deg); }
+      38% { transform: translateX(220%) skewX(-22deg); }
+      100% { transform: translateX(220%) skewX(-22deg); }
+    }
+    button[data-action="unlock"] {
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+    }
+    button[data-action="unlock"]::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.65), transparent);
+      animation: gspUnlockShimmer 2.8s ease-in-out infinite;
+      pointer-events: none;
+    }
+    button[data-action="unlock"]:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(245, 158, 11, 0.5);
+    }
+    @keyframes gspClassHint {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.72; }
+    }
+    .gsp-class-switch-wrap button[data-action="cet-std-filter"] {
+      cursor: pointer;
+    }
+    .gsp-class-switch-hint {
+      animation: gspClassHint 2.6s ease-in-out infinite;
+    }
   </style>
 </head>
 <body class="bg-gradient-to-br from-slate-100 via-amber-50/30 to-indigo-50/40 text-slate-900 min-h-screen">
@@ -1166,14 +1201,245 @@
     function getStudentAvgCorrectSpeed() {
       if (!state.currentUser || !state.currentUser.email) return 0;
       const rec = state.studentRecords[state.currentUser.email.toLowerCase()];
-      if (!rec || !Array.isArray(rec.attempts) || rec.attempts.length === 0) return 0;
-      const valid = rec.attempts.filter(a => typeof a.avgCorrectTimeSec === 'number' && a.avgCorrectTimeSec > 0);
-      if (valid.length === 0) return 0;
-      return Number((valid.reduce((s, a) => s + a.avgCorrectTimeSec, 0) / valid.length).toFixed(2));
+      const allAttempts = (rec && Array.isArray(rec.attempts)) ? rec.attempts : [];
+      const testLookup = new Map(tests.map(tt => [String(tt.id), tt]));
+      const isQuickAttempt = (a) => {
+        if (!a) return false;
+        if (a.isDailyQuick) return true;
+        const matched = testLookup.get(String(a.testId || ''));
+        if (matched && matched.isDailyQuick) return true;
+        return /daily\s*quick|quick\s*test/i.test(String(a.testTitle || ''));
+      };
+
+      const quickAttempts = allAttempts.filter(isQuickAttempt);
+      const mockAttempts = allAttempts.filter(a => !isQuickAttempt(a));
+
+      // Entrance tabs strictly match the student's selected interests (supports multiple entrances!)
+      const EXAM_ORDER = ['CET', 'NEET', 'JEE Main', 'GPAT'];
+      const userInterests = Array.isArray(state.currentUser.interests)
+        ? EXAM_ORDER.filter(ex => state.currentUser.interests.includes(ex))
+        : [];
+      const availableExams = userInterests.length > 0 ? userInterests : EXAM_ORDER;
+      const validResultTabs = [...availableExams, 'QUICK'];
+      if (!state.resultsSubTab || !validResultTabs.includes(state.resultsSubTab)) {
+        state.resultsSubTab = availableExams[0];
+      }
+      const activeSubTab = state.resultsSubTab;
+
+      const subTabsHtml = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-2 shadow-sm flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-2">View Results For:</span>
+          ${availableExams.map(ex => {
+            const cnt = mockAttempts.filter(a => String(a.category || '').trim() === ex).length;
+            const active = activeSubTab === ex;
+            return `<button type="button" data-action="results-sub-tab" data-tab="${escapeAttr(ex)}" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${active ? 'bg-[#0B192C] text-amber-300 shadow-sm ring-2 ring-amber-400/70' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${escapeAttr(ex)} <span class="opacity-75">(${cnt})</span></button>`;
+          }).join('')}
+          <button type="button" data-action="results-sub-tab" data-tab="QUICK" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${activeSubTab === 'QUICK' ? 'bg-amber-400 text-slate-950 shadow-sm ring-2 ring-amber-500/50' : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'}">⚡ Quick Tests <span class="opacity-75">(${quickAttempts.length})</span></button>
+        </div>
+      `;
+
+      // Helper: entrance-specific Expected AIR / Rank & Cracking Possibility
+      function computeEntranceProjection(exam, exAttempts) {
+        const count = exAttempts.length;
+        const avgPct = count > 0 ? Math.round(exAttempts.reduce((s, a) => s + (Number(a.pct) || 0), 0) / count) : 0;
+        const bestPct = count > 0 ? Math.max(...exAttempts.map(a => Number(a.pct) || 0)) : 0;
+        const readinessPct = count === 0 ? 0 : Math.min(98, Math.round(avgPct * 0.65 + bestPct * 0.25 + Math.min(10, count * 2)));
+        const crackLabel = readinessPct >= 75 ? 'High Chance' : readinessPct >= 50 ? 'Moderate Chance' : readinessPct > 0 ? 'Needs Practice' : 'Not Attempted Yet';
+        const crackColor = readinessPct >= 75 ? 'bg-emerald-500' : readinessPct >= 50 ? 'bg-amber-500' : 'bg-rose-500';
+        const testsNeededText = count === 0
+          ? `Attempt at least 1 ${exam} mock test to unlock your ${exam} cracking indicator & projected rank.`
+          : (readinessPct >= 75
+              ? `Strong ${exam} pace (${count} test(s) done, avg ${avgPct}%). Keep taking full mocks to stay sharp.`
+              : `${count} ${exam} test(s) completed (avg ${avgPct}%). Practice ${Math.max(2, Math.ceil((75 - readinessPct) / 6))} more mock test(s) to hit 75%+ readiness.`);
+
+        if (exam === 'GPAT') {
+          const r = computeExamReadiness();
+          return {
+            title: 'Expected GPAT All India Rank (AIR)',
+            air: count > 0 ? r.gpat.air : 'Attempt 1 GPAT test',
+            estLine: count > 0 ? `Projected Score: <strong>${r.gpat.estMarks} / 500</strong>` : 'Based on official 500-mark GPAT scale',
+            status: count > 0 ? r.gpat.status : `Category: ${escapeAttr(state.gpatCategory)}`,
+            clearsCutoff: count > 0 && r.gpat.clearsCutoff,
+            showGpatCat: true,
+            readinessPct, crackLabel, crackColor, testsNeededText
+          };
+        }
+        if (exam === 'CET') {
+          const estMarks = Math.round((avgPct / 100) * 200);
+          let air = 'Attempt 1 CET test', status = 'Out of 200 marks · ~3.8L aspirants', clears = false;
+          if (count > 0) {
+            if (avgPct >= 88) { air = 'Top 500 – 2,500 (99+ %ile)'; status = 'COEP / VJTI / ICT / Top Govt. Colleges zone'; clears = true; }
+            else if (avgPct >= 78) { air = '2,500 – 12,000 (96–99 %ile)'; status = 'Top Tier State Colleges zone'; clears = true; }
+            else if (avgPct >= 65) { air = '12,000 – 38,000 (89–96 %ile)'; status = 'Strong Private / Autonomous Colleges zone'; clears = true; }
+            else if (avgPct >= 50) { air = '38,000 – 95,000 (75–89 %ile)'; status = 'Good progress — aim for 70%+ to lock top colleges'; }
+            else { air = '95,000+ (<75 %ile)'; status = 'Build accuracy chapter-wise to jump 20+ %ile quickly'; }
+          }
+          return {
+            title: 'Expected MHT-CET State Rank / Percentile',
+            air, estLine: count > 0 ? `Projected Score: <strong>${estMarks} / 200</strong>` : 'Based on 200-mark MHT-CET scale',
+            status, clearsCutoff: clears, showGpatCat: false,
+            readinessPct, crackLabel, crackColor, testsNeededText
+          };
+        }
+        if (exam === 'NEET') {
+          const estMarks = Math.round((avgPct / 100) * 720);
+          let air = 'Attempt 1 NEET test', status = 'Out of 720 marks · ~23L aspirants', clears = false;
+          if (count > 0) {
+            if (avgPct >= 90) { air = 'AIR ~500 – 8,000'; status = 'Govt. MBBS (AIIMS / Top State GMC) zone'; clears = true; }
+            else if (avgPct >= 82) { air = 'AIR ~8,000 – 30,000'; status = 'Govt. MBBS Seat Competitive zone'; clears = true; }
+            else if (avgPct >= 72) { air = 'AIR ~30,000 – 85,000'; status = 'Semi-Govt / State Quota MBBS & BDS zone'; clears = true; }
+            else if (avgPct >= 55) { air = 'AIR ~85,000 – 2,50,000'; status = 'Qualified — boost Biology & Chemistry for Govt. seat'; }
+            else { air = 'AIR ~2,50,000+'; status = 'Focus on NCERT accuracy to jump significantly'; }
+          }
+          return {
+            title: 'Expected NEET All India Rank (AIR)',
+            air, estLine: count > 0 ? `Projected Score: <strong>${estMarks} / 720</strong>` : 'Based on 720-mark NEET scale',
+            status, clearsCutoff: clears, showGpatCat: false,
+            readinessPct, crackLabel, crackColor, testsNeededText
+          };
+        }
+        // JEE Main
+        const estMarks = Math.round((avgPct / 100) * 300);
+        let air = 'Attempt 1 JEE Main test', status = 'Out of 300 marks · ~12L aspirants', clears = false;
+        if (count > 0) {
+          if (avgPct >= 78) { air = 'AIR ~1,500 – 12,000 (99+ %ile)'; status = 'Top NITs / IIITs & JEE Advanced top zone'; clears = true; }
+          else if (avgPct >= 62) { air = 'AIR ~12,000 – 45,000 (96–99 %ile)'; status = 'NIT / IIIT / GFTI Competitive zone'; clears = true; }
+          else if (avgPct >= 45) { air = 'AIR ~45,000 – 1,20,000 (90–96 %ile)'; status = 'Qualifies JEE Advanced cutoff zone'; clears = true; }
+          else if (avgPct >= 30) { air = 'AIR ~1,20,000 – 3,00,000 (75–90 %ile)'; status = 'Keep practicing high-weightage chapters to hit 90+ %ile'; }
+          else { air = 'AIR ~3,00,000+'; status = 'Strengthen fundamentals & reduce negative marks'; }
+        }
+        return {
+          title: 'Expected JEE Main All India Rank (AIR)',
+          air, estLine: count > 0 ? `Projected Score: <strong>${estMarks} / 300</strong>` : 'Based on 300-mark JEE Main scale',
+          status, clearsCutoff: clears, showGpatCat: false,
+          readinessPct, crackLabel, crackColor, testsNeededText
+        };
+      }
+
+      const activeAttempts = activeSubTab === 'QUICK'
+        ? quickAttempts
+        : mockAttempts.filter(a => String(a.category || '').trim() === activeSubTab);
+
+      const attemptsHtml = activeAttempts.length === 0
+        ? `<p class="text-xs text-slate-500">No completed ${activeSubTab === 'QUICK' ? 'Quick Tests' : escapeAttr(activeSubTab) + ' mock tests'} yet.</p>`
+        : activeAttempts.map(a => {
+            const origIdx = allAttempts.indexOf(a);
+            return `
+              <div class="rounded-xl border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p class="text-sm font-semibold text-slate-900">${escapeAttr(a.testTitle)}</p>
+                  <p class="text-xs text-slate-500">${escapeAttr(a.category || '')}${a.stream ? ` · ${escapeAttr(a.stream)}` : ''} · Avg speed: ${a.avgCorrectTimeSec || '-'}s</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                  <span class="bg-indigo-600 text-white px-2.5 py-0.5 rounded-full">${formatScoreNum(a.score)}/${a.total} (${a.pct}%)</span>
+                  <button data-action="view-answer-sheet" data-index="${origIdx}" class="px-3 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold">
+                    Answer Sheet
+                  </button>
+                  <button data-action="download-result-sheet-attempt" data-index="${origIdx}" class="px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold">
+                    Result Sheet
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      const myThinking = computeThinkingProfile(activeAttempts);
+      const mySubjectStats = computeSubjectStats(activeAttempts);
+
+      let topCardsHtml = '';
+      if (activeSubTab === 'QUICK') {
+        const qAvg = quickAttempts.length > 0 ? Math.round(quickAttempts.reduce((s, a) => s + (Number(a.pct) || 0), 0) / quickAttempts.length) : 0;
+        const qBest = quickAttempts.length > 0 ? Math.max(...quickAttempts.map(a => Number(a.pct) || 0)) : 0;
+        topCardsHtml = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 shadow-sm">
+              <p class="text-[11px] font-bold uppercase tracking-wide text-amber-800">Quick Tests Completed</p>
+              <p class="text-2xl font-extrabold text-slate-900 mt-1">${quickAttempts.length}</p>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+              <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Average Quick Score</p>
+              <p class="text-2xl font-extrabold text-indigo-700 mt-1">${qAvg}%</p>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+              <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Best Quick Score</p>
+              <p class="text-2xl font-extrabold text-emerald-700 mt-1">${qBest}%</p>
+            </div>
+          </div>
+        `;
+      } else {
+        const proj = computeEntranceProjection(activeSubTab, activeAttempts);
+        topCardsHtml = `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <h2 class="text-sm font-bold text-slate-900">${escapeAttr(activeSubTab)} Cracking Possibility</h2>
+                <span class="text-sm font-bold text-indigo-700">${proj.readinessPct}% · ${proj.crackLabel}</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden mb-2">
+                <div class="h-full ${proj.crackColor} transition-all" style="width: ${proj.readinessPct}%"></div>
+              </div>
+              <p class="text-xs text-slate-700 font-medium">${proj.testsNeededText}</p>
+            </div>
+
+            <div class="bg-gradient-to-br from-[#0B192C] to-[#1E3A5F] text-white rounded-2xl p-5 shadow-sm">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[11px] font-bold uppercase tracking-wide text-amber-300">${escapeAttr(proj.title)}</p>
+                ${proj.showGpatCat ? `
+                  <select id="gpat-category-select" class="bg-white/10 border border-white/20 text-amber-200 text-[11px] font-semibold rounded-lg px-2 py-1 focus:outline-none">
+                    ${Object.keys(GPAT_CATEGORY_CUTOFFS_2026).map(cat => `<option value="${escapeAttr(cat)}" class="text-slate-900" ${state.gpatCategory === cat ? 'selected' : ''}>${escapeAttr(cat)}</option>`).join('')}
+                  </select>
+                ` : ''}
+              </div>
+              <p class="text-2xl font-bold text-white mt-1">${proj.air}</p>
+              <p class="text-xs text-amber-200 mt-1">${proj.estLine}</p>
+              <p class="text-xs ${proj.clearsCutoff ? 'text-emerald-300 font-semibold' : 'text-slate-300'} mt-1">${proj.status}</p>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="space-y-5">
+          ${subTabsHtml}
+          ${topCardsHtml}
+
+          ${renderThinkingProfileCard(myThinking, activeSubTab === 'QUICK' ? 'Quick Test Thinking Profile' : `${activeSubTab} Thinking Ability`, '')}
+
+          ${renderSubjectMarksTable(mySubjectStats, activeSubTab === 'QUICK' ? 'Quick Test Subject Breakdown' : `${activeSubTab} Subject-Wise Performance`)}
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-base font-bold text-slate-900 mb-3">${activeSubTab === 'QUICK' ? 'My Quick Test Results' : `My ${escapeAttr(activeSubTab)} Test Results & Result Sheets`}</h3>
+            <div class="space-y-2.5">${attemptsHtml}</div>
+          </div>
+
+          ${(() => {
+            if (!state.currentUser || !state.currentUser.email) return '';
+            const payList = rec && Array.isArray(rec.paymentHistory) ? rec.paymentHistory : [];
+            const payRows = payList.length === 0
+              ? '<p class="text-xs text-slate-500">No paid unlocks recorded on this account yet.</p>'
+              : payList.map(p => `
+                  <div class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <p class="font-bold text-slate-900">${escapeAttr(p.testTitle || 'Test Unlock')}</p>
+                      <p class="text-[11px] text-slate-500">${p.unlockedAt ? new Date(p.unlockedAt).toLocaleString() : 'Verified Payment'}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <span class="font-bold text-emerald-700">₹${p.amount || 0}</span>
+                      <span class="font-mono text-[11px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded">${escapeAttr(p.codeUsed || 'RAZORPAY')}</span>
+                    </div>
+                  </div>
+                `).join('');
+            return `
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <h3 class="text-base font-bold text-slate-900 mb-3">My Razorpay Payment Receipts</h3>
+                <div class="space-y-2">${payRows}</div>
+              </div>
+            `;
+          })()}
+        </div>
+      `;
     }
 
-    // Educational Sound Effects (Web Audio API — zero external audio files)
-    let audioCtx = null;
     function getAudioCtx() {
       if (!state.soundEnabled) return null;
       try {
@@ -7563,14 +7829,16 @@ Please unlock it for me.`);
                  const c12 = subjTests.filter(t => getCetStd(t) === 'Std. XII').length;
                  const c11 = subjTests.filter(t => getCetStd(t) === 'Std. XI').length;
                  const activeStd = CET_STD_OPTIONS.includes(state.cetStdFilter) ? state.cetStdFilter : 'Std. XII';
-                 return `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
-                   <span class="text-[11px] font-bold uppercase tracking-wide text-slate-500 mr-1">Class:</span>
-                   <button data-action="cet-std-filter" data-std="Std. XII" class="px-2.5 py-1 rounded-full text-xs font-semibold transition ${activeStd === 'Std. XII' ? 'bg-amber-400 text-slate-950 shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-                     Std. XII (80% · ${c12})
-                   </button>
-                   <button data-action="cet-std-filter" data-std="Std. XI" class="px-2.5 py-1 rounded-full text-xs font-semibold transition ${activeStd === 'Std. XI' ? 'bg-amber-400 text-slate-950 shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-                     Std. XI (20% · ${c11})
-                   </button>
+                 return `<div class="gsp-class-switch-wrap flex flex-wrap items-center gap-2 mt-2.5 pt-2.5 border-t border-slate-200/80">
+                   <span class="gsp-class-switch-hint inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wide text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-lg">⇄ Switch Class</span>
+                   <div class="inline-flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-inner">
+                     <button data-action="cet-std-filter" data-std="Std. XII" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${activeStd === 'Std. XII' ? 'bg-[#0B192C] text-amber-300 shadow-md ring-2 ring-amber-400 scale-[1.02]' : 'bg-white text-slate-700 border border-slate-300 hover:border-amber-400 hover:bg-amber-50/60'}">
+                       Std. XII <span class="opacity-80">(80% · ${c12})</span>
+                     </button>
+                     <button data-action="cet-std-filter" data-std="Std. XI" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${activeStd === 'Std. XI' ? 'bg-[#0B192C] text-amber-300 shadow-md ring-2 ring-amber-400 scale-[1.02]' : 'bg-white text-slate-700 border border-slate-300 hover:border-amber-400 hover:bg-amber-50/60'}">
+                       Std. XI <span class="opacity-80">(20% · ${c11})</span>
+                     </button>
+                   </div>
                  </div>`;
                })() : ''}`
             : state.categoryFilter === 'JEE Main'
@@ -8649,6 +8917,7 @@ Please unlock it for me.`);
       if (action === 'stream-filter') { state.streamFilter = btn.dataset.stream; render(); }
       if (action === 'mode') { state.quizMode = btn.dataset.mode; saveProgress(); render(); }
       if (action === 'open-signin') openSigninModal();
+      if (action === 'results-sub-tab') { state.resultsSubTab = btn.dataset.tab; render(); return; }
       if (action === 'unlock') openPaymentModal(btn.dataset.id, 'test');
       if (action === 'pay-event') openPaymentModal(btn.dataset.id, 'event');
       if (action === 'start') startTest(btn.dataset.id);
