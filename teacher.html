@@ -114,7 +114,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 104 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 105 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -4343,8 +4343,14 @@
         logEl.scrollTop = logEl.scrollHeight;
       };
 
+      const makeDupKey = (cat, st, ttl) => `${String(cat || '').trim()}::${String(st || '').trim()}::${String(ttl || '').trim()}`.toLowerCase();
       const existingTitles = new Set(
-        (Array.isArray(tests) ? tests : []).map(t => String(t && t.title || '').trim().toLowerCase()).filter(Boolean)
+        (Array.isArray(tests) ? tests : []).map(t => {
+          if (!t || !t.title) return '';
+          const cat = t.category || 'CET';
+          const st = normalizeBulkSubType(cat, t.subType, t.subject, t.title);
+          return makeDupKey(cat, st, t.title);
+        }).filter(Boolean)
       );
       const lettersMap = { A: 0, B: 1, C: 2, D: 3, '1': 0, '2': 1, '3': 2, '4': 3 };
       const subjectTotals = {};
@@ -4389,18 +4395,18 @@
           }
 
           const title = sanitizeGspText((isObj && data.title) ? data.title : file.name.replace(/\.json$/i, '').replace(/_/g, ' '));
-          const titleKey = title.trim().toLowerCase();
-          if (existingTitles.has(titleKey)) {
-            skipped += 1;
-            appendLog(`SKIP ${file.name}: Duplicate title "${title}"`, 'skip');
-            continue;
-          }
-
           const rawCat = (isObj && data.category) ? String(data.category).trim() : 'CET';
           const category = ['CET', 'NEET', 'JEE Main', 'GPAT', 'Engineering'].includes(rawCat) ? rawCat : 'CET';
           const rawSubject = (isObj && data.subject) ? String(data.subject).trim() : '';
           const subType = normalizeBulkSubType(category, isObj ? data.subType : '', rawSubject, title + ' ' + file.name);
           const subject = rawSubject || subType || category;
+
+          const titleKey = makeDupKey(category, subType, title);
+          if (existingTitles.has(titleKey)) {
+            skipped += 1;
+            appendLog(`SKIP ${file.name}: Duplicate in ${category} · ${subType} ("${title}")`, 'skip');
+            continue;
+          }
           const stream = category === 'Engineering'
             ? String((isObj && data.stream) || 'Computer Science').trim()
             : '';
