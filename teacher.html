@@ -666,8 +666,19 @@
       if (hay.includes('other bpharm') || hay.includes('other b.pharm') || hay.includes('biochem') || hay.includes('microbiol') || hay.includes('pathophys') || hay.includes('biotech') || hay.includes('jurisprudence') || hay.includes('biostat')) return 'Other BPharm Subjects';
       return 'GPAT Main Entrance';
     }
-    const CET_SUBTYPES = ['CET Main', 'Physics', 'Chemistry', 'Biology', 'Maths'];
-    function getCetSubType(t) { return (t && CET_SUBTYPES.includes(t.subType)) ? t.subType : 'CET Main'; }
+    const CET_SUBTYPES = ['PCM Main Entrance', 'PCB Main Entrance', 'Physics', 'Chemistry', 'Biology', 'Maths'];
+    function getCetSubType(t) {
+      if (!t) return 'PCM Main Entrance';
+      const rawSub = String(t.subType || '').trim();
+      const rawSubj = String(t.subject || '').trim();
+      const title = String(t.title || '').toLowerCase();
+      if (rawSub === 'PCB Main Entrance' || rawSub === 'PCB Main' || rawSubj === 'PCB Main Entrance') return 'PCB Main Entrance';
+      if (rawSub === 'PCM Main Entrance' || rawSub === 'PCM Main' || rawSubj === 'PCM Main Entrance') return 'PCM Main Entrance';
+      if (['Physics', 'Chemistry', 'Biology', 'Maths'].includes(rawSub)) return rawSub;
+      if (rawSub === 'Mathematics') return 'Maths';
+      if (title.includes('pcb') || title.includes('200 q')) return 'PCB Main Entrance';
+      return 'PCM Main Entrance';
+    }
     const JEE_SUBTYPES = ['JEE Main', 'Physics', 'Chemistry', 'Maths'];
     function getJeeSubType(t) { return (t && JEE_SUBTYPES.includes(t.subType)) ? t.subType : 'JEE Main'; }
     const NEET_SUBTYPES = ['NEET Main', 'Physics', 'Chemistry', 'Biology'];
@@ -997,7 +1008,7 @@
       gpatSubFilter: 'GPAT Main Entrance',
       rankingExamFilter: 'CET',
       rankingScope: 'overall',
-      cetSubFilter: 'CET Main',
+      cetSubFilter: 'PCM Main Entrance',
       jeeSubFilter: 'JEE Main',
       neetSubFilter: 'NEET Main',
       lastChallengeOutcome: null,
@@ -4308,7 +4319,9 @@
       };
       if (cat === 'CET') {
         if (typeof CET_SUBTYPES !== 'undefined' && CET_SUBTYPES.includes(rawSubType)) return rawSubType;
-        return pickFrom(s) || pickFrom(subj) || pickFrom(title) || 'CET Main';
+        if (s.includes('pcb') || subj.includes('pcb') || title.includes('pcb') || title.includes('200 q')) return 'PCB Main Entrance';
+        if (s.includes('pcm') || subj.includes('pcm') || title.includes('pcm') || s.includes('cet main')) return 'PCM Main Entrance';
+        return pickFrom(s) || pickFrom(subj) || pickFrom(title) || 'PCM Main Entrance';
       }
       if (cat === 'JEE Main') {
         if (typeof JEE_SUBTYPES !== 'undefined' && JEE_SUBTYPES.includes(rawSubType)) return rawSubType;
@@ -4730,7 +4743,7 @@
       const subType = category === 'GPAT'
         ? (state.draftMeta.subType || 'GPAT Main')
         : category === 'CET'
-          ? (CET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'CET Main')
+          ? (CET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'PCM Main Entrance')
           : category === 'JEE Main'
             ? (JEE_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'JEE Main')
             : category === 'NEET'
@@ -9477,7 +9490,7 @@ create policy "Allow public presence select"
               </select>
             ` : state.draftMeta.category === 'CET' ? `
               <select id="draft-cet-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
-                ${CET_SUBTYPES.map(cs => `<option value="${cs}" ${(CET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'CET Main') === cs ? 'selected' : ''}>CET Section: ${cs}</option>`).join('')}
+                ${CET_SUBTYPES.map(cs => `<option value="${cs}" ${(CET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'PCM Main Entrance') === cs ? 'selected' : ''}>CET Section: ${cs}</option>`).join('')}
               </select>
             ` : state.draftMeta.category === 'JEE Main' ? `
               <select id="draft-jee-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
@@ -10013,7 +10026,7 @@ create policy "Allow public presence select"
         if (state.categoryFilter !== 'All' && cat !== state.categoryFilter) return false;
         if (state.categoryFilter === 'Engineering' && state.streamFilter !== 'All' && (t.stream || '') !== state.streamFilter) return false;
         if (state.categoryFilter === 'GPAT' && getGpatSubType(t) !== (GPAT_SUBTYPES.includes(state.gpatSubFilter) ? state.gpatSubFilter : 'GPAT Main Entrance')) return false;
-        if (state.categoryFilter === 'CET' && getCetSubType(t) !== (CET_SUBTYPES.includes(state.cetSubFilter) ? state.cetSubFilter : 'CET Main')) return false;
+        if (state.categoryFilter === 'CET' && getCetSubType(t) !== (CET_SUBTYPES.includes(state.cetSubFilter) ? state.cetSubFilter : 'PCM Main Entrance')) return false;
         if (state.categoryFilter === 'JEE Main' && getJeeSubType(t) !== (JEE_SUBTYPES.includes(state.jeeSubFilter) ? state.jeeSubFilter : 'JEE Main')) return false;
         if (state.categoryFilter === 'NEET' && getNeetSubType(t) !== (NEET_SUBTYPES.includes(state.neetSubFilter) ? state.neetSubFilter : 'NEET Main')) return false;
         if (searchQ) {
@@ -10956,7 +10969,7 @@ create policy "Allow public presence select"
       }
       if (action === 'cat-filter') { state.categoryFilter = btn.dataset.category; if (state.categoryFilter !== 'Engineering') state.streamFilter = 'All'; if (state.categoryFilter === 'GPAT' && !GPAT_SUBTYPES.includes(state.gpatSubFilter)) state.gpatSubFilter = 'GPAT Main Entrance'; render(); }
       if (action === 'gpat-sub-filter') { state.gpatSubFilter = btn.dataset.subtype || 'GPAT Main Entrance'; render(); }
-      if (action === 'cet-sub-filter') { state.cetSubFilter = btn.dataset.subtype || 'CET Main'; render(); }
+      if (action === 'cet-sub-filter') { state.cetSubFilter = btn.dataset.subtype || 'PCM Main Entrance'; render(); }
       if (action === 'jee-sub-filter') { state.jeeSubFilter = btn.dataset.subtype || 'JEE Main'; render(); }
       if (action === 'neet-sub-filter') { state.neetSubFilter = btn.dataset.subtype || 'NEET Main'; render(); }
       if (action === 'rank-exam-filter') { state.rankingExamFilter = btn.dataset.exam || 'CET'; render(); }
