@@ -1400,12 +1400,41 @@
       return rec;
     }
 
+    function _hasUnlockedId(list, id) {
+      if (!Array.isArray(list) || id === undefined || id === null) return false;
+      const target = String(id).trim();
+      if (!target) return false;
+      return list.some(x => String(x || '').trim() === target);
+    }
+
+    function _hasPaidReceiptForTest(rec, test) {
+      if (!rec || !test || !Array.isArray(rec.paymentHistory)) return false;
+      const tid = String(test.id || '').trim();
+      const tTitle = String(test.title || '').trim().toLowerCase();
+      return rec.paymentHistory.some(p => {
+        if (!p || typeof p !== 'object') return false;
+        const status = String(p.status || 'Paid').trim().toLowerCase();
+        if (status === 'refunded') return false;
+        const pid = String(p.testId || '').trim();
+        if (tid && pid && pid === tid) return true;
+        const pTitle = String(p.testTitle || '').trim().toLowerCase();
+        if (tTitle && pTitle && !pTitle.startsWith('[event]') && pTitle === tTitle) return true;
+        return false;
+      });
+    }
+
+    function _isTestPaidOrUnlocked(rec, test) {
+      if (!rec || !test) return false;
+      if (_hasUnlockedId(rec.unlockedTestIds, test.id)) return true;
+      return _hasPaidReceiptForTest(rec, test);
+    }
+
     function isTestUnlockedForCurrentUser(test) {
       if (!test) return false;
       if (Number(test.price) === 0) return true;
       if (state.currentUser && state.currentUser.email) {
         const rec = findStudentRecordByEmail(state.currentUser.email);
-        if (rec && Array.isArray(rec.unlockedTestIds) && rec.unlockedTestIds.includes(test.id)) return true;
+        if (rec && _isTestPaidOrUnlocked(rec, test)) return true;
       }
       return Boolean(test.unlocked);
     }
@@ -1414,9 +1443,17 @@
       const emailKey = state.currentUser && state.currentUser.email ? state.currentUser.email.trim().toLowerCase() : null;
       const rec = emailKey ? findStudentRecordByEmail(emailKey) : null;
       tests.forEach(t => {
-        if (Number(t.price) === 0) t.unlocked = true;
-        else if (rec && Array.isArray(rec.unlockedTestIds)) t.unlocked = rec.unlockedTestIds.includes(t.id);
-        else if (emailKey) t.unlocked = false;
+        if (Number(t.price) === 0) {
+          t.unlocked = true;
+        } else if (rec) {
+          const owned = _isTestPaidOrUnlocked(rec, t);
+          t.unlocked = owned;
+          if (owned && Array.isArray(rec.unlockedTestIds) && !_hasUnlockedId(rec.unlockedTestIds, t.id)) {
+            rec.unlockedTestIds.push(t.id);
+          }
+        } else if (emailKey) {
+          t.unlocked = false;
+        }
       });
     }
 
