@@ -10843,7 +10843,8 @@ create policy "Allow public presence select"
 
 
     function reconcileLiveRazorpayPaymentsIntoRecords(payments) {
-      if (!Array.isArray(payments)) return;
+      if (!Array.isArray(payments)) return [];
+      const changedEmails = new Set();
       payments.forEach(lp => {
         if (!lp || !lp.id) return;
         const st = String(lp.status || '').toLowerCase();
@@ -10855,7 +10856,13 @@ create policy "Allow public presence select"
         if (!rec) return;
         const amtInr = lp.amount ? Number((Number(lp.amount) / 100).toFixed(2)) : 0;
         const testId = String(notes.testId || notes.testTitle || lp.description || 'razorpay-payment').trim();
-        const matchedTest = tests.find(t => String(t.id) === testId || String(t.title || '').toLowerCase() === String(notes.testTitle || lp.description || '').toLowerCase());
+        const rawNoteTitle = String(notes.testTitle || lp.description || '').trim().toLowerCase();
+        const cleanedNoteTitle = rawNoteTitle.replace(/^unlock\s*[:\-]\s*/i, '').trim();
+        const matchedTest = tests.find(t => {
+          const tid = String(t.id || '').trim();
+          const tt = String(t.title || '').trim().toLowerCase();
+          return (testId && tid === testId) || (tt && (tt === rawNoteTitle || tt === cleanedNoteTitle));
+        });
         const resolvedTestId = matchedTest ? matchedTest.id : testId;
         const resolvedTitle = String(notes.testTitle || (matchedTest ? matchedTest.title : '') || lp.description || 'Razorpay Payment').trim();
         const isRefunded = st === 'refunded' || (Number(lp.amount_refunded) || 0) > 0;
@@ -10863,6 +10870,7 @@ create policy "Allow public presence select"
           ? ((Number(lp.amount_refunded) || 0) > 0 ? Number((Number(lp.amount_refunded) / 100).toFixed(2)) : amtInr)
           : 0;
         const isoAt = lp.created_at ? new Date(Number(lp.created_at) * 1000).toISOString() : new Date().toISOString();
+        const prevPayLen = Array.isArray(rec.paymentHistory) ? rec.paymentHistory.length : 0;
         const entry = {
           testId: resolvedTestId,
           testTitle: resolvedTitle,
@@ -10876,10 +10884,16 @@ create policy "Allow public presence select"
           unlockedAt: isoAt
         };
         rec.paymentHistory = mergeUniquePayments([entry], rec.paymentHistory);
-        if (matchedTest && !rec.unlockedTestIds.includes(matchedTest.id)) {
-          rec.unlockedTestIds.push(matchedTest.id);
+        if (rec.paymentHistory.length > prevPayLen) changedEmails.add(email);
+        if (matchedTest && !isRefunded) {
+          if (!Array.isArray(rec.unlockedTestIds)) rec.unlockedTestIds = [];
+          if (!rec.unlockedTestIds.includes(matchedTest.id)) {
+            rec.unlockedTestIds.push(matchedTest.id);
+            changedEmails.add(email);
+          }
         }
       });
+      return Array.from(changedEmails);
     }
 
     function getRazorpayFetchWindow() {
@@ -10918,8 +10932,23 @@ create policy "Allow public presence select"
           throw new Error(data.error || 'Add fetch_razorpay_payments support to teacher-action Edge Function.');
         }
         state.liveRazorpayPayments = data.payments;
-        reconcileLiveRazorpayPaymentsIntoRecords(data.payments);
-        if (!silent) state.toastMessage = `Loaded ${data.payments.length} live Razorpay payment(s) (${win.label})!`;
+        const changedEmails = reconcileLiveRazorpayPaymentsIntoRecords(data.payments);
+        let syncedCount = 0;
+        if (changedEmails.length > 0) {
+          _localSaveProgress();
+          if (state.currentUser && changedEmails.includes(String(state.currentUser.email || '').trim().toLowerCase())) {
+            applyCurrentUserUnlocks();
+          }
+          for (const em of changedEmails) {
+            const syncRes = await syncStudentsToCloud(em);
+            if (syncRes && syncRes.ok) syncedCount += 1;
+          }
+        }
+        if (!silent) {
+          state.toastMessage = changedEmails.length > 0
+            ? `Loaded ${data.payments.length} Razorpay payment(s) & synced ${syncedCount}/${changedEmails.length} student account(s) to cloud!`
+            : `Loaded ${data.payments.length} live Razorpay payment(s) (${win.label})!`;
+        }
         render();
       } catch (err) {
         if (!silent) {
