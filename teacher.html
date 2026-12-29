@@ -98,6 +98,21 @@
     @media print {
       .no-print-quiz { display: none !important; }
     }
+  
+    @keyframes gspLivePulse {
+      0%, 100% { transform: scale(1); opacity: 0.9; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+      50% { transform: scale(1.18); opacity: 1; box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }
+    }
+    .gsp-live-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+      background-color: #10B981;
+      margin-left: 6px;
+      vertical-align: middle;
+      animation: gspLivePulse 2.4s ease-in-out infinite;
+    }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -1897,48 +1912,8 @@
       }, 1000);
     }
 
-    // Anti-Tab-Switch & Anti-Screenshot Deterrence
-    function handleProctorViolation(reason) {
-      if (state.screen !== 'quiz') return;
-      state.tabSwitchCount += 1;
-      state.quizBlurred = true;
-      saveActiveQuizSession();
-
-      const quizCard = document.getElementById('quiz-protected-area');
-      if (quizCard) quizCard.classList.add('quiz-blur-active');
-
-      if (state.tabSwitchCount >= 3) {
-        proctorModalEl.classList.add('hidden');
-        proctorModalEl.classList.remove('flex');
-        state.toastMessage = 'Test auto-submitted after 3 tab switches / focus violations.';
-        finishQuiz(false);
-        return;
-      }
-
-      proctorMsgEl.textContent = `${reason} (Warning ${state.tabSwitchCount} of 3 — your test will auto-submit on the 3rd violation.)`;
-      proctorModalEl.classList.remove('hidden');
-      proctorModalEl.classList.add('flex');
-    }
-
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden && state.screen === 'quiz') {
-        handleProctorViolation('You switched away from the test tab.');
-      }
-    });
-
-    window.addEventListener('blur', () => {
-      if (state.screen === 'quiz') {
-        const quizCard = document.getElementById('quiz-protected-area');
-        if (quizCard) quizCard.classList.add('quiz-blur-active');
-      }
-    });
-
-    window.addEventListener('focus', () => {
-      if (state.screen === 'quiz' && proctorModalEl.classList.contains('hidden')) {
-        const quizCard = document.getElementById('quiz-protected-area');
-        if (quizCard) quizCard.classList.remove('quiz-blur-active');
-      }
-    });
+    // Proctored mode disabled — basic anti-copy deterrence only
+    function handleProctorViolation() { /* Proctored mode removed */ }
 
     document.addEventListener('contextmenu', (e) => {
       if (state.screen === 'quiz') e.preventDefault();
@@ -1946,11 +1921,6 @@
 
     document.addEventListener('keydown', (e) => {
       if (state.screen !== 'quiz') return;
-      if (e.key === 'PrintScreen') {
-        e.preventDefault();
-        try { navigator.clipboard.writeText(''); } catch (err) {}
-        handleProctorViolation('Screenshots are blocked during the test.');
-      }
       if ((e.ctrlKey || e.metaKey) && ['s', 'p', 'u', 'c'].includes(e.key.toLowerCase())) {
         e.preventDefault();
       }
@@ -1959,13 +1929,13 @@
       }
     });
 
-    document.getElementById('proctor-resume-btn').addEventListener('click', () => {
-      proctorModalEl.classList.add('hidden');
-      proctorModalEl.classList.remove('flex');
-      state.quizBlurred = false;
-      const quizCard = document.getElementById('quiz-protected-area');
-      if (quizCard) quizCard.classList.remove('quiz-blur-active');
-    });
+    if (typeof proctorModalEl !== 'undefined' && proctorModalEl) {
+      const _prBtn = document.getElementById('proctor-resume-btn');
+      if (_prBtn) _prBtn.addEventListener('click', () => {
+        proctorModalEl.classList.add('hidden');
+        proctorModalEl.classList.remove('flex');
+      });
+    }
 
     // Auth Modal
     function setAuthMode(mode) {
@@ -9783,7 +9753,7 @@ create policy "Allow public presence select"
               <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mr-0.5">${g.group}</span>
               ${g.items.map(t => `
                 <button data-action="tab" data-tab="${t.id}" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${state.dashboardTab === t.id ? 'bg-[#0B192C] text-amber-300 shadow-sm' : 'bg-white text-slate-600 hover:bg-amber-50 border border-slate-200'}">
-                  ${t.label}
+                  ${t.label}${t.id === 'quick' ? '<span class="gsp-live-dot" title="Live Daily Quick Test"></span>' : ''}
                 </button>
               `).join('')}
             </div>
@@ -9963,29 +9933,32 @@ create policy "Allow public presence select"
           : state.categoryFilter === 'CET'
             ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
                  <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">CET Section:</span>
-                 ${CET_SUBTYPES.map(cs => `
-                   <button data-action="cet-sub-filter" data-subtype="${escapeAttr(cs)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${state.cetSubFilter === cs ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-                     ${cs}
-                   </button>
-                 `).join('')}
+                 ${CET_SUBTYPES.map(cs => {
+                   const cnt = tests.filter(t => t && t.category === 'CET' && !t.isDailyQuick && getCetSubType(t) === cs).length;
+                   return `<button data-action="cet-sub-filter" data-subtype="${escapeAttr(cs)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition ${state.cetSubFilter === cs ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                     ${cs} <span class="opacity-70 text-[11px]">(${cnt})</span>
+                   </button>`;
+                 }).join('')}
                </div>`
             : state.categoryFilter === 'JEE Main'
               ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
                    <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">JEE Main:</span>
-                   ${JEE_SUBTYPES.map(js => `
-                     <button data-action="jee-sub-filter" data-subtype="${escapeAttr(js)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${state.jeeSubFilter === js ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-                       ${js}
-                     </button>
-                   `).join('')}
+                   ${JEE_SUBTYPES.map(js => {
+                     const cnt = tests.filter(t => t && t.category === 'JEE Main' && !t.isDailyQuick && getJeeSubType(t) === js).length;
+                     return `<button data-action="jee-sub-filter" data-subtype="${escapeAttr(js)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition ${state.jeeSubFilter === js ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                       ${js} <span class="opacity-70 text-[11px]">(${cnt})</span>
+                     </button>`;
+                   }).join('')}
                  </div>`
               : state.categoryFilter === 'NEET'
                 ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
                      <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">NEET:</span>
-                     ${NEET_SUBTYPES.map(ns => `
-                       <button data-action="neet-sub-filter" data-subtype="${escapeAttr(ns)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${state.neetSubFilter === ns ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-                         ${ns}
-                       </button>
-                     `).join('')}
+                     ${NEET_SUBTYPES.map(ns => {
+                       const cnt = tests.filter(t => t && t.category === 'NEET' && !t.isDailyQuick && getNeetSubType(t) === ns).length;
+                       return `<button data-action="neet-sub-filter" data-subtype="${escapeAttr(ns)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition ${state.neetSubFilter === ns ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                         ${ns} <span class="opacity-70 text-[11px]">(${cnt})</span>
+                       </button>`;
+                     }).join('')}
                    </div>`
                 : '';
 
@@ -10229,9 +10202,6 @@ create policy "Allow public presence select"
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2 no-print-quiz">
           <div class="flex items-center gap-2 flex-wrap">
             <button type="button" data-action="back" class="px-3 py-1 rounded-full border text-xs font-semibold transition ${state.confirmExitQuiz ? 'bg-rose-600 border-rose-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'}">${state.confirmExitQuiz ? 'Tap again to Exit Test' : '← Back'}</button>
-            <span class="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-1 rounded-full">
-              Proctored Mode (${state.tabSwitchCount}/3 warnings)
-            </span>
           </div>
           <div class="flex items-center gap-2.5">
             <span class="text-xs font-semibold text-slate-500">Question ${state.currentQuestionIndex + 1} of ${total}</span>
@@ -12099,7 +12069,7 @@ create policy "Allow public presence select"
         return 'Your current question, answers, and timer are saved every second. You can also tap "↻ Refresh" in the header anytime without restarting your test.';
       }
       if (q.includes('tab') || q.includes('screenshot') || q.includes('warning') || q.includes('proctor')) {
-        return 'During an active test, switching tabs or taking screenshots is blocked. You get 3 warnings—on the 3rd warning, the test auto-submits.';
+        return 'Tests run in relaxed practice mode—switching tabs or apps will not trigger warnings or auto-submit your test.';
       }
       if (q.includes('rank') || q.includes('tie') || q.includes('leader') || q.includes('speed')) {
         return 'Rankings use the GPAT 500-mark scale (averaged across your tests + Challenge Loot). Ties break by fastest average time to choose the correct option!';
