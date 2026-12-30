@@ -10267,5 +10267,163 @@ Please unlock it for me.`);
     });
   }
 </script>
+
+<!-- GSP: QR_TRACKER_AND_INSTALL_STRIP -->
+<style>
+  @keyframes gspStripShrink {
+    from { width: 100%; }
+    to { width: 0%; }
+  }
+  #gsp-top-install-strip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 9999;
+    background: linear-gradient(90deg, #0B192C 0%, #102A43 100%);
+    color: #ffffff;
+    border-bottom: 1px solid rgba(250, 204, 21, 0.35);
+    box-shadow: 0 8px 24px rgba(11, 25, 44, 0.32);
+    transform: translateY(-100%);
+    transition: transform 0.28s ease;
+    font-family: inherit;
+  }
+  #gsp-top-install-strip.gsp-visible {
+    transform: translateY(0);
+  }
+  #gsp-top-install-progress {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    background: #FACC15;
+    width: 100%;
+    animation: gspStripShrink 10s linear forwards;
+  }
+</style>
+<script>
+  (function gspQrTrackerAndTopInstallStrip() {
+    // 1. Non-blocking ?src= QR / Campaign Visit Tracker (reuses existing Supabase live_presence table)
+    try {
+      const params = new URLSearchParams(window.location.search || '');
+      const rawSrc = (params.get('src') || params.get('utm_source') || '').trim().toLowerCase();
+      const cleanSrc = rawSrc.replace(/[^a-z0-9_-]/g, '').slice(0, 40);
+      if (cleanSrc) {
+        const sKey = 'gsp_qr_logged_' + cleanSrc;
+        let already = false;
+        try { already = sessionStorage.getItem(sKey) === '1'; } catch (e) {}
+        if (!already) {
+          try { sessionStorage.setItem(sKey, '1'); } catch (e) {}
+          setTimeout(() => {
+            try {
+              if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') return;
+              const isMob = window.innerWidth < 768 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
+              const uid = Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+              const payload = {
+                session_id: 'qr_' + cleanSrc + '_' + uid,
+                user_email: '',
+                user_name: 'QR Scan',
+                exam_interest: cleanSrc,
+                current_screen: 'QR_SCAN:' + cleanSrc,
+                active_test_title: window.location.pathname || '/',
+                device_type: isMob ? 'Mobile' : 'Desktop',
+                last_seen: new Date().toISOString()
+              };
+              fetch(SUPABASE_URL + '/rest/v1/live_presence?on_conflict=session_id', {
+                method: 'POST',
+                headers: {
+                  'apikey': SUPABASE_KEY,
+                  'Authorization': 'Bearer ' + SUPABASE_KEY,
+                  'Content-Type': 'application/json',
+                  'Prefer': 'resolution=merge-duplicates,return=minimal'
+                },
+                body: JSON.stringify(payload),
+                keepalive: true
+              }).catch(() => {});
+            } catch (e) {}
+          }, 1200);
+        }
+      }
+    } catch (e) {}
+
+    // 2. Top-of-Screen Download App Strip (auto-hides in 10s, with Cancel/Close button)
+    try {
+      const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+      let dismissed = false;
+      try { dismissed = sessionStorage.getItem('gsp_top_strip_dismissed') === '1'; } catch (e) {}
+      if (isStandalone || dismissed) return;
+
+      let localDeferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        localDeferredPrompt = e;
+      });
+
+      const showStrip = () => {
+        if (document.getElementById('gsp-top-install-strip')) return;
+        const strip = document.createElement('div');
+        strip.id = 'gsp-top-install-strip';
+        strip.setAttribute('role', 'banner');
+        strip.innerHTML =
+          '<div style="max-width:1100px;margin:0 auto;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap;">' +
+            '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
+              '<span style="width:30px;height:30px;border-radius:8px;background:#FACC15;color:#0B192C;font-weight:900;font-size:11px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">GSP</span>' +
+              '<div style="min-width:0;">' +
+                '<div style="font-size:13px;font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Download Galati Se Professor App</div>' +
+                '<div id="gsp-top-strip-sub" style="font-size:11px;color:#cbd5e1;line-height:1.2;">Fast mock tests &amp; instant results</div>' +
+              '</div>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">' +
+              '<button id="gsp-top-download-btn" type="button" style="background:#FACC15;color:#0B192C;border:none;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;">Download</button>' +
+              '<button id="gsp-top-cancel-btn" type="button" aria-label="Cancel" style="background:rgba(255,255,255,0.12);color:#f8fafc;border:1px solid rgba(255,255,255,0.22);border-radius:8px;padding:6px 9px;font-size:12px;font-weight:700;cursor:pointer;line-height:1;">&#10005;</button>' +
+            '</div>' +
+          '</div>' +
+          '<div id="gsp-top-install-progress"></div>';
+        document.body.appendChild(strip);
+
+        requestAnimationFrame(() => strip.classList.add('gsp-visible'));
+
+        const closeStrip = () => {
+          try { sessionStorage.setItem('gsp_top_strip_dismissed', '1'); } catch (e) {}
+          strip.classList.remove('gsp-visible');
+          setTimeout(() => { if (strip.parentNode) strip.parentNode.removeChild(strip); }, 320);
+        };
+
+        const autoTimer = setTimeout(closeStrip, 10000);
+        document.getElementById('gsp-top-cancel-btn').addEventListener('click', () => {
+          clearTimeout(autoTimer);
+          closeStrip();
+        });
+
+        document.getElementById('gsp-top-download-btn').addEventListener('click', async () => {
+          const promptEvt = localDeferredPrompt || (typeof deferredInstallPrompt !== 'undefined' ? deferredInstallPrompt : null);
+          if (promptEvt && typeof promptEvt.prompt === 'function') {
+            clearTimeout(autoTimer);
+            try {
+              promptEvt.prompt();
+              await promptEvt.userChoice;
+            } catch (e) {}
+            closeStrip();
+            return;
+          }
+          const sub = document.getElementById('gsp-top-strip-sub');
+          const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
+          if (sub) {
+            sub.textContent = isIOS
+              ? 'Tap Share icon, then "Add to Home Screen"'
+              : 'Tap browser menu (⋮), then "Install app"';
+            sub.style.color = '#FACC15';
+          }
+        });
+      };
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => setTimeout(showStrip, 600));
+      } else {
+        setTimeout(showStrip, 600);
+      }
+    } catch (e) {}
+  })();
+</script>
+
 </body>
 </html>
