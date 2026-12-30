@@ -12564,5 +12564,89 @@ create policy "Allow public presence select"
       }
     }, 10000);
 </script>
+
+<!-- GSP: QR_SCANS_WIDGET -->
+<script>
+  (function gspTeacherQrScansWidget() {
+    window._gspQrStats = { loading: false, error: '', total: 0, today: 0, mobile: 0, desktop: 0, bySrc: {} };
+
+    async function fetchQrScanStats() {
+      if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') return;
+      window._gspQrStats.loading = true;
+      window._gspQrStats.error = '';
+      updateCard();
+      try {
+        const res = await fetch(SUPABASE_URL + '/rest/v1/live_presence?session_id=like.qr_*&select=session_id,exam_interest,device_type,last_seen&order=last_seen.desc&limit=2000', {
+          headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY }
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const rows = await res.json();
+        const todayStr = new Date().toISOString().slice(0, 10);
+        let today = 0, mobile = 0, desktop = 0;
+        const bySrc = {};
+        (Array.isArray(rows) ? rows : []).forEach(r => {
+          const src = (r.exam_interest || String(r.session_id || '').split('_')[1] || 'qr_poster').toLowerCase();
+          bySrc[src] = (bySrc[src] || 0) + 1;
+          if (String(r.last_seen || '').slice(0, 10) === todayStr) today++;
+          if (String(r.device_type || '').toLowerCase() === 'mobile') mobile++; else desktop++;
+        });
+        window._gspQrStats = { loading: false, error: '', total: Array.isArray(rows) ? rows.length : 0, today, mobile, desktop, bySrc };
+      } catch (e) {
+        window._gspQrStats.loading = false;
+        window._gspQrStats.error = e && e.message ? e.message : 'Unable to load';
+      }
+      updateCard();
+    }
+
+    function ensureCard() {
+      const existing = document.getElementById('gsp-qr-scans-card');
+      if (existing) return existing;
+      // Place cleanly right below the Teacher Control · Quiz Mode card
+      const markers = Array.from(document.querySelectorAll('p')).filter(el => /Teacher Control\s*·\s*Quiz Mode/i.test(el.textContent || ''));
+      if (!markers.length) return null;
+      const hostCard = markers[0].closest('div.rounded-2xl') || markers[0].parentElement;
+      if (!hostCard || !hostCard.parentNode) return null;
+      const card = document.createElement('div');
+      card.id = 'gsp-qr-scans-card';
+      card.className = 'bg-white rounded-2xl border border-indigo-200 p-3.5 shadow-xs mt-3';
+      hostCard.parentNode.insertBefore(card, hostCard.nextSibling);
+      return card;
+    }
+
+    function updateCard() {
+      const card = ensureCard();
+      if (!card) return;
+      const s = window._gspQrStats;
+      const entries = Object.entries(s.bySrc || {}).sort((a, b) => b[1] - a[1]);
+      const badges = entries.length
+        ? entries.map(([k, v]) => '<span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-semibold">' + k + ': ' + v + '</span>').join(' ')
+        : '<span class="text-xs text-slate-500">No QR scans logged yet. Visits via ?src=qr_poster will appear here automatically.</span>';
+      card.innerHTML =
+        '<div class="flex flex-wrap items-center justify-between gap-2 mb-2">' +
+          '<div>' +
+            '<p class="text-xs font-bold uppercase tracking-wide text-indigo-800">QR Poster &amp; Campaign Scans</p>' +
+            '<p class="text-xs text-slate-600">Total: <strong>' + s.total + '</strong> &middot; Today: <strong>' + s.today + '</strong> &middot; Mobile: <strong>' + s.mobile + '</strong> &middot; Desktop: <strong>' + s.desktop + '</strong></p>' +
+          '</div>' +
+          '<button id="gsp-qr-refresh-btn" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">' + (s.loading ? 'Refreshing...' : 'Refresh Scans') + '</button>' +
+        '</div>' +
+        (s.error ? '<p class="text-xs text-rose-600">Error: ' + s.error + '</p>' : '<div class="flex flex-wrap gap-1.5">' + badges + '</div>');
+      const btn = document.getElementById('gsp-qr-refresh-btn');
+      if (btn) btn.onclick = fetchQrScanStats;
+    }
+
+    // Inject card whenever Teacher Control renders, and auto-fetch once
+    let fetchedOnce = false;
+    setInterval(() => {
+      const card = ensureCard();
+      if (card && !fetchedOnce) {
+        fetchedOnce = true;
+        fetchQrScanStats();
+      } else if (card && !card.innerHTML.trim()) {
+        updateCard();
+      }
+    }, 1500);
+  })();
+</script>
+
 </body>
 </html>
