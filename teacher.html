@@ -12648,5 +12648,209 @@ create policy "Allow public presence select"
   })();
 </script>
 
+
+<!-- GSP: BULLETPROOF_QUIZ_RESUME -->
+<script>
+  (function gspBulletproofQuizResume() {
+    let _resumeInFlight = false;
+
+    function _currentUserEmailSafe() {
+      try {
+        const u = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
+        return (u && u.email) ? String(u.email).trim().toLowerCase() : '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function _saveEnhancedSession() {
+      try {
+        if (typeof state === 'undefined' || state.screen !== 'quiz' || !state.activeTestId) return;
+        if (typeof ACTIVE_QUIZ_KEY === 'undefined') return;
+        const test = (typeof getActiveTest === 'function') ? getActiveTest() : null;
+        const serialized = JSON.stringify({
+          testId: state.activeTestId,
+          testTitle: test ? String(test.title || '') : '',
+          questionsUrl: test && test.questionsUrl ? String(test.questionsUrl) : '',
+          userEmail: _currentUserEmailSafe(),
+          currentQuestionIndex: state.currentQuestionIndex || 0,
+          selectedOptionIndex: typeof state.selectedOptionIndex === 'number' ? state.selectedOptionIndex : null,
+          answers: Array.isArray(state.answers) ? state.answers : [],
+          questionTimesMs: Array.isArray(state.questionTimesMs) ? state.questionTimesMs : [],
+          tabSwitchCount: Number(state.tabSwitchCount) || 0,
+          timeLeft: Math.max(1, Number(state.timeLeft) || (test ? Number(test.durationSeconds) || 3600 : 3600)),
+          activePenaltyUsed: typeof state.activePenaltyUsed === 'number' ? state.activePenaltyUsed : 0,
+          updatedAt: Date.now()
+        });
+        try {
+          localStorage.setItem(ACTIVE_QUIZ_KEY, serialized);
+        } catch (err) {
+          if (typeof _pruneTempLocalStorageKeys === 'function') _pruneTempLocalStorageKeys();
+          try { localStorage.setItem(ACTIVE_QUIZ_KEY, serialized); } catch (_) {}
+        }
+      } catch (e) {}
+    }
+
+    // Wrap saveActiveQuizSession so every save includes userEmail + questionsUrl + metadata
+    if (typeof window.saveActiveQuizSession === 'function') {
+      const _origSave = window.saveActiveQuizSession;
+      window.saveActiveQuizSession = function() {
+        try { _origSave.apply(this, arguments); } catch (e) {}
+        _saveEnhancedSession();
+      };
+    }
+
+    // Force-save immediately on tab close, refresh, app background, or offline drop
+    ['beforeunload', 'pagehide', 'offline'].forEach(evt => {
+      window.addEventListener(evt, _saveEnhancedSession);
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        _saveEnhancedSession();
+      } else if (typeof state !== 'undefined' && state.screen === 'quiz') {
+        if (state.timerId === null && typeof startTimer === 'function' && state.timeLeft > 0) {
+          startTimer();
+        }
+      }
+    });
+
+    async function tryAutoResumeActiveQuiz() {
+      if (_resumeInFlight) return false;
+      try {
+        if (typeof state === 'undefined' || typeof ACTIVE_QUIZ_KEY === 'undefined') return false;
+        // Already actively inside the quiz screen
+        if (state.screen === 'quiz' && state.activeTestId) {
+          if (state.timerId === null && typeof startTimer === 'function' && state.timeLeft > 0) {
+            startTimer();
+          }
+          return true;
+        }
+        const raw = localStorage.getItem(ACTIVE_QUIZ_KEY);
+        if (!raw) return false;
+        const sess = JSON.parse(raw);
+        if (!sess || !sess.testId || sess.testId === '__wrong_practice__') return false;
+
+        // Avoid restoring a different signed-in student's session on a shared device
+        const curEmail = _currentUserEmailSafe();
+        if (sess.userEmail && curEmail && sess.userEmail !== curEmail) return false;
+
+        if (typeof tests === 'undefined' || !Array.isArray(tests)) return false;
+        const test = tests.find(t => t && t.id === sess.testId);
+        if (!test) return false; // Wait until IndexedDB/Supabase finishes loading tests
+
+        _resumeInFlight = true;
+        // Lazy-load questions from gsp-tests bucket if missing after refresh
+        if ((!Array.isArray(test.questions) || test.questions.length === 0) && (test.questionsUrl || sess.questionsUrl)) {
+          if (!test.questionsUrl && sess.questionsUrl) test.questionsUrl = sess.questionsUrl;
+          if (typeof showToast === 'function') showToast('Resuming your test...');
+          if (typeof ensureTestQuestionsLoaded === 'function') {
+            const ok = await ensureTestQuestionsLoaded(test);
+            if (!ok || !Array.isArray(test.questions) || test.questions.length === 0) {
+              _resumeInFlight = false;
+              return false;
+            }
+          }
+        }
+        if (!Array.isArray(test.questions) || test.questions.length === 0) {
+          _resumeInFlight = false;
+          return false;
+        }
+
+        const safeIdx = Math.max(0, Math.min(test.questions.length - 1, Number(sess.currentQuestionIndex) || 0));
+        window.scrollTo(0, 0);
+        state.screen = 'quiz';
+        state.activeTestId = sess.testId;
+        state.currentQuestionIndex = safeIdx;
+        state.answers = Array.isArray(sess.answers) ? sess.answers : [];
+        state.selectedOptionIndex = (typeof state.answers[safeIdx] === 'number')
+          ? state.answers[safeIdx]
+          : (typeof sess.selectedOptionIndex === 'number' ? sess.selectedOptionIndex : null);
+        state.questionTimesMs = Array.isArray(sess.questionTimesMs) ? sess.questionTimesMs : [];
+        state.tabSwitchCount = Number(sess.tabSwitchCount) || 0;
+        state.questionStartTime = Date.now();
+        state.timeLeft = Math.max(1, Number(sess.timeLeft) || Number(test.durationSeconds) || 3600);
+        state.activePenaltyUsed = (typeof sess.activePenaltyUsed === 'number')
+          ? sess.activePenaltyUsed
+          : (typeof getEffectiveNegativeMark === 'function' ? getEffectiveNegativeMark(test) : 0);
+        state.timedOut = false;
+        state.confirmExitQuiz = false;
+        state.toastMessage = 'Resumed your test right where you left off!';
+
+        if (typeof render === 'function') render();
+        if (typeof startTimer === 'function') startTimer();
+        _resumeInFlight = false;
+        return true;
+      } catch (e) {
+        _resumeInFlight = false;
+        return false;
+      }
+    }
+
+    window.tryAutoResumeActiveQuiz = tryAutoResumeActiveQuiz;
+
+    // Retry auto-resume after IndexedDB hydration & Supabase catalog load complete
+    let attempts = 0;
+    const pollId = setInterval(async () => {
+      attempts += 1;
+      let hasSaved = false;
+      try { hasSaved = !!localStorage.getItem(ACTIVE_QUIZ_KEY); } catch (e) {}
+      if (!hasSaved) {
+        if (attempts >= 20) clearInterval(pollId);
+        return;
+      }
+      if (typeof state !== 'undefined' && state.screen === 'quiz') {
+        clearInterval(pollId);
+        return;
+      }
+      const resumed = await tryAutoResumeActiveQuiz();
+      if (resumed || attempts >= 40) {
+        clearInterval(pollId);
+      }
+    }, 350);
+
+    // Re-attempt automatically when internet connection comes back
+    window.addEventListener('online', () => {
+      tryAutoResumeActiveQuiz();
+    });
+
+    // Immediate first attempt once current script stack settles
+    setTimeout(tryAutoResumeActiveQuiz, 80);
+  })();
+</script>
+
+<!-- GSP: SINGLE_DEVICE_LOCK_AND_DISABLE_WA_STATUS -->
+
+<style id="gsp-disable-wa-status-css">
+  #wa-status-unlock-modal,
+  [data-action="wa-status-unlock"],
+  [data-action="open-wa-status-unlock"],
+  [data-action="unlock-wa-status"],
+  #wa-share-status-btn,
+  #snap-share-status-btn {
+    display: none !important;
+  }
+</style>
+
+<script>
+
+    // Safely disable WhatsApp Status Unlock feature everywhere (keeps all other functions intact)
+    try {
+      window.openWaStatusUnlockModal = function() {
+        if (typeof closeWaStatusUnlockModal === 'function') closeWaStatusUnlockModal();
+        if (typeof showToast === 'function') showToast('Please unlock this test directly using Razorpay.');
+        return false;
+      };
+      window._completeWhatsappStatusUnlock = function() { return false; };
+      window.refreshWaStatusPosterPreview = function() { return Promise.resolve(false); };
+      window.generateWhatsappStatusPoster = function() { return Promise.resolve(null); };
+      if (typeof _waUnlockTimer !== 'undefined' && _waUnlockTimer) {
+        clearInterval(_waUnlockTimer);
+        _waUnlockTimer = null;
+      }
+      const waModal = document.getElementById('wa-status-unlock-modal');
+      if (waModal) waModal.remove();
+    } catch (e) {}
+
+</script>
 </body>
 </html>
