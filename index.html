@@ -10807,5 +10807,152 @@ Please unlock it for me.`);
     })();
 
 </script>
+
+<!-- GSP: MOBILE_BACK_BUTTON_HANDLER -->
+<script>
+  (function gspMobileBackButtonHandler() {
+    if (!window.history || typeof window.history.pushState !== 'function') return;
+
+    let _handlingPop = false;
+    let _lastKey = '';
+
+    function _currentNavKey() {
+      if (typeof state === 'undefined') return 'catalog:tests';
+      const scr = state.screen || 'catalog';
+      const tab = (scr === 'catalog') ? (state.dashboardTab || 'tests') : '';
+      return scr + ':' + tab;
+    }
+
+    function _syncHistoryForState() {
+      if (_handlingPop || typeof state === 'undefined') return;
+      const key = _currentNavKey();
+      if (key === _lastKey) return;
+      _lastKey = key;
+      try {
+        if (key === 'catalog:tests') {
+          window.history.replaceState({ gspKey: key, gspScreen: 'catalog', gspTab: 'tests' }, '');
+        } else {
+          window.history.pushState({ gspKey: key, gspScreen: state.screen, gspTab: state.dashboardTab || 'tests' }, '');
+        }
+      } catch (e) {}
+    }
+
+    // Seed initial anchor entry so Back inside the app stays on galatiseprofessor.in
+    try {
+      const initKey = _currentNavKey();
+      _lastKey = initKey;
+      window.history.replaceState({ gspKey: initKey, gspScreen: 'catalog', gspTab: 'tests', gspRoot: true }, '');
+    } catch (e) {}
+
+    // Push a history entry whenever render() transitions to a quiz, result, or non-home tab
+    if (typeof window.render === 'function') {
+      const _origRender = window.render;
+      window.render = function() {
+        const res = _origRender.apply(this, arguments);
+        _syncHistoryForState();
+        return res;
+      };
+    }
+
+    function _closeOpenModalIfAny() {
+      const modalIds = [
+        'signin-modal',
+        'payment-modal',
+        'legal-modal',
+        'teacher-modal',
+        'answer-sheet-modal',
+        'why-crack-modal',
+        'study-hub-modal'
+      ];
+      for (let i = 0; i < modalIds.length; i++) {
+        const el = document.getElementById(modalIds[i]);
+        if (el && !el.classList.contains('hidden') && el.offsetParent !== null) {
+          const closeBtn = el.querySelector('[data-action*="close"], button[aria-label="Close"], #legal-close-btn');
+          if (closeBtn) {
+            closeBtn.click();
+          } else {
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+
+    window.addEventListener('popstate', () => {
+      if (typeof state === 'undefined') return;
+      _handlingPop = true;
+
+      try {
+        // 1. If a modal is open, close it first and stay on the current view
+        if (_closeOpenModalIfAny()) {
+          window.history.pushState({ gspKey: _currentNavKey(), gspScreen: state.screen, gspTab: state.dashboardTab || 'tests' }, '');
+          _handlingPop = false;
+          return;
+        }
+
+        // 2. If solving a test: two-tap Back protection using existing confirmExitQuiz state
+        if (state.screen === 'quiz') {
+          if (!state.confirmExitQuiz) {
+            state.confirmExitQuiz = true;
+            if (typeof showToast === 'function') showToast('Press Back again to exit this test');
+            // Re-push quiz state so an accidental swipe-back never exits the app
+            window.history.pushState({ gspKey: 'quiz:', gspScreen: 'quiz', gspTab: '' }, '');
+            _lastKey = 'quiz:';
+            if (typeof render === 'function') render();
+            setTimeout(() => {
+              if (state.confirmExitQuiz) {
+                state.confirmExitQuiz = false;
+                if (state.screen === 'quiz' && typeof render === 'function') render();
+              }
+            }, 3500);
+          } else {
+            state.confirmExitQuiz = false;
+            if (typeof goToCatalog === 'function') {
+              goToCatalog();
+            } else {
+              state.screen = 'catalog';
+              state.dashboardTab = 'tests';
+              if (typeof render === 'function') render();
+            }
+            _lastKey = 'catalog:tests';
+            window.history.replaceState({ gspKey: 'catalog:tests', gspScreen: 'catalog', gspTab: 'tests' }, '');
+          }
+          _handlingPop = false;
+          return;
+        }
+
+        // 3. If on result screen: go back to Dashboard (Tests tab)
+        if (state.screen === 'result') {
+          if (typeof goToCatalog === 'function') {
+            goToCatalog();
+          } else {
+            state.screen = 'catalog';
+            state.dashboardTab = 'tests';
+            if (typeof render === 'function') render();
+          }
+          _lastKey = 'catalog:tests';
+          window.history.replaceState({ gspKey: 'catalog:tests', gspScreen: 'catalog', gspTab: 'tests' }, '');
+          _handlingPop = false;
+          return;
+        }
+
+        // 4. If on another dashboard tab (Quick Tests, Rankings, Analytics, etc.): return to Tests tab
+        if (state.screen === 'catalog' && state.dashboardTab && state.dashboardTab !== 'tests') {
+          state.dashboardTab = 'tests';
+          _lastKey = 'catalog:tests';
+          if (typeof render === 'function') render();
+          window.history.replaceState({ gspKey: 'catalog:tests', gspScreen: 'catalog', gspTab: 'tests' }, '');
+          _handlingPop = false;
+          return;
+        }
+      } catch (e) {}
+
+      _handlingPop = false;
+    });
+  })();
+</script>
+
 </body>
 </html>
