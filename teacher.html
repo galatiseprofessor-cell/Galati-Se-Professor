@@ -12999,5 +12999,168 @@ create policy "Allow public presence select"
   })();
 </script>
 
+
+<!-- GSP_EXAM_NEWS_PUBLISHER_V1 -->
+<script>
+(function () {
+  var DEFAULT_ALERTS = [
+    { tag: 'Official · Dec 30–31', title: 'JEE Main City Slip Out', detail: 'Session 1: 20–24 & 28 Jan 2027. Admit card: 13 Jan.' },
+    { tag: 'Board Exams', title: 'HSC Practicals: 20 Jan', detail: 'Theory papers: 8 Feb – 16 Mar 2027.' },
+    { tag: 'Two Attempts', title: 'MHT-CET 2027 Dates', detail: 'PCB 8–13 Apr · PCM 16–26 Apr (Attempt 2: May).' },
+    { tag: 'B.Pharm · Tentative', title: 'GPAT 2027 Awaited', detail: 'Expected March 2027 · Bulletin pending.' }
+  ];
+
+  function esc(s) {
+    return String(s || '').replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function buildCard() {
+    var card = document.getElementById('gsp-news-publisher-card');
+    if (card) return card;
+    card = document.createElement('div');
+    card.id = 'gsp-news-publisher-card';
+    card.className = 'bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 mt-4 max-w-4xl mx-auto';
+    card.innerHTML =
+      '<div class="flex items-center justify-between gap-2 flex-wrap mb-3">' +
+        '<div>' +
+          '<span class="inline-block text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">SEO News Hub</span>' +
+          '<h3 class="text-sm sm:text-base font-bold text-slate-900 mt-1">Exam News &amp; Dates Publisher (news.html)</h3>' +
+          '<p class="text-xs text-slate-500">Updates live alert cards on <a href="./news.html" target="_blank" class="text-indigo-700 font-semibold underline">news.html</a> without re-uploading to GitHub.</p>' +
+        '</div>' +
+        '<a href="./news.html" target="_blank" class="text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 px-3 py-1.5 rounded-full">Open news.html ↗</a>' +
+      '</div>' +
+      '<div class="mb-3">' +
+        '<label class="block text-[11px] font-bold text-slate-600 mb-1">Last Updated Label</label>' +
+        '<input id="gsp-news-pub-updated" type="text" value="1 January 2027" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-amber-400" />' +
+      '</div>' +
+      '<div id="gsp-news-pub-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3"></div>' +
+      '<div class="flex items-center gap-2 flex-wrap">' +
+        '<button id="gsp-news-pub-save" type="button" class="text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 px-4 py-2 rounded-full shadow-xs transition">Save &amp; Publish to news.html</button>' +
+        '<button id="gsp-news-pub-copy" type="button" class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 px-3 py-2 rounded-full transition">Copy JSON</button>' +
+        '<span id="gsp-news-pub-status" class="text-xs text-slate-600"></span>' +
+      '</div>';
+
+    var anchor = document.getElementById('gsp-qr-scans-card');
+    if (anchor && anchor.parentNode) {
+      anchor.parentNode.insertBefore(card, anchor.nextSibling);
+    } else {
+      var app = document.getElementById('app') || document.body;
+      app.appendChild(card);
+    }
+    return card;
+  }
+
+  function renderFields(alerts, updatedLabel) {
+    var grid = document.getElementById('gsp-news-pub-grid');
+    var upd = document.getElementById('gsp-news-pub-updated');
+    if (!grid) return;
+    if (upd && updatedLabel) upd.value = updatedLabel;
+    grid.innerHTML = alerts.map(function (a, i) {
+      return '<div class="border border-slate-200 rounded-xl p-2.5 bg-slate-50/70 space-y-1.5">' +
+        '<div class="text-[10px] font-bold text-slate-500 uppercase">Alert Card ' + (i + 1) + '</div>' +
+        '<input data-idx="' + i + '" data-k="tag" type="text" value="' + esc(a.tag) + '" placeholder="Tag (e.g. Official)" class="w-full px-2.5 py-1 rounded-lg border border-slate-300 text-xs bg-white" />' +
+        '<input data-idx="' + i + '" data-k="title" type="text" value="' + esc(a.title) + '" placeholder="Headline" class="w-full px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-semibold bg-white" />' +
+        '<input data-idx="' + i + '" data-k="detail" type="text" value="' + esc(a.detail) + '" placeholder="Short detail" class="w-full px-2.5 py-1 rounded-lg border border-slate-300 text-xs bg-white" />' +
+      '</div>';
+    }).join('');
+  }
+
+  function collectPayload() {
+    var updEl = document.getElementById('gsp-news-pub-updated');
+    var alerts = [0, 1, 2, 3].map(function () { return { tag: '', title: '', detail: '' }; });
+    document.querySelectorAll('#gsp-news-pub-grid input[data-idx]').forEach(function (inp) {
+      var i = parseInt(inp.getAttribute('data-idx'), 10);
+      var k = inp.getAttribute('data-k');
+      if (alerts[i] && k) alerts[i][k] = inp.value.trim();
+    });
+    return { updatedLabel: updEl ? updEl.value.trim() : '', alerts: alerts };
+  }
+
+  function bindActions() {
+    var saveBtn = document.getElementById('gsp-news-pub-save');
+    var copyBtn = document.getElementById('gsp-news-pub-copy');
+    var status = document.getElementById('gsp-news-pub-status');
+    if (saveBtn && !saveBtn.dataset.bound) {
+      saveBtn.dataset.bound = '1';
+      saveBtn.addEventListener('click', function () {
+        var payload = collectPayload();
+        status.textContent = 'Publishing...';
+        status.className = 'text-xs text-slate-600';
+        var pin = (typeof state !== 'undefined' && state.teacherPinSession) ? state.teacherPinSession : '';
+        if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') {
+          status.textContent = 'Supabase config not found.';
+          status.className = 'text-xs text-rose-600 font-semibold';
+          return;
+        }
+        fetch(SUPABASE_URL + '/functions/v1/teacher-action', {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'save_exam_news', pin: pin, data: payload })
+        })
+          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j }; }); })
+          .then(function (res) {
+            if (res.ok && !res.body.error) {
+              status.textContent = 'Published live to news.html!';
+              status.className = 'text-xs text-emerald-700 font-semibold';
+            } else {
+              status.textContent = 'Add save_exam_news to teacher-action Edge Function (or click Copy JSON & paste into app_state id="exam_news").';
+              status.className = 'text-xs text-amber-700 font-semibold';
+            }
+          })
+          .catch(function () {
+            status.textContent = 'Network error. Use Copy JSON to update Supabase manually.';
+            status.className = 'text-xs text-rose-600 font-semibold';
+          });
+      });
+    }
+    if (copyBtn && !copyBtn.dataset.bound) {
+      copyBtn.dataset.bound = '1';
+      copyBtn.addEventListener('click', function () {
+        var txt = JSON.stringify(collectPayload(), null, 2);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(function () {
+            status.textContent = 'Copied JSON for app_state (id="exam_news").';
+            status.className = 'text-xs text-emerald-700 font-semibold';
+          });
+        }
+      });
+    }
+  }
+
+  function loadCurrent() {
+    if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') {
+      renderFields(DEFAULT_ALERTS, '1 January 2027');
+      return;
+    }
+    fetch(SUPABASE_URL + '/rest/v1/app_state?id=eq.exam_news&select=data', {
+      headers: { 'apikey': SUPABASE_KEY }
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (rows) {
+        if (Array.isArray(rows) && rows.length && rows[0].data && Array.isArray(rows[0].data.alerts)) {
+          renderFields(rows[0].data.alerts, rows[0].data.updatedLabel || '1 January 2027');
+        } else {
+          renderFields(DEFAULT_ALERTS, '1 January 2027');
+        }
+      })
+      .catch(function () { renderFields(DEFAULT_ALERTS, '1 January 2027'); });
+  }
+
+  function mountIfTeacher() {
+    var isTeacher = (typeof state !== 'undefined' && state.isTeacherMode) || !!document.getElementById('gsp-qr-scans-card');
+    if (!isTeacher) return;
+    if (document.getElementById('gsp-news-publisher-card')) return;
+    buildCard();
+    loadCurrent();
+    bindActions();
+  }
+
+  setTimeout(mountIfTeacher, 1800);
+  setInterval(mountIfTeacher, 3000);
+})();
+</script>
+
 </body>
 </html>
