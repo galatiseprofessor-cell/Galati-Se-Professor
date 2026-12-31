@@ -10425,5 +10425,387 @@ Please unlock it for me.`);
   })();
 </script>
 
+
+<!-- GSP: BULLETPROOF_QUIZ_RESUME -->
+<script>
+  (function gspBulletproofQuizResume() {
+    let _resumeInFlight = false;
+
+    function _currentUserEmailSafe() {
+      try {
+        const u = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
+        return (u && u.email) ? String(u.email).trim().toLowerCase() : '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function _saveEnhancedSession() {
+      try {
+        if (typeof state === 'undefined' || state.screen !== 'quiz' || !state.activeTestId) return;
+        if (typeof ACTIVE_QUIZ_KEY === 'undefined') return;
+        const test = (typeof getActiveTest === 'function') ? getActiveTest() : null;
+        const serialized = JSON.stringify({
+          testId: state.activeTestId,
+          testTitle: test ? String(test.title || '') : '',
+          questionsUrl: test && test.questionsUrl ? String(test.questionsUrl) : '',
+          userEmail: _currentUserEmailSafe(),
+          currentQuestionIndex: state.currentQuestionIndex || 0,
+          selectedOptionIndex: typeof state.selectedOptionIndex === 'number' ? state.selectedOptionIndex : null,
+          answers: Array.isArray(state.answers) ? state.answers : [],
+          questionTimesMs: Array.isArray(state.questionTimesMs) ? state.questionTimesMs : [],
+          tabSwitchCount: Number(state.tabSwitchCount) || 0,
+          timeLeft: Math.max(1, Number(state.timeLeft) || (test ? Number(test.durationSeconds) || 3600 : 3600)),
+          activePenaltyUsed: typeof state.activePenaltyUsed === 'number' ? state.activePenaltyUsed : 0,
+          updatedAt: Date.now()
+        });
+        try {
+          localStorage.setItem(ACTIVE_QUIZ_KEY, serialized);
+        } catch (err) {
+          if (typeof _pruneTempLocalStorageKeys === 'function') _pruneTempLocalStorageKeys();
+          try { localStorage.setItem(ACTIVE_QUIZ_KEY, serialized); } catch (_) {}
+        }
+      } catch (e) {}
+    }
+
+    // Wrap saveActiveQuizSession so every save includes userEmail + questionsUrl + metadata
+    if (typeof window.saveActiveQuizSession === 'function') {
+      const _origSave = window.saveActiveQuizSession;
+      window.saveActiveQuizSession = function() {
+        try { _origSave.apply(this, arguments); } catch (e) {}
+        _saveEnhancedSession();
+      };
+    }
+
+    // Force-save immediately on tab close, refresh, app background, or offline drop
+    ['beforeunload', 'pagehide', 'offline'].forEach(evt => {
+      window.addEventListener(evt, _saveEnhancedSession);
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        _saveEnhancedSession();
+      } else if (typeof state !== 'undefined' && state.screen === 'quiz') {
+        if (state.timerId === null && typeof startTimer === 'function' && state.timeLeft > 0) {
+          startTimer();
+        }
+      }
+    });
+
+    async function tryAutoResumeActiveQuiz() {
+      if (_resumeInFlight) return false;
+      try {
+        if (typeof state === 'undefined' || typeof ACTIVE_QUIZ_KEY === 'undefined') return false;
+        // Already actively inside the quiz screen
+        if (state.screen === 'quiz' && state.activeTestId) {
+          if (state.timerId === null && typeof startTimer === 'function' && state.timeLeft > 0) {
+            startTimer();
+          }
+          return true;
+        }
+        const raw = localStorage.getItem(ACTIVE_QUIZ_KEY);
+        if (!raw) return false;
+        const sess = JSON.parse(raw);
+        if (!sess || !sess.testId || sess.testId === '__wrong_practice__') return false;
+
+        // Avoid restoring a different signed-in student's session on a shared device
+        const curEmail = _currentUserEmailSafe();
+        if (sess.userEmail && curEmail && sess.userEmail !== curEmail) return false;
+
+        if (typeof tests === 'undefined' || !Array.isArray(tests)) return false;
+        const test = tests.find(t => t && t.id === sess.testId);
+        if (!test) return false; // Wait until IndexedDB/Supabase finishes loading tests
+
+        _resumeInFlight = true;
+        // Lazy-load questions from gsp-tests bucket if missing after refresh
+        if ((!Array.isArray(test.questions) || test.questions.length === 0) && (test.questionsUrl || sess.questionsUrl)) {
+          if (!test.questionsUrl && sess.questionsUrl) test.questionsUrl = sess.questionsUrl;
+          if (typeof showToast === 'function') showToast('Resuming your test...');
+          if (typeof ensureTestQuestionsLoaded === 'function') {
+            const ok = await ensureTestQuestionsLoaded(test);
+            if (!ok || !Array.isArray(test.questions) || test.questions.length === 0) {
+              _resumeInFlight = false;
+              return false;
+            }
+          }
+        }
+        if (!Array.isArray(test.questions) || test.questions.length === 0) {
+          _resumeInFlight = false;
+          return false;
+        }
+
+        const safeIdx = Math.max(0, Math.min(test.questions.length - 1, Number(sess.currentQuestionIndex) || 0));
+        window.scrollTo(0, 0);
+        state.screen = 'quiz';
+        state.activeTestId = sess.testId;
+        state.currentQuestionIndex = safeIdx;
+        state.answers = Array.isArray(sess.answers) ? sess.answers : [];
+        state.selectedOptionIndex = (typeof state.answers[safeIdx] === 'number')
+          ? state.answers[safeIdx]
+          : (typeof sess.selectedOptionIndex === 'number' ? sess.selectedOptionIndex : null);
+        state.questionTimesMs = Array.isArray(sess.questionTimesMs) ? sess.questionTimesMs : [];
+        state.tabSwitchCount = Number(sess.tabSwitchCount) || 0;
+        state.questionStartTime = Date.now();
+        state.timeLeft = Math.max(1, Number(sess.timeLeft) || Number(test.durationSeconds) || 3600);
+        state.activePenaltyUsed = (typeof sess.activePenaltyUsed === 'number')
+          ? sess.activePenaltyUsed
+          : (typeof getEffectiveNegativeMark === 'function' ? getEffectiveNegativeMark(test) : 0);
+        state.timedOut = false;
+        state.confirmExitQuiz = false;
+        state.toastMessage = 'Resumed your test right where you left off!';
+
+        if (typeof render === 'function') render();
+        if (typeof startTimer === 'function') startTimer();
+        _resumeInFlight = false;
+        return true;
+      } catch (e) {
+        _resumeInFlight = false;
+        return false;
+      }
+    }
+
+    window.tryAutoResumeActiveQuiz = tryAutoResumeActiveQuiz;
+
+    // Retry auto-resume after IndexedDB hydration & Supabase catalog load complete
+    let attempts = 0;
+    const pollId = setInterval(async () => {
+      attempts += 1;
+      let hasSaved = false;
+      try { hasSaved = !!localStorage.getItem(ACTIVE_QUIZ_KEY); } catch (e) {}
+      if (!hasSaved) {
+        if (attempts >= 20) clearInterval(pollId);
+        return;
+      }
+      if (typeof state !== 'undefined' && state.screen === 'quiz') {
+        clearInterval(pollId);
+        return;
+      }
+      const resumed = await tryAutoResumeActiveQuiz();
+      if (resumed || attempts >= 40) {
+        clearInterval(pollId);
+      }
+    }, 350);
+
+    // Re-attempt automatically when internet connection comes back
+    window.addEventListener('online', () => {
+      tryAutoResumeActiveQuiz();
+    });
+
+    // Immediate first attempt once current script stack settles
+    setTimeout(tryAutoResumeActiveQuiz, 80);
+  })();
+</script>
+
+<!-- GSP: SINGLE_DEVICE_LOCK_AND_DISABLE_WA_STATUS -->
+
+<style id="gsp-disable-wa-status-css">
+  #wa-status-unlock-modal,
+  [data-action="wa-status-unlock"],
+  [data-action="open-wa-status-unlock"],
+  [data-action="unlock-wa-status"],
+  #wa-share-status-btn,
+  #snap-share-status-btn {
+    display: none !important;
+  }
+</style>
+
+<script>
+
+    // Safely disable WhatsApp Status Unlock feature everywhere (keeps all other functions intact)
+    try {
+      window.openWaStatusUnlockModal = function() {
+        if (typeof closeWaStatusUnlockModal === 'function') closeWaStatusUnlockModal();
+        if (typeof showToast === 'function') showToast('Please unlock this test directly using Razorpay.');
+        return false;
+      };
+      window._completeWhatsappStatusUnlock = function() { return false; };
+      window.refreshWaStatusPosterPreview = function() { return Promise.resolve(false); };
+      window.generateWhatsappStatusPoster = function() { return Promise.resolve(null); };
+      if (typeof _waUnlockTimer !== 'undefined' && _waUnlockTimer) {
+        clearInterval(_waUnlockTimer);
+        _waUnlockTimer = null;
+      }
+      const waModal = document.getElementById('wa-status-unlock-modal');
+      if (waModal) waModal.remove();
+    } catch (e) {}
+
+
+    // Single Active Device Lock (reuses existing Supabase live_presence table; zero new SQL)
+    (function gspSingleActiveDeviceLock() {
+      const DEV_KEY = 'gsp_device_id_v1';
+      let _isBlocked = false;
+      let _lastClaimEmail = '';
+      let _wasTimerRunning = false;
+
+      function getDeviceId() {
+        try {
+          let id = localStorage.getItem(DEV_KEY);
+          if (!id || id.length < 8) {
+            id = 'd_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+            localStorage.setItem(DEV_KEY, id);
+          }
+          return id;
+        } catch (e) {
+          if (!window._gspMemDeviceId) {
+            window._gspMemDeviceId = 'd_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+          }
+          return window._gspMemDeviceId;
+        }
+      }
+
+      function getLockSessionId(email) {
+        const clean = String(email || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+        return 'lock_' + clean.slice(0, 90);
+      }
+
+      function getActiveStudentEmail() {
+        try {
+          if (typeof state !== 'undefined' && state.isTeacherMode) return '';
+          const u = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
+          return (u && u.email) ? String(u.email).trim().toLowerCase() : '';
+        } catch (e) {
+          return '';
+        }
+      }
+
+      async function claimDeviceLock(force) {
+        const email = getActiveStudentEmail();
+        if (!email) return;
+        if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') return;
+        if (!force && _isBlocked) return;
+        _lastClaimEmail = email;
+        const devId = getDeviceId();
+        const lockId = getLockSessionId(email);
+        const isMob = window.innerWidth < 768 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
+        try {
+          await fetch(SUPABASE_URL + '/rest/v1/live_presence?on_conflict=session_id', {
+            method: 'POST',
+            headers: {
+              'apikey': SUPABASE_KEY,
+              'Authorization': 'Bearer ' + SUPABASE_KEY,
+              'Content-Type': 'application/json',
+              'Prefer': 'resolution=merge-duplicates,return=minimal'
+            },
+            body: JSON.stringify({
+              session_id: lockId,
+              user_email: email,
+              user_name: 'Device Lock',
+              exam_interest: '',
+              current_screen: 'DEV_LOCK',
+              active_test_title: devId,
+              device_type: isMob ? 'Mobile' : 'Desktop',
+              last_seen: new Date().toISOString()
+            }),
+            keepalive: true
+          });
+        } catch (e) {}
+      }
+
+      function hideBlockedOverlay() {
+        _isBlocked = false;
+        const el = document.getElementById('gsp-device-lock-overlay');
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+        if (_wasTimerRunning && typeof state !== 'undefined' && state.screen === 'quiz' && state.timeLeft > 0 && typeof startTimer === 'function') {
+          _wasTimerRunning = false;
+          startTimer();
+        }
+      }
+
+      function showBlockedOverlay(otherDeviceType) {
+        if (_isBlocked) return;
+        _isBlocked = true;
+        if (typeof state !== 'undefined' && state.screen === 'quiz' && state.timerId !== null && typeof stopTimer === 'function') {
+          _wasTimerRunning = true;
+          stopTimer();
+        }
+        const existing = document.getElementById('gsp-device-lock-overlay');
+        if (existing) existing.remove();
+        const el = document.createElement('div');
+        el.id = 'gsp-device-lock-overlay';
+        el.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:rgba(11,25,44,0.88);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:18px;font-family:inherit;');
+        el.innerHTML =
+          '<div style="background:#ffffff;color:#0B192C;max-width:410px;width:100%;border-radius:20px;padding:24px 22px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.45);border:2px solid #FACC15;">' +
+            '<div style="width:52px;height:52px;margin:0 auto 12px;border-radius:14px;background:#FEF3C7;color:#92400E;display:flex;align-items:center;justify-content:center;font-size:24px;">&#128274;</div>' +
+            '<h3 style="margin:0 0 8px;font-size:18px;font-weight:800;color:#0B192C;">Account Active on Another Device</h3>' +
+            '<p style="margin:0 0 18px;font-size:13px;line-height:1.5;color:#475569;">This email account was just opened on another ' + (otherDeviceType || 'device') + '. Only <strong>1 active session</strong> is allowed at a time to protect your account.</p>' +
+            '<div style="display:flex;flex-direction:column;gap:8px;">' +
+              '<button id="gsp-lock-takeover-btn" type="button" style="width:100%;padding:11px 16px;border:none;border-radius:12px;background:#0B192C;color:#FACC15;font-size:13px;font-weight:800;cursor:pointer;">Use This Device Instead</button>' +
+              '<button id="gsp-lock-logout-btn" type="button" style="width:100%;padding:10px 16px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;color:#334155;font-size:13px;font-weight:700;cursor:pointer;">Log Out</button>' +
+            '</div>' +
+          '</div>';
+        document.body.appendChild(el);
+
+        document.getElementById('gsp-lock-takeover-btn').addEventListener('click', async () => {
+          const btn = document.getElementById('gsp-lock-takeover-btn');
+          if (btn) btn.textContent = 'Switching to this device...';
+          await claimDeviceLock(true);
+          hideBlockedOverlay();
+        });
+        document.getElementById('gsp-lock-logout-btn').addEventListener('click', () => {
+          hideBlockedOverlay();
+          if (typeof logoutStudent === 'function') {
+            logoutStudent();
+          } else if (typeof state !== 'undefined') {
+            state.currentUser = null;
+            if (typeof goToCatalog === 'function') goToCatalog();
+          }
+        });
+      }
+
+      async function verifyDeviceLock() {
+        const email = getActiveStudentEmail();
+        if (!email) {
+          if (_isBlocked) hideBlockedOverlay();
+          return;
+        }
+        if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') return;
+        const devId = getDeviceId();
+        const lockId = getLockSessionId(email);
+        // First time seeing this logged-in email in this tab -> claim ownership immediately
+        if (_lastClaimEmail !== email) {
+          await claimDeviceLock(true);
+          return;
+        }
+        try {
+          const res = await fetch(SUPABASE_URL + '/rest/v1/live_presence?session_id=eq.' + encodeURIComponent(lockId) + '&select=active_test_title,device_type,last_seen', {
+            headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY }
+          });
+          if (!res.ok) return;
+          const rows = await res.json();
+          if (!Array.isArray(rows) || rows.length === 0) {
+            await claimDeviceLock(false);
+            return;
+          }
+          const rec = rows[0];
+          const holder = String(rec.active_test_title || '');
+          const lastMs = rec.last_seen ? Date.parse(rec.last_seen) : 0;
+          const isRecent = lastMs > 0 && (Date.now() - lastMs) < 10 * 60 * 1000;
+          if (holder && holder !== devId && isRecent) {
+            showBlockedOverlay(rec.device_type || 'device');
+          } else {
+            // Refresh heartbeat silently while active
+            await claimDeviceLock(false);
+          }
+        } catch (e) {}
+      }
+
+      // Hook startTest so starting any mock immediately claims this device
+      if (typeof window.startTest === 'function') {
+        const _origStartTest = window.startTest;
+        window.startTest = async function() {
+          claimDeviceLock(true);
+          return _origStartTest.apply(this, arguments);
+        };
+      }
+
+      setTimeout(() => { claimDeviceLock(true); }, 1800);
+      setInterval(() => {
+        if (document.visibilityState === 'visible') verifyDeviceLock();
+      }, 18000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') verifyDeviceLock();
+      });
+    })();
+
+</script>
 </body>
 </html>
