@@ -7710,6 +7710,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <input id="reg-students-search" type="text" value="${escapeAttr(state.regStudentsSearch || '')}" placeholder="Search name, college, city..." class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400" />
+              <button type="button" data-action="fetch-new-students" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold transition">↻ Fetch New Students</button>
               <button type="button" data-action="export-students-csv" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0B192C] text-xs font-bold">Export CSV</button>
             </div>
           </div>
@@ -11400,6 +11401,74 @@ create policy "Allow public presence select"
         const em = String(btn.dataset.email || '').trim().toLowerCase();
         state.expandedStudentEmail = state.expandedStudentEmail === em ? '' : em;
         render();
+        return;
+      }
+      if (action === 'fetch-new-students') {
+        const pin = state.teacherPinSession || '';
+        if (!pin) {
+          state.toastMessage = 'Unlock Teacher Mode with your PIN first.';
+          render();
+          return;
+        }
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Fetching...';
+        fetch(`${SUPABASE_URL}/functions/v1/teacher-action`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'verify_pin', pin })
+        })
+          .then(r => r.json().then(j => ({ ok: r.ok, body: j })).catch(() => ({ ok: r.ok, body: {} })))
+          .then(res => {
+            if (!res.ok || !res.body || !res.body.authorized || !res.body.studentRecords) {
+              state.toastMessage = (res.body && res.body.error) ? `Fetch failed: ${res.body.error}` : 'Could not fetch new students. Check PIN & connection.';
+              btn.disabled = false;
+              btn.textContent = origText;
+              render();
+              return;
+            }
+            const beforeKeys = new Set(Object.keys(state.studentRecords || {}).filter(k => k !== 'records').map(k => k.toLowerCase()));
+            const incoming = res.body.studentRecords || {};
+            if (!state.studentRecords || typeof state.studentRecords !== 'object') state.studentRecords = {};
+            let added = 0;
+            let updated = 0;
+            Object.entries(incoming).forEach(([rawKey, rec]) => {
+              if (rawKey === 'records' || !rec || typeof rec !== 'object') return;
+              const k = String(rec.email || rawKey).trim().toLowerCase();
+              if (!k || !k.includes('@')) return;
+              const prev = state.studentRecords[k] || {};
+              const isNew = !beforeKeys.has(k);
+              if (isNew) added++;
+              else updated++;
+              state.studentRecords[k] = {
+                ...prev,
+                ...rec,
+                email: k,
+                name: rec.name || prev.name || '',
+                phone: rec.phone || prev.phone || '',
+                college: rec.college || prev.college || '',
+                university: rec.university || prev.university || '',
+                location: rec.location || prev.location || '',
+                interests: (Array.isArray(rec.interests) && rec.interests.length > 0) ? rec.interests : (Array.isArray(prev.interests) ? prev.interests : []),
+                photo: rec.photo || prev.photo || '',
+                unlockedTestIds: Array.from(new Set([...(Array.isArray(prev.unlockedTestIds) ? prev.unlockedTestIds : []), ...(Array.isArray(rec.unlockedTestIds) ? rec.unlockedTestIds : [])])),
+                bestScores: { ...(prev.bestScores || {}), ...(rec.bestScores || {}) },
+                attempts: (Array.isArray(rec.attempts) ? rec.attempts.length : 0) >= (Array.isArray(prev.attempts) ? prev.attempts.length : 0) ? (rec.attempts || []) : (prev.attempts || []),
+                paymentHistory: (Array.isArray(rec.paymentHistory) ? rec.paymentHistory.length : 0) >= (Array.isArray(prev.paymentHistory) ? prev.paymentHistory.length : 0) ? (rec.paymentHistory || []) : (prev.paymentHistory || []),
+                activityLog: (Array.isArray(rec.activityLog) ? rec.activityLog.length : 0) >= (Array.isArray(prev.activityLog) ? prev.activityLog.length : 0) ? (rec.activityLog || []) : (prev.activityLog || []),
+              };
+            });
+            try { if (typeof _localSaveProgress === 'function') _localSaveProgress(); } catch (e) {}
+            const total = Object.keys(state.studentRecords).filter(k => k !== 'records' && state.studentRecords[k] && typeof state.studentRecords[k] === 'object').length;
+            state.toastMessage = `Fetched ${total} students (${added} new, ${updated} refreshed).`;
+            render();
+          })
+          .catch(() => {
+            state.toastMessage = 'Network error while fetching new students.';
+            btn.disabled = false;
+            btn.textContent = origText;
+            render();
+          });
         return;
       }
       if (action === 'export-students-csv') {
