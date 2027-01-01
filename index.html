@@ -2416,8 +2416,16 @@
         if (draft.interests.length === 0) {
           return showAuthError('Please select at least one interested exam.');
         }
-        try { sessionStorage.setItem('gsp_oauth_reg_draft', JSON.stringify(draft)); } catch (e) {}
+        try {
+          const draftJson = JSON.stringify(draft);
+          try { localStorage.setItem('gsp_oauth_reg_draft', draftJson); } catch (e1) {
+            const noPhoto = { ...draft, photo: '' };
+            localStorage.setItem('gsp_oauth_reg_draft', JSON.stringify(noPhoto));
+          }
+          try { sessionStorage.setItem('gsp_oauth_reg_draft', draftJson); } catch (e2) {}
+        } catch (e) {}
       } else {
+        try { localStorage.removeItem('gsp_oauth_reg_draft'); } catch (e) {}
         try { sessionStorage.removeItem('gsp_oauth_reg_draft'); } catch (e) {}
       }
 
@@ -2486,11 +2494,12 @@
 
         let regDraft = null;
         try {
-          const rawDraft = sessionStorage.getItem('gsp_oauth_reg_draft');
+          const rawDraft = localStorage.getItem('gsp_oauth_reg_draft') || sessionStorage.getItem('gsp_oauth_reg_draft');
           if (rawDraft) {
             regDraft = JSON.parse(rawDraft);
-            sessionStorage.removeItem('gsp_oauth_reg_draft');
           }
+          try { localStorage.removeItem('gsp_oauth_reg_draft'); } catch (e1) {}
+          try { sessionStorage.removeItem('gsp_oauth_reg_draft'); } catch (e2) {}
         } catch (e) {}
 
         let localRec = typeof findStudentRecordByEmail === 'function' ? findStudentRecordByEmail(email) : (state.studentRecords[email] || null);
