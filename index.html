@@ -1352,7 +1352,7 @@
              <p class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Step-by-Step Solution</p>
              <div class="space-y-2.5">
                ${data.steps.map((s, idx) => {
-                 const text = String(s || '').trim();
+                 const text = String(s || '').replace(/\text\{/g, '\\text{').replace(/(^|[=+$\s])ext\{/g, '$1\\text{').replace(/\frac\{/g, '\\frac{').replace(/(^|[=+$\s])rac\{/g, '$1\\frac{').trim();
                  // Split out $$...$$ display math blocks onto centered lines
                  const parts = text.split(/(\$\$[\s\S]*?\$\$)/g).filter(Boolean);
                  const formatted = parts.map(part => {
@@ -1377,6 +1377,29 @@
            </div>`
         : '';
 
+      const safeSvg = (() => {
+        const s = String(data.diagramSvg || '').trim();
+        if (!s || !/^<svg\b/i.test(s) || !/<\/svg>\s*$/i.test(s)) return '';
+        let clean = s
+          .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+          .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, '')
+          .replace(/<(iframe|object|embed|link|meta|style)\b[\s\S]*?(?:<\/\1>|\/>)/gi, '')
+          .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+          .replace(/(href|xlink:href)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*')/gi, '');
+        if (!/^<svg\b[^>]*\bclass\s*=/i.test(clean)) {
+          clean = clean.replace(/^<svg\b/i, '<svg class="w-full max-w-md h-auto mx-auto block"');
+        }
+        return clean;
+      })();
+
+      const diagramHtml = safeSvg
+        ? `<div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 overflow-x-auto">
+             <p class="text-[10px] font-bold uppercase tracking-wide text-teal-700 mb-1.5">Concept Diagram</p>
+             ${safeSvg}
+             ${data.diagramCaption ? `<p class="text-[11px] text-slate-600 text-center mt-1.5 italic">${escapeAttr(data.diagramCaption)}</p>` : ''}
+           </div>`
+        : '';
+
       const tipHtml = data.tip
         ? `<div class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11.5px] text-amber-900">
              <strong>Exam Tip:</strong> ${escapeAttr(data.tip)}
@@ -1388,6 +1411,7 @@
           ${escapeAttr(payload.prompt)}
         </div>
         <p class="text-xs text-slate-800 leading-relaxed">${escapeAttr(data.explanation || '')}</p>
+        ${diagramHtml}
         ${stepsHtml}
         ${optsHtml}
         ${tipHtml}
