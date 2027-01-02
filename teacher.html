@@ -1384,7 +1384,7 @@
       tests.forEach(t => {
         if (Number(t.price) === 0) t.unlocked = true;
         else if (rec && Array.isArray(rec.unlockedTestIds)) t.unlocked = rec.unlockedTestIds.includes(t.id);
-        else if (emailKey) t.unlocked = false;
+        else t.unlocked = false;
       });
     }
 
@@ -4811,6 +4811,7 @@
           return;
         }
         cleanedQuestions.push({
+          ...q,
           prompt,
           options: opts,
           correctIndex: q.correctIndex,
@@ -4828,7 +4829,7 @@
         if (idx !== -1) {
           const prev = tests[idx];
           replaceOldDaily(prev.id);
-          const updated = { ...prev, title, category, stream, subType, subject, price, discountPct, unlockCode, durationSeconds, negativeMark, isDailyQuick, dailyDate, allowWhatsappUnlock, updatedAt: nowIso, unlocked: price === 0 ? true : prev.unlocked, questions: cleanedQuestions };
+          const updated = { ...prev, title, category, stream, subType, subject, price, discountPct, unlockCode, durationSeconds, negativeMark, isDailyQuick, dailyDate, allowWhatsappUnlock, updatedAt: nowIso, unlocked: price === 0, questions: cleanedQuestions };
           const curIdx = tests.findIndex(t => t.id === prev.id);
           if (curIdx !== -1) tests[curIdx] = updated;
           const cIdx = state.customTests.findIndex(t => t.id === prev.id);
@@ -10416,10 +10417,16 @@ create policy "Allow public presence select"
             }
           })
         });
-        if (!res.ok) throw new Error('Save failed');
+        if (!res.ok) {
+          const errTxt = await res.text().catch(() => '');
+          throw new Error(`HTTP ${res.status}${errTxt ? ': ' + errTxt.slice(0, 120) : ''}`);
+        }
         updateCloudBadge('connected', 'Cloud Synced');
       } catch (err) {
+        console.error('syncCatalogToCloud failed:', err);
         updateCloudBadge('offline', 'Local Mode');
+        state.toastMessage = `⚠️ Cloud save failed (${err && err.message ? err.message : 'network error'}). Changes are local only — please retry!`;
+        if (typeof render === 'function') render();
       }
     }
 
@@ -11088,9 +11095,27 @@ create policy "Allow public presence select"
         if (!test) return;
         state.editingTestId = test.id;
         state.draftMeta = { title: test.title, category: test.category || 'GPAT', stream: test.stream || '', subType: test.subType || 'GPAT Main', subject: test.subject, price: String(test.price), discountPct: String(test.discountPct || 0), unlockCode: test.unlockCode || '', durationMinutes: String(Math.max(1, Math.round((Number(test.durationSeconds) || 60) / 60))), negativeMark: String(test.negativeMark || 0), isDailyQuick: Boolean(test.isDailyQuick), dailyDate: test.dailyDate || new Date().toISOString().slice(0, 10) };
-        state.draftQuestions = test.questions.map(q => ({ prompt: q.prompt, options: [...q.options], correctIndex: q.correctIndex, explanation: q.explanation || '', topicUrl: q.topicUrl || '' }));
-        state.dashboardTab = 'create';
-        render();
+        const openEditorWithQuestions = (loadedTest) => {
+          state.draftQuestions = (loadedTest.questions || []).map(q => ({ ...q, prompt: q.prompt, options: [...(q.options || [])], correctIndex: q.correctIndex, explanation: q.explanation || '', topicUrl: q.topicUrl || '' }));
+          state.dashboardTab = 'create';
+          render();
+        };
+        if ((!Array.isArray(test.questions) || test.questions.length === 0) && test.questionsUrl && typeof ensureTestQuestionsLoaded === 'function') {
+          state.toastMessage = 'Loading questions for editing…';
+          render();
+          (async () => {
+            const ok = await ensureTestQuestionsLoaded(test);
+            if (!ok || !Array.isArray(test.questions) || test.questions.length === 0) {
+              state.editingTestId = null;
+              state.toastMessage = '⚠️ Could not load questions from cloud. Edit cancelled so no questions are lost.';
+              render();
+              return;
+            }
+            openEditorWithQuestions(test);
+          })();
+        } else {
+          openEditorWithQuestions(test);
+        }
       }
       if (action === 'delete-test') {
         const tid = btn.dataset.id;
