@@ -9792,6 +9792,26 @@ create policy "Allow public presence select"
             </div>
           `).join('')}
         </div>
+      ${(() => {
+        const sp = (state.aboutProfile && state.aboutProfile.studentPopup) || {};
+        const isLive = Boolean(sp.enabled && String(sp.text || '').trim());
+        const currentTxt = String(sp.text || '');
+        return `
+        <div class="bg-gradient-to-r from-[#0B192C] to-slate-900 text-white rounded-2xl border border-amber-400/30 px-4 py-3 mb-5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-extrabold tracking-wide text-amber-300">📣 Student App Popup Message</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isLive ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'bg-white/10 text-slate-300 border border-white/15'}">${isLive ? 'Live on Student App' : 'Hidden'}</span>
+            </div>
+            <span class="text-[10px] text-slate-300">Shown as a dismissible popup when students open the app</span>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="gsp-popup-msg-input" type="text" maxlength="500" value="${escapeAttr(currentTxt)}" placeholder="Type a message for students (e.g., New MHT-CET mock test is live!)" class="flex-1 px-3 py-2 rounded-xl text-xs bg-white text-slate-900 placeholder-slate-400 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400" />
+            <button type="button" id="gsp-popup-msg-save" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-[#0B192C] transition whitespace-nowrap">Save &amp; Show</button>
+            <button type="button" id="gsp-popup-msg-clear" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 text-white border border-white/15 transition whitespace-nowrap">Hide / Clear</button>
+          </div>
+        </div>`;
+      })()}
       `;
 
       if (state.dashboardTab === 'updates') { appEl.innerHTML = `${toastHtml}${tabsHtml}${renderUpdatesAndEventsTab()}`; return; }
@@ -12449,6 +12469,41 @@ create policy "Allow public presence select"
         }
       }
     }, 10000);
+</script>
+<script>
+  document.addEventListener('click', async (e) => {
+    const saveBtn = e.target.closest('#gsp-popup-msg-save');
+    const clearBtn = e.target.closest('#gsp-popup-msg-clear');
+    if (!saveBtn && !clearBtn) return;
+    if (!state.aboutProfile || typeof state.aboutProfile !== 'object') state.aboutProfile = {};
+    if (saveBtn) {
+      const inp = document.getElementById('gsp-popup-msg-input');
+      const text = (inp ? inp.value : '').trim();
+      if (!text) {
+        state.toastMessage = 'Please type a message first (or click Hide / Clear).';
+        if (typeof render === 'function') render();
+        return;
+      }
+      state.aboutProfile.studentPopup = {
+        enabled: true,
+        text,
+        updatedAt: new Date().toISOString()
+      };
+      state.toastMessage = '📣 Student popup message saved & publishing to cloud…';
+    } else if (clearBtn) {
+      state.aboutProfile.studentPopup = {
+        enabled: false,
+        text: '',
+        updatedAt: new Date().toISOString()
+      };
+      state.toastMessage = 'Student popup message hidden.';
+    }
+    if (typeof saveProgress === 'function') saveProgress(false);
+    if (typeof render === 'function') render();
+    if (typeof syncCatalogToCloud === 'function') {
+      await syncCatalogToCloud();
+    }
+  });
 </script>
 </body>
 </html>
