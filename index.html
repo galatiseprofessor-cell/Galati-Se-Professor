@@ -8103,12 +8103,19 @@ Please unlock it for me.`);
         const chosen = state.answers[idx];
         const isSkipped = chosen === null;
         const isCorrect = chosen === q.correctIndex;
+        const safeSvg = (q.diagramSvg && typeof sanitizeGspDiagramSvg === 'function') ? sanitizeGspDiagramSvg(q.diagramSvg) : '';
+        const stepsArr = Array.isArray(q.steps) ? q.steps.filter(Boolean) : [];
         return `
           <div class="rounded-xl border p-4 ${isCorrect ? 'border-emerald-200 bg-emerald-50/50' : isSkipped ? 'border-slate-200 bg-slate-50' : 'border-rose-200 bg-rose-50/50'}">
             <p class="text-sm font-semibold text-slate-900 mb-1">${idx + 1}. ${escapeAttr(q.prompt)}</p>
             <p class="text-xs text-slate-700">Your answer: <strong>${escapeAttr(isSkipped ? 'Skipped' : q.options[chosen])}</strong></p>
             ${!isCorrect ? `<p class="text-xs text-emerald-800 mt-0.5">Correct answer: <strong>${escapeAttr(q.options[q.correctIndex])}</strong></p>` : ''}
-            <p class="text-xs text-slate-600 mt-1.5">${escapeAttr(q.explanation)}</p>
+            ${q.textbookRef ? `<p class="inline-block mt-2 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[11px] font-semibold text-indigo-800">📖 ${escapeAttr(q.textbookRef)}</p>` : ''}
+            ${q.formula ? `<div class="mt-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs font-mono text-amber-900">${escapeAttr(q.formula)}</div>` : ''}
+            ${stepsArr.length ? `<ol class="mt-2 ml-4 list-decimal space-y-0.5 text-xs text-slate-700">${stepsArr.map(s => `<li>${escapeAttr(s)}</li>`).join('')}</ol>` : ''}
+            <p class="text-xs text-slate-600 mt-1.5">${escapeAttr(q.explanation || '')}</p>
+            ${safeSvg ? `<div class="mt-3 rounded-xl bg-white border border-slate-200 p-2.5 overflow-x-auto"><p class="text-[11px] font-bold text-slate-700 mb-1.5">Concept Diagram</p><div class="max-w-md mx-auto">${safeSvg}</div>${q.diagramCaption ? `<p class="text-[11px] text-slate-500 mt-1.5 text-center">${escapeAttr(q.diagramCaption)}</p>` : ''}</div>` : ''}
+            ${q.finalAnswer ? `<p class="mt-2 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 inline-block">Final Answer: ${escapeAttr(q.finalAnswer)}</p>` : ''}
           </div>
         `;
       }).join('');
