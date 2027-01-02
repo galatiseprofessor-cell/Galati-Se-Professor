@@ -1299,14 +1299,15 @@
             <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-50 border-b border-slate-200">
               <div class="min-w-0">
                 <p class="text-[11px] font-bold text-slate-800 truncate" id="gsp-preview-title">Explanation Preview</p>
-                <p class="text-[10px] text-slate-500 truncate">If a site blocks embedding, tap Open in New Tab.</p>
+                <p class="text-[10px] text-slate-500 truncate">Quick in-app preview (limited to top overview)</p>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
-                <a id="gsp-preview-external" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold hover:bg-indigo-700 transition">Open ↗</a>
                 <button type="button" id="gsp-preview-close" class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 text-sm font-bold leading-none" aria-label="Close preview">✕</button>
               </div>
             </div>
-            <iframe id="gsp-preview-iframe" title="In-app explanation preview" class="w-full flex-1 bg-white border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
+            <div class="relative w-full flex-1 bg-white overflow-y-auto overflow-x-hidden">
+              <iframe id="gsp-preview-iframe" title="In-app explanation preview" scrolling="no" style="height:760px;" class="w-full bg-white border-0 block" loading="lazy" referrerpolicy="no-referrer-when-downgrade" sandbox="allow-scripts allow-same-origin"></iframe>
+            </div>
           </div>
         `;
         document.body.appendChild(modal);
@@ -1319,7 +1320,6 @@
         });
       }
       document.getElementById('gsp-preview-title').textContent = String(titleText || 'Google Explanation Preview').slice(0, 90);
-      document.getElementById('gsp-preview-external').href = cleanUrl;
       document.getElementById('gsp-preview-iframe').src = embedUrl;
       modal.classList.remove('hidden');
       modal.style.display = 'flex';
@@ -1426,7 +1426,6 @@
              <button type="button" data-gsp-preview-url="${escapeAttr(rawUrl)}" data-gsp-preview-title="${escapeAttr(item.prompt || 'Explanation')}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 transition cursor-pointer">
                ${isCustomLink ? 'View Reference (Small Window)' : 'Search Explanation (Small Window)'}
              </button>
-             <a href="${escapeAttr(rawUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-0.5 text-[11px] font-semibold text-slate-500 hover:text-indigo-700 hover:underline">Open ↗</a>
            </div>`
         : '';
 
@@ -8178,7 +8177,6 @@ Please unlock it for me.`);
                 <button type="button" data-gsp-preview-url="${escapeAttr(gUrl)}" data-gsp-preview-title="${escapeAttr(q.prompt || 'Explanation')}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 transition cursor-pointer">
                   ${isCustom ? 'View Reference (Small Window)' : 'Search Explanation (Small Window)'}
                 </button>
-                <a href="${escapeAttr(gUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-slate-500 hover:text-indigo-700 hover:underline">Open ↗</a>
               </div>`;
             })()}
           </div>
