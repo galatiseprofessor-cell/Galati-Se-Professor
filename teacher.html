@@ -116,7 +116,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 109 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 110 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -4490,6 +4490,15 @@
               qObj.steps = item.steps.map(s => sanitizeGspText(s)).filter(Boolean);
             }
             if (item.finalAnswer) qObj.finalAnswer = sanitizeGspText(item.finalAnswer);
+            if (item.diagramSvg && /^<svg\b/i.test(String(item.diagramSvg).trim()) && /<\/svg>\s*$/i.test(String(item.diagramSvg).trim())) {
+              qObj.diagramSvg = String(item.diagramSvg).trim()
+                .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+                .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, '')
+                .replace(/<(iframe|object|embed|link|meta|style)\b[\s\S]*?(?:<\/\1>|\/>)/gi, '')
+                .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+                .replace(/(href|xlink:href)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*')/gi, '');
+            }
+            if (item.diagramCaption) qObj.diagramCaption = sanitizeGspText(item.diagramCaption);
             cleanedQuestions.push(qObj);
           });
 
