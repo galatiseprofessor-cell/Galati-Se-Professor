@@ -1344,11 +1344,21 @@
       const correctText = data.correctAnswer || payload.options[correctIdx] || '';
 
       const stepsHtml = Array.isArray(data.steps) && data.steps.length
-        ? `<div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
-             <p class="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1.5">Step-by-Step</p>
-             <ol class="list-decimal pl-4 space-y-1 text-xs text-slate-800 leading-relaxed">
-               ${data.steps.map(s => `<li>${escapeAttr(s)}</li>`).join('')}
-             </ol>
+        ? `<div class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1.5">
+             <p class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Step-by-Step Calculation & Solution</p>
+             <div class="space-y-1.5">
+               ${data.steps.map((s, idx) => {
+                 const text = String(s || '').trim();
+                 const isFormula = /^(Formula|Substitute|Substitution|Simplify|Calculation|Equation|Result)\s*:/i.test(text);
+                 const mLabel = text.match(/^([A-Za-z][A-Za-z /()-]{1,18}):\s*(.*)$/);
+                 if (mLabel) {
+                   return `<div class="rounded-lg px-2.5 py-1.5 border text-xs leading-relaxed ${isFormula ? 'bg-indigo-50/70 border-indigo-200 text-indigo-950 font-mono' : 'bg-white border-slate-200 text-slate-800'}">
+                     <span class="font-sans font-bold text-[10.5px] uppercase tracking-wide ${isFormula ? 'text-indigo-700' : 'text-slate-500'} mr-1.5">${escapeAttr(mLabel[1])}:</span><span class="whitespace-pre-line break-words">${escapeAttr(mLabel[2])}</span>
+                   </div>`;
+                 }
+                 return `<div class="rounded-lg bg-white border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 leading-relaxed whitespace-pre-line break-words"><span class="font-bold text-slate-500 mr-1">${idx + 1}.</span>${escapeAttr(text)}</div>`;
+               }).join('')}
+             </div>
            </div>`
         : '';
 
