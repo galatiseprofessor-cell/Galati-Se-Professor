@@ -116,7 +116,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 110 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 112 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -4499,6 +4499,9 @@
                 .replace(/(href|xlink:href)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*')/gi, '');
             }
             if (item.diagramCaption) qObj.diagramCaption = sanitizeGspText(item.diagramCaption);
+            if (Array.isArray(item.optionExplanations) && item.optionExplanations.length > 0) {
+              qObj.optionExplanations = item.optionExplanations.map(e => sanitizeGspText(e || ''));
+            }
             cleanedQuestions.push(qObj);
           });
 
@@ -9434,8 +9437,8 @@ create policy "Allow public presence select"
                 <input id="excel-upload-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
               </label>
               <label class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">
-                Upload JSON (.json)
-                <input id="json-upload-input" type="file" accept=".json,application/json" class="hidden" />
+                Upload JSON (.json / .zip)
+                <input id="json-upload-input" type="file" accept=".json,.zip,application/json,application/zip" class="hidden" />
               </label>
               <label class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
                 Bulk Upload (.json / .zip)
@@ -11613,8 +11616,13 @@ create policy "Allow public presence select"
         handleExcelUpload(e.target.files[0]);
       }
       if (e.target && e.target.id === 'json-upload-input' && e.target.files[0]) {
-        handleJsonUpload(e.target.files[0]);
+        const pickedFile = e.target.files[0];
         e.target.value = '';
+        if (/\.zip$/i.test(pickedFile.name) || pickedFile.type === 'application/zip' || pickedFile.type === 'application/x-zip-compressed') {
+          handleBulkJsonUpload([pickedFile]);
+        } else {
+          handleJsonUpload(pickedFile);
+        }
       }
       if (e.target && e.target.id === 'bulk-json-upload-input' && e.target.files && e.target.files.length > 0) {
         const picked = Array.from(e.target.files);
