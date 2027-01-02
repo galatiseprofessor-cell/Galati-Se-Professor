@@ -116,7 +116,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 108 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 109 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -2924,30 +2924,46 @@
       return Number(test.questionCount) || 0;
     }
 
-    async function uploadTestQuestionsToSupabase(test) {
+    async function uploadTestQuestionsToSupabase(test, opts) {
       try {
         if (!test || !test.id || !Array.isArray(test.questions) || test.questions.length === 0) return null;
         if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') return null;
         const safeId = String(test.id).replace(/[^a-z0-9_-]/gi, '_').slice(0, 80);
-        const filename = `${safeId}.json`;
+        const fileKey = (opts && opts.filenameKey)
+          ? String(opts.filenameKey).replace(/[^a-z0-9_-]/gi, '_').slice(0, 110)
+          : safeId;
+        const filename = `${fileKey}.json`;
         const bodyJson = JSON.stringify(test.questions);
+        const headers = {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`,
+          'Content-Type': 'application/json'
+        };
+        if (!(opts && opts.noUpsert)) {
+          headers['x-upsert'] = 'true';
+        }
         const resp = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_TESTS_BUCKET}/${filename}`, {
           method: 'POST',
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': `Bearer ${SUPABASE_KEY}`,
-            'Content-Type': 'application/json',
-            'x-upsert': 'true'
-          },
+          headers,
           body: new Blob([bodyJson], { type: 'application/json' })
         });
-        if (!resp.ok) return null;
-        // Cache locally in IndexedDB right away
+        if (!resp.ok) {
+          let errText = '';
+          try { errText = (await resp.text()).slice(0, 180); } catch (_) {}
+          if (opts && typeof opts.onError === 'function') {
+            opts.onError(`HTTP ${resp.status}${errText ? ' - ' + errText : ''}`);
+          }
+          return null;
+        }
+        // Cache locally in IndexedDB right away under the test's real ID
         if (typeof _gspIdb !== 'undefined') {
           _gspIdb.set(`gsp_test_q_${safeId}`, bodyJson);
         }
         return `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_TESTS_BUCKET}/${filename}`;
-      } catch (_) {
+      } catch (err) {
+        if (opts && typeof opts.onError === 'function') {
+          opts.onError(String((err && err.message) || err || 'Network error'));
+        }
         return null;
       }
     }
@@ -4488,20 +4504,29 @@
             ? existingTest.id
             : `bulk-${slug || ('t' + i)}-${nowMs.toString(36)}-${i}`;
 
+          const isOverwrite = Boolean(existingTest && allowOverwrite);
+          const safeTargetId = String(targetId).replace(/[^a-z0-9_-]/gi, '_').slice(0, 80);
+          const uploadFileKey = isOverwrite ? `${safeTargetId}_v${nowMs}` : safeTargetId;
+          let lastUploadErr = '';
           let questionsUrl = null;
           for (let attempt = 0; attempt < 2 && !questionsUrl; attempt++) {
-            questionsUrl = await uploadTestQuestionsToSupabase({ id: targetId, questions: cleanedQuestions });
+            questionsUrl = await uploadTestQuestionsToSupabase(
+              { id: targetId, questions: cleanedQuestions },
+              {
+                filenameKey: uploadFileKey,
+                noUpsert: true,
+                onError: (msg) => { lastUploadErr = msg; }
+              }
+            );
           }
           if (!questionsUrl) {
             failed += 1;
-            appendLog(`FAIL ${file.name}: Upload to gsp-tests bucket failed`, 'err');
+            appendLog(`FAIL ${file.name}: Upload to gsp-tests bucket failed${lastUploadErr ? ' (' + lastUploadErr + ')' : ''}`, 'err');
             continue;
           }
 
-          // Cache-bust URL on overwrite so students immediately fetch upgraded explanations
-          const versionedQuestionsUrl = (existingTest && allowOverwrite)
-            ? `${questionsUrl.split('?')[0]}?v=${nowMs}`
-            : questionsUrl;
+          // Versioned filename already busts every CDN & browser cache cleanly
+          const versionedQuestionsUrl = questionsUrl;
           const description = sanitizeGspText((isObj && data.description) ? data.description : '');
 
           if (existingTest && allowOverwrite) {
