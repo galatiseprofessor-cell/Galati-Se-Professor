@@ -2987,7 +2987,35 @@
           }
         }
       } catch (_) {}
-      // 2. Fetch tiny single-test JSON (~25-30 KB) from Supabase Storage CDN
+      // 2. Fetch securely via get-test-questions Edge Function (server-side lock enforcement)
+      try {
+        const email = (state.currentUser && state.currentUser.email) ? state.currentUser.email.trim().toLowerCase() : '';
+        const rec = email && typeof findStudentRecordByEmail === 'function' ? findStudentRecordByEmail(email) : null;
+        const passwordHash = (rec && rec.passwordHash) ? String(rec.passwordHash) : '';
+        const teacherPin = (state.isTeacherMode && state.teacherPinSession) ? String(state.teacherPinSession) : '';
+        const gateResp = await fetch(`${SUPABASE_URL}/functions/v1/get-test-questions`, {
+          method: 'POST',
+          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ testId: test.id, email, passwordHash, teacherPin })
+        });
+        if (gateResp.status === 403) {
+          state.toastMessage = 'This test is locked. Please purchase it to unlock.';
+          return false;
+        }
+        if (gateResp.ok) {
+          const gateData = await gateResp.json();
+          const parsed = Array.isArray(gateData && gateData.questions) ? gateData.questions : [];
+          if (parsed.length > 0) {
+            test.questions = parsed;
+            test.questionCount = parsed.length;
+            if (typeof _gspIdb !== 'undefined') {
+              _gspIdb.set(`gsp_test_q_${safeId}`, JSON.stringify(parsed));
+            }
+            return true;
+          }
+        }
+      } catch (_) {}
+      // 3. Temporary fallback ONLY while gsp-tests bucket is still public (auto-fails once made private)
       try {
         const resp = await fetch(test.questionsUrl);
         if (!resp.ok) return false;
