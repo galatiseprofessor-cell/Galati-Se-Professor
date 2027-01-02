@@ -98,21 +98,6 @@
     @media print {
       .no-print-quiz { display: none !important; }
     }
-  
-    @keyframes gspLivePulse {
-      0%, 100% { transform: scale(1); opacity: 0.9; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
-      50% { transform: scale(1.18); opacity: 1; box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }
-    }
-    .gsp-live-dot {
-      display: inline-block;
-      width: 7px;
-      height: 7px;
-      border-radius: 9999px;
-      background-color: #10B981;
-      margin-left: 6px;
-      vertical-align: middle;
-      animation: gspLivePulse 2.4s ease-in-out infinite;
-    }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -131,7 +116,7 @@
         />
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold leading-tight text-amber-300 truncate">Galati Se Professor</h1>
-          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 107 · Admin Portal</p>
+          <p class="text-xs text-slate-300 truncate">Teacher Dashboard · Version 108 · Admin Portal</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 sm:justify-end">
@@ -658,42 +643,10 @@
       { id: 'm-niperg-26', year: '2026', state: 'Assam', institute: 'NIPER Guwahati', type: 'National (NIPER)', exam: 'GPAT', cutoff: 'GPAT Top 1,000' }
     ];
     const ENGINEERING_STREAMS = ['Civil', 'Mechanical', 'IT', 'Computer Science', 'Electrical', 'Electronics'];
-    const GPAT_SUBTYPES = [
-      'GPAT Main Entrance',
-      'Pharmaceutical Chemistry',
-      'Pharmaceutics',
-      'Pharmacology',
-      'Pharmacognosy',
-      'Other BPharm Subjects'
-    ];
-    function getGpatSubType(t) {
-      if (!t) return 'GPAT Main Entrance';
-      if (t.subType === 'Quick Test') return 'Quick Test';
-      const rawSub = String(t.subType || '').trim();
-      if (GPAT_SUBTYPES.includes(rawSub)) return rawSub;
-      const rawSubject = String(t.subject || '').trim();
-      if (GPAT_SUBTYPES.includes(rawSubject)) return rawSubject;
-      const hay = `${rawSub} ${rawSubject} ${String(t.title || '')}`.toLowerCase();
-      if (hay.includes('pharmaceutical chem') || hay.includes('pharmchem') || hay.includes('pharm chem') || hay.includes('medicinal chem')) return 'Pharmaceutical Chemistry';
-      if (hay.includes('pharmaceutics') || hay.includes('industrial pharm') || hay.includes('biopharmaceutics') || hay.includes('physical pharm')) return 'Pharmaceutics';
-      if (hay.includes('pharmacology') || hay.includes('toxicology') || hay.includes('clinical pharm')) return 'Pharmacology';
-      if (hay.includes('pharmacognosy') || hay.includes('phytochem') || hay.includes('herbal')) return 'Pharmacognosy';
-      if (hay.includes('other bpharm') || hay.includes('other b.pharm') || hay.includes('biochem') || hay.includes('microbiol') || hay.includes('pathophys') || hay.includes('biotech') || hay.includes('jurisprudence') || hay.includes('biostat')) return 'Other BPharm Subjects';
-      return 'GPAT Main Entrance';
-    }
-    const CET_SUBTYPES = ['PCM Main Entrance', 'PCB Main Entrance', 'Physics', 'Chemistry', 'Biology', 'Maths'];
-    function getCetSubType(t) {
-      if (!t) return 'PCM Main Entrance';
-      const rawSub = String(t.subType || '').trim();
-      const rawSubj = String(t.subject || '').trim();
-      const title = String(t.title || '').toLowerCase();
-      if (rawSub === 'PCB Main Entrance' || rawSub === 'PCB Main' || rawSubj === 'PCB Main Entrance') return 'PCB Main Entrance';
-      if (rawSub === 'PCM Main Entrance' || rawSub === 'PCM Main' || rawSubj === 'PCM Main Entrance') return 'PCM Main Entrance';
-      if (['Physics', 'Chemistry', 'Biology', 'Maths'].includes(rawSub)) return rawSub;
-      if (rawSub === 'Mathematics') return 'Maths';
-      if (title.includes('pcb') || title.includes('200 q')) return 'PCB Main Entrance';
-      return 'PCM Main Entrance';
-    }
+    const GPAT_SUBTYPES = ['GPAT Main', 'Quick Test'];
+    function getGpatSubType(t) { return t && t.subType === 'Quick Test' ? 'Quick Test' : 'GPAT Main'; }
+    const CET_SUBTYPES = ['CET Main', 'Physics', 'Chemistry', 'Biology', 'Maths'];
+    function getCetSubType(t) { return (t && CET_SUBTYPES.includes(t.subType)) ? t.subType : 'CET Main'; }
     const JEE_SUBTYPES = ['JEE Main', 'Physics', 'Chemistry', 'Maths'];
     function getJeeSubType(t) { return (t && JEE_SUBTYPES.includes(t.subType)) ? t.subType : 'JEE Main'; }
     const NEET_SUBTYPES = ['NEET Main', 'Physics', 'Chemistry', 'Biology'];
@@ -1020,10 +973,10 @@
       stateCollegeSearch: '',
       stateColleges: [...defaultStateColleges],
       streamFilter: 'All',
-      gpatSubFilter: 'GPAT Main Entrance',
+      gpatSubFilter: 'All',
       rankingExamFilter: 'CET',
       rankingScope: 'overall',
-      cetSubFilter: 'PCM Main Entrance',
+      cetSubFilter: 'CET Main',
       jeeSubFilter: 'JEE Main',
       neetSubFilter: 'NEET Main',
       lastChallengeOutcome: null,
@@ -1415,41 +1368,12 @@
       return rec;
     }
 
-    function _hasUnlockedId(list, id) {
-      if (!Array.isArray(list) || id === undefined || id === null) return false;
-      const target = String(id).trim();
-      if (!target) return false;
-      return list.some(x => String(x || '').trim() === target);
-    }
-
-    function _hasPaidReceiptForTest(rec, test) {
-      if (!rec || !test || !Array.isArray(rec.paymentHistory)) return false;
-      const tid = String(test.id || '').trim();
-      const tTitle = String(test.title || '').trim().toLowerCase();
-      return rec.paymentHistory.some(p => {
-        if (!p || typeof p !== 'object') return false;
-        const status = String(p.status || 'Paid').trim().toLowerCase();
-        if (status === 'refunded') return false;
-        const pid = String(p.testId || '').trim();
-        if (tid && pid && pid === tid) return true;
-        const pTitle = String(p.testTitle || '').trim().toLowerCase();
-        if (tTitle && pTitle && !pTitle.startsWith('[event]') && pTitle === tTitle) return true;
-        return false;
-      });
-    }
-
-    function _isTestPaidOrUnlocked(rec, test) {
-      if (!rec || !test) return false;
-      if (_hasUnlockedId(rec.unlockedTestIds, test.id)) return true;
-      return _hasPaidReceiptForTest(rec, test);
-    }
-
     function isTestUnlockedForCurrentUser(test) {
       if (!test) return false;
       if (Number(test.price) === 0) return true;
       if (state.currentUser && state.currentUser.email) {
         const rec = findStudentRecordByEmail(state.currentUser.email);
-        if (rec && _isTestPaidOrUnlocked(rec, test)) return true;
+        if (rec && Array.isArray(rec.unlockedTestIds) && rec.unlockedTestIds.includes(test.id)) return true;
       }
       return Boolean(test.unlocked);
     }
@@ -1458,25 +1382,17 @@
       const emailKey = state.currentUser && state.currentUser.email ? state.currentUser.email.trim().toLowerCase() : null;
       const rec = emailKey ? findStudentRecordByEmail(emailKey) : null;
       tests.forEach(t => {
-        if (Number(t.price) === 0) {
-          t.unlocked = true;
-        } else if (rec) {
-          const owned = _isTestPaidOrUnlocked(rec, t);
-          t.unlocked = owned;
-          if (owned && Array.isArray(rec.unlockedTestIds) && !_hasUnlockedId(rec.unlockedTestIds, t.id)) {
-            rec.unlockedTestIds.push(t.id);
-          }
-        } else if (emailKey) {
-          t.unlocked = false;
-        }
+        if (Number(t.price) === 0) t.unlocked = true;
+        else if (rec && Array.isArray(rec.unlockedTestIds)) t.unlocked = rec.unlockedTestIds.includes(t.id);
+        else if (emailKey) t.unlocked = false;
       });
     }
 
     function getEffectiveNegativeMark(test) {
       if (!test) return 0;
       if (test.category === 'CET') return 0;
-      if (EXAM_MARKING_SCHEMES[test.category]) return EXAM_MARKING_SCHEMES[test.category].wrongPenalty;
       if (state.quizMode === 'normal') return 0;
+      if (EXAM_MARKING_SCHEMES[test.category]) return EXAM_MARKING_SCHEMES[test.category].wrongPenalty;
       return Number(test.negativeMark) > 0 ? Number(test.negativeMark) : 0.25;
     }
 
@@ -1912,8 +1828,48 @@
       }, 1000);
     }
 
-    // Proctored mode disabled — basic anti-copy deterrence only
-    function handleProctorViolation() { /* Proctored mode removed */ }
+    // Anti-Tab-Switch & Anti-Screenshot Deterrence
+    function handleProctorViolation(reason) {
+      if (state.screen !== 'quiz') return;
+      state.tabSwitchCount += 1;
+      state.quizBlurred = true;
+      saveActiveQuizSession();
+
+      const quizCard = document.getElementById('quiz-protected-area');
+      if (quizCard) quizCard.classList.add('quiz-blur-active');
+
+      if (state.tabSwitchCount >= 3) {
+        proctorModalEl.classList.add('hidden');
+        proctorModalEl.classList.remove('flex');
+        state.toastMessage = 'Test auto-submitted after 3 tab switches / focus violations.';
+        finishQuiz(false);
+        return;
+      }
+
+      proctorMsgEl.textContent = `${reason} (Warning ${state.tabSwitchCount} of 3 — your test will auto-submit on the 3rd violation.)`;
+      proctorModalEl.classList.remove('hidden');
+      proctorModalEl.classList.add('flex');
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && state.screen === 'quiz') {
+        handleProctorViolation('You switched away from the test tab.');
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      if (state.screen === 'quiz') {
+        const quizCard = document.getElementById('quiz-protected-area');
+        if (quizCard) quizCard.classList.add('quiz-blur-active');
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      if (state.screen === 'quiz' && proctorModalEl.classList.contains('hidden')) {
+        const quizCard = document.getElementById('quiz-protected-area');
+        if (quizCard) quizCard.classList.remove('quiz-blur-active');
+      }
+    });
 
     document.addEventListener('contextmenu', (e) => {
       if (state.screen === 'quiz') e.preventDefault();
@@ -1921,6 +1877,11 @@
 
     document.addEventListener('keydown', (e) => {
       if (state.screen !== 'quiz') return;
+      if (e.key === 'PrintScreen') {
+        e.preventDefault();
+        try { navigator.clipboard.writeText(''); } catch (err) {}
+        handleProctorViolation('Screenshots are blocked during the test.');
+      }
       if ((e.ctrlKey || e.metaKey) && ['s', 'p', 'u', 'c'].includes(e.key.toLowerCase())) {
         e.preventDefault();
       }
@@ -1929,13 +1890,13 @@
       }
     });
 
-    if (typeof proctorModalEl !== 'undefined' && proctorModalEl) {
-      const _prBtn = document.getElementById('proctor-resume-btn');
-      if (_prBtn) _prBtn.addEventListener('click', () => {
-        proctorModalEl.classList.add('hidden');
-        proctorModalEl.classList.remove('flex');
-      });
-    }
+    document.getElementById('proctor-resume-btn').addEventListener('click', () => {
+      proctorModalEl.classList.add('hidden');
+      proctorModalEl.classList.remove('flex');
+      state.quizBlurred = false;
+      const quizCard = document.getElementById('quiz-protected-area');
+      if (quizCard) quizCard.classList.remove('quiz-blur-active');
+    });
 
     // Auth Modal
     function setAuthMode(mode) {
@@ -4326,9 +4287,7 @@
       };
       if (cat === 'CET') {
         if (typeof CET_SUBTYPES !== 'undefined' && CET_SUBTYPES.includes(rawSubType)) return rawSubType;
-        if (s.includes('pcb') || subj.includes('pcb') || title.includes('pcb') || title.includes('200 q')) return 'PCB Main Entrance';
-        if (s.includes('pcm') || subj.includes('pcm') || title.includes('pcm') || s.includes('cet main')) return 'PCM Main Entrance';
-        return pickFrom(s) || pickFrom(subj) || pickFrom(title) || 'PCM Main Entrance';
+        return pickFrom(s) || pickFrom(subj) || pickFrom(title) || 'CET Main';
       }
       if (cat === 'JEE Main') {
         if (typeof JEE_SUBTYPES !== 'undefined' && JEE_SUBTYPES.includes(rawSubType)) return rawSubType;
@@ -4341,16 +4300,12 @@
         return (p && p !== 'Maths') ? p : 'NEET Main';
       }
       if (cat === 'GPAT') {
-        if (s.includes('quick')) return 'Quick Test';
-        if (typeof getGpatSubType === 'function') {
-          return getGpatSubType({ subType: rawSubType, subject: rawSubject, title: fallbackTitle });
-        }
-        return 'GPAT Main Entrance';
+        return s.includes('quick') ? 'Quick Test' : 'GPAT Main';
       }
       return '';
     }
 
-    async function handleBulkJsonUpload(files, overrideMeta = null) {
+    async function handleBulkJsonUpload(files) {
       const rawFiles = Array.from(files || []).filter(Boolean);
       if (rawFiles.length === 0) return;
       const entries = [];
@@ -4400,24 +4355,27 @@
       const appendLog = (msg, tone) => {
         if (!logEl) return;
         const div = document.createElement('div');
-        div.className = tone === 'err' ? 'text-rose-700' : (tone === 'skip' ? 'text-amber-700' : 'text-emerald-800');
+        div.className = tone === 'err' ? 'text-rose-700' : (tone === 'skip' ? 'text-amber-700' : (tone === 'overwrite' ? 'text-indigo-700 font-semibold' : 'text-emerald-800'));
         div.textContent = msg;
         logEl.appendChild(div);
         logEl.scrollTop = logEl.scrollHeight;
       };
 
+      const overwriteToggleEl = document.getElementById('gsp-bulk-overwrite-checkbox');
+      const allowOverwrite = Boolean(overwriteToggleEl && overwriteToggleEl.checked);
       const makeDupKey = (cat, st, ttl) => `${String(cat || '').trim()}::${String(st || '').trim()}::${String(ttl || '').trim()}`.toLowerCase();
-      const existingTitles = new Set(
-        (Array.isArray(tests) ? tests : []).map(t => {
-          if (!t || !t.title) return '';
-          const cat = t.category || 'CET';
-          const st = normalizeBulkSubType(cat, t.subType, t.subject, t.title);
-          return makeDupKey(cat, st, t.title);
-        }).filter(Boolean)
-      );
+      const existingTestsMap = new Map();
+      (Array.isArray(tests) ? tests : []).forEach(t => {
+        if (!t || !t.title) return;
+        const cat = t.category || 'CET';
+        const st = normalizeBulkSubType(cat, t.subType, t.subject, t.title);
+        const k = makeDupKey(cat, st, t.title);
+        if (k && !existingTestsMap.has(k)) existingTestsMap.set(k, t);
+      });
       const lettersMap = { A: 0, B: 1, C: 2, D: 3, '1': 0, '2': 1, '3': 2, '4': 3 };
       const subjectTotals = {};
       let uploaded = 0;
+      let overwritten = 0;
       let skipped = 0;
       let failed = 0;
       const total = jsonFiles.length;
@@ -4435,6 +4393,7 @@
             .join('');
           countsEl.innerHTML =
             `<span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white">Uploaded: ${uploaded}</span>` +
+            `<span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white">Updated: ${overwritten}</span>` +
             `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">Skipped: ${skipped}</span>` +
             `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300">Failed: ${failed}</span>` +
             subjChips;
@@ -4458,19 +4417,15 @@
           }
 
           const title = sanitizeGspText((isObj && data.title) ? data.title : file.name.replace(/\.json$/i, '').replace(/_/g, ' '));
-          const rawCat = (overrideMeta && overrideMeta.category) ? String(overrideMeta.category).trim() : ((isObj && data.category) ? String(data.category).trim() : 'CET');
+          const rawCat = (isObj && data.category) ? String(data.category).trim() : 'CET';
           const category = ['CET', 'NEET', 'JEE Main', 'GPAT', 'Engineering'].includes(rawCat) ? rawCat : 'CET';
           const rawSubject = (isObj && data.subject) ? String(data.subject).trim() : '';
-          const detectedSub = normalizeBulkSubType(category, isObj ? data.subType : '', rawSubject, title + ' ' + file.name);
-          const subType = (overrideMeta && overrideMeta.subType && !(isObj && (GPAT_SUBTYPES.includes(String(data.subType || '').trim()) || GPAT_SUBTYPES.includes(rawSubject) || String(data.subType || '').trim() === 'Quick Test')))
-            ? String(overrideMeta.subType).trim()
-            : detectedSub;
-          const subject = (category === 'GPAT' && GPAT_SUBTYPES.includes(subType) && (!rawSubject || !GPAT_SUBTYPES.includes(rawSubject)))
-            ? subType
-            : (rawSubject || (overrideMeta && overrideMeta.subject) || subType || category);
+          const subType = normalizeBulkSubType(category, isObj ? data.subType : '', rawSubject, title + ' ' + file.name);
+          const subject = rawSubject || subType || category;
 
           const titleKey = makeDupKey(category, subType, title);
-          if (existingTitles.has(titleKey)) {
+          const existingTest = existingTestsMap.get(titleKey) || null;
+          if (existingTest && !allowOverwrite) {
             skipped += 1;
             appendLog(`SKIP ${file.name}: Duplicate in ${category} · ${subType} ("${title}")`, 'skip');
             continue;
@@ -4513,6 +4468,12 @@
             if (typeof item.nearMissIndex === 'number' && item.nearMissIndex >= 0 && item.nearMissIndex <= 3 && item.nearMissIndex !== corr) {
               qObj.nearMissIndex = item.nearMissIndex;
             }
+            if (item.textbookRef) qObj.textbookRef = sanitizeGspText(item.textbookRef);
+            if (item.formula) qObj.formula = sanitizeGspText(item.formula);
+            if (Array.isArray(item.steps) && item.steps.length > 0) {
+              qObj.steps = item.steps.map(s => sanitizeGspText(s)).filter(Boolean);
+            }
+            if (item.finalAnswer) qObj.finalAnswer = sanitizeGspText(item.finalAnswer);
             cleanedQuestions.push(qObj);
           });
 
@@ -4523,11 +4484,13 @@
           }
 
           const slug = file.name.replace(/\.json$/i, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 42).toLowerCase();
-          const newId = `bulk-${slug || ('t' + i)}-${nowMs.toString(36)}-${i}`;
+          const targetId = (existingTest && allowOverwrite)
+            ? existingTest.id
+            : `bulk-${slug || ('t' + i)}-${nowMs.toString(36)}-${i}`;
 
           let questionsUrl = null;
           for (let attempt = 0; attempt < 2 && !questionsUrl; attempt++) {
-            questionsUrl = await uploadTestQuestionsToSupabase({ id: newId, questions: cleanedQuestions });
+            questionsUrl = await uploadTestQuestionsToSupabase({ id: targetId, questions: cleanedQuestions });
           }
           if (!questionsUrl) {
             failed += 1;
@@ -4535,45 +4498,73 @@
             continue;
           }
 
-          // Store lightweight metadata only (questions served from gsp-tests CDN & cached in IndexedDB)
+          // Cache-bust URL on overwrite so students immediately fetch upgraded explanations
+          const versionedQuestionsUrl = (existingTest && allowOverwrite)
+            ? `${questionsUrl.split('?')[0]}?v=${nowMs}`
+            : questionsUrl;
           const description = sanitizeGspText((isObj && data.description) ? data.description : '');
-          const newTest = {
-            id: newId,
-            title,
-            description,
-            category,
-            stream,
-            subType,
-            subject,
-            price,
-            discountPct,
-            unlockCode,
-            durationSeconds,
-            negativeMark,
-            isDailyQuick: false,
-            dailyDate: '',
-            allowWhatsappUnlock: false,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-            unlocked: price === 0,
-            questionCount: cleanedQuestions.length,
-            questionsUrl,
-            questions: []
-          };
 
-          state.customTests.push(newTest);
-          tests.push(newTest);
-          existingTitles.add(titleKey);
-          uploaded += 1;
-          const bucketLabel = `${category} · ${subType || subject}`;
-          subjectTotals[bucketLabel] = (subjectTotals[bucketLabel] || 0) + 1;
+          if (existingTest && allowOverwrite) {
+            const patchFields = {
+              description: description || existingTest.description || '',
+              subject,
+              stream,
+              durationSeconds,
+              negativeMark,
+              updatedAt: nowIso,
+              questionCount: cleanedQuestions.length,
+              questionsUrl: versionedQuestionsUrl,
+              questions: []
+            };
+            Object.assign(existingTest, patchFields);
+            if (Array.isArray(state.customTests)) {
+              const cIdx = state.customTests.findIndex(ct => ct && ct.id === existingTest.id);
+              if (cIdx >= 0) Object.assign(state.customTests[cIdx], patchFields);
+            }
+            overwritten += 1;
+            appendLog(`OVERWRITE ${file.name}: Updated "${title}" (${cleanedQuestions.length} MCQs)`, 'overwrite');
+            const bucketLabel = `${category} · ${subType || subject}`;
+            subjectTotals[bucketLabel] = (subjectTotals[bucketLabel] || 0) + 1;
+          } else {
+            // Store lightweight metadata only (questions served from gsp-tests CDN & cached in IndexedDB)
+            const newTest = {
+              id: targetId,
+              title,
+              description,
+              category,
+              stream,
+              subType,
+              subject,
+              price,
+              discountPct,
+              unlockCode,
+              durationSeconds,
+              negativeMark,
+              isDailyQuick: false,
+              dailyDate: '',
+              allowWhatsappUnlock: false,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+              unlocked: price === 0,
+              questionCount: cleanedQuestions.length,
+              questionsUrl: versionedQuestionsUrl,
+              questions: []
+            };
+
+            state.customTests.push(newTest);
+            tests.push(newTest);
+            existingTestsMap.set(titleKey, newTest);
+            uploaded += 1;
+            const bucketLabel = `${category} · ${subType || subject}`;
+            subjectTotals[bucketLabel] = (subjectTotals[bucketLabel] || 0) + 1;
+          }
         } catch (err) {
           failed += 1;
           appendLog(`FAIL ${file.name}: ${err && err.message ? err.message : 'Invalid JSON'}`, 'err');
         }
       }
 
-      if (uploaded > 0) {
+      if (uploaded > 0 || overwritten > 0) {
         if (typeof _localSaveProgress === 'function') _localSaveProgress();
         if (typeof saveProgress === 'function') saveProgress(false);
         if (typeof syncCatalogToCloud === 'function') {
@@ -4581,12 +4572,12 @@
         }
       }
 
-      updateHud(total, `Done! Uploaded ${uploaded}, skipped ${skipped} duplicate(s), failed ${failed}.`);
+      updateHud(total, `Done! Uploaded ${uploaded}, updated ${overwritten}, skipped ${skipped} duplicate(s), failed ${failed}.`);
       if (dismissBtn) dismissBtn.classList.remove('hidden');
       if (typeof showToast === 'function') {
-        showToast(`Bulk upload complete: ${uploaded} uploaded, ${skipped} skipped, ${failed} failed.`);
+        showToast(`Bulk upload complete: ${uploaded} uploaded, ${overwritten} updated, ${skipped} skipped, ${failed} failed.`);
       }
-      if (uploaded > 0) {
+      if (uploaded > 0 || overwritten > 0) {
         render();
         // Re-show completed panel after render()
         const p2 = document.getElementById('gsp-bulk-upload-panel');
@@ -4750,7 +4741,7 @@
       const subType = category === 'GPAT'
         ? (state.draftMeta.subType || 'GPAT Main')
         : category === 'CET'
-          ? (CET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'PCM Main Entrance')
+          ? (CET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'CET Main')
           : category === 'JEE Main'
             ? (JEE_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'JEE Main')
             : category === 'NEET'
@@ -7244,7 +7235,7 @@
               <div class="md:col-span-7">
                 ${p.bio.trim()
                   ? `<p class="text-sm sm:text-[15px] leading-[1.85] text-neutral-200 font-light whitespace-pre-line">${escapeAttr(p.bio.trim())}</p>`
-                  : `<p class="text-sm sm:text-[15px] leading-[1.85] text-neutral-300 font-light">Built for GPAT, MHT CET, NEET, and JEE Main aspirants who deserve genuine, full-syllabus preparation without heavy coaching fees. Tests on Galati Se Professor start from just ₹9 (full-length main entrance mocks at ₹49) — designed to build real exam confidence, reduce the financial burden on families, and help talented students grow and succeed.</p>`}
+                  : `<p class="text-sm sm:text-[15px] leading-[1.85] text-neutral-300 font-light">Built for GPAT, MHT CET, and NEET aspirants who deserve genuine, full-syllabus preparation without heavy coaching fees. Every test on Galati Se Professor is priced at just ₹9 — designed to build real exam confidence, reduce the financial burden on families, and help talented students grow and succeed.</p>`}
               </div>
             </div>
 
@@ -7710,7 +7701,6 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <input id="reg-students-search" type="text" value="${escapeAttr(state.regStudentsSearch || '')}" placeholder="Search name, college, city..." class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400" />
-              <button type="button" data-action="fetch-new-students" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold transition">↻ Fetch New Students</button>
               <button type="button" data-action="export-students-csv" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0B192C] text-xs font-bold">Export CSV</button>
             </div>
           </div>
@@ -9422,6 +9412,10 @@ create policy "Allow public presence select"
               </button>
             </div>
           </div>
+          <label class="inline-flex items-center gap-2 mt-2 text-xs text-slate-700 cursor-pointer select-none">
+            <input id="gsp-bulk-overwrite-checkbox" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span><strong>Overwrite existing duplicate tests</strong> (updates questions &amp; explanations in place; keeps test ID &amp; student results)</span>
+          </label>
         </div>
 
         <div id="gsp-bulk-upload-panel" class="hidden rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 sm:p-5 mb-6 shadow-sm">
@@ -9494,11 +9488,11 @@ create policy "Allow public presence select"
             </select>
             ${state.draftMeta.category === 'GPAT' ? `
               <select id="draft-gpat-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
-                ${[...GPAT_SUBTYPES, 'Quick Test'].map(gs => `<option value="${gs}" ${(state.draftMeta.subType || 'GPAT Main Entrance') === gs ? 'selected' : ''}>GPAT Type: ${gs}</option>`).join('')}
+                ${GPAT_SUBTYPES.map(gs => `<option value="${gs}" ${(state.draftMeta.subType || 'GPAT Main') === gs ? 'selected' : ''}>GPAT Type: ${gs}</option>`).join('')}
               </select>
             ` : state.draftMeta.category === 'CET' ? `
               <select id="draft-cet-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
-                ${CET_SUBTYPES.map(cs => `<option value="${cs}" ${(CET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'PCM Main Entrance') === cs ? 'selected' : ''}>CET Section: ${cs}</option>`).join('')}
+                ${CET_SUBTYPES.map(cs => `<option value="${cs}" ${(CET_SUBTYPES.includes(state.draftMeta.subType) ? state.draftMeta.subType : 'CET Main') === cs ? 'selected' : ''}>CET Section: ${cs}</option>`).join('')}
               </select>
             ` : state.draftMeta.category === 'JEE Main' ? `
               <select id="draft-jee-sub" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
@@ -9754,7 +9748,7 @@ create policy "Allow public presence select"
               <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mr-0.5">${g.group}</span>
               ${g.items.map(t => `
                 <button data-action="tab" data-tab="${t.id}" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${state.dashboardTab === t.id ? 'bg-[#0B192C] text-amber-300 shadow-sm' : 'bg-white text-slate-600 hover:bg-amber-50 border border-slate-200'}">
-                  ${t.label}${t.id === 'quick' ? '<span class="gsp-live-dot" title="Live Daily Quick Test"></span>' : ''}
+                  ${t.label}
                 </button>
               `).join('')}
             </div>
@@ -9808,51 +9802,18 @@ create policy "Allow public presence select"
         return;
       }
 
-      // Teacher-Only Quiz Mode Switch & Bulk Main Entrance Pricing
-      const _bpNeetMainCnt = tests.filter(t => t && !t.isDailyQuick && t.category === 'NEET' && getNeetSubType(t) === 'NEET Main').length;
-      const _bpJeeMainCnt = tests.filter(t => t && !t.isDailyQuick && t.category === 'JEE Main' && getJeeSubType(t) === 'JEE Main').length;
-      const _bpCetPcmCnt = tests.filter(t => t && !t.isDailyQuick && t.category === 'CET' && getCetSubType(t) === 'PCM Main Entrance').length;
-      const _bpCetPcbCnt = tests.filter(t => t && !t.isDailyQuick && t.category === 'CET' && getCetSubType(t) === 'PCB Main Entrance').length;
-      const _bpGpatMainCnt = tests.filter(t => t && !t.isDailyQuick && t.category === 'GPAT' && getGpatSubType(t) === 'GPAT Main Entrance').length;
-      const _bpAllMainCnt = _bpNeetMainCnt + _bpJeeMainCnt + _bpCetPcmCnt + _bpCetPcbCnt + _bpGpatMainCnt;
+      // Teacher-Only Quiz Mode Switch
       const modeSwitchHtml = state.isTeacherMode ? `
-        <div class="space-y-3 mb-5">
-          <div class="bg-white rounded-2xl border border-amber-200 p-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p class="text-xs font-bold uppercase tracking-wide text-amber-800">Teacher Control · Quiz Mode</p>
-              <p class="text-xs text-slate-600">${state.quizMode === 'negative' ? 'Negative marking active' : 'Normal quiz active (no negative marks)'}</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button data-action="run-cloud-diag" class="px-3 py-1.5 rounded-lg bg-[#0B192C] text-amber-300 text-xs font-semibold">Test Supabase</button>
-              <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
-                <button data-action="mode" data-mode="normal" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${state.quizMode === 'normal' ? 'bg-emerald-600 text-white' : 'text-slate-600'}">Normal Quiz</button>
-                <button data-action="mode" data-mode="negative" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${state.quizMode === 'negative' ? 'bg-rose-600 text-white' : 'text-slate-600'}">Negative Marking</button>
-              </div>
-            </div>
+        <div class="bg-white rounded-2xl border border-amber-200 p-3.5 mb-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-wide text-amber-800">Teacher Control · Quiz Mode</p>
+            <p class="text-xs text-slate-600">${state.quizMode === 'negative' ? 'Negative marking active' : 'Normal quiz active (no negative marks)'}</p>
           </div>
-          <div class="bg-gradient-to-r from-indigo-50 via-white to-amber-50 rounded-2xl border border-indigo-200 p-3.5 shadow-xs flex flex-wrap items-end justify-between gap-3">
-            <div class="min-w-[200px]">
-              <p class="text-xs font-bold uppercase tracking-wide text-indigo-900">Bulk Price &amp; Discount · Main Entrance Tests</p>
-              <p class="text-[11px] text-slate-600">Updates all matching tests in one click. Preserves test IDs so existing buyers stay Unlocked Forever.</p>
-            </div>
-            <div class="flex flex-wrap items-end gap-2">
-              <label class="text-[10px] font-bold uppercase text-slate-500 flex flex-col gap-0.5">Scope
-                <select id="bulk-price-scope" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800">
-                  <option value="ALL_MAIN">All Main Entrance (${_bpAllMainCnt})</option>
-                  <option value="NEET_MAIN">NEET Main (${_bpNeetMainCnt})</option>
-                  <option value="JEE_MAIN">JEE Main (${_bpJeeMainCnt})</option>
-                  <option value="CET_PCM_MAIN">MHT-CET PCM Main (${_bpCetPcmCnt})</option>
-                  <option value="CET_PCB_MAIN">MHT-CET PCB Main (${_bpCetPcbCnt})</option>
-                  <option value="GPAT_MAIN">GPAT Main (${_bpGpatMainCnt})</option>
-                </select>
-              </label>
-              <label class="text-[10px] font-bold uppercase text-slate-500 flex flex-col gap-0.5">New Price ₹
-                <input id="bulk-price-input" type="number" min="0" step="1" placeholder="e.g. 49" class="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900" />
-              </label>
-              <label class="text-[10px] font-bold uppercase text-slate-500 flex flex-col gap-0.5">Discount %
-                <input id="bulk-discount-input" type="number" min="0" max="90" step="1" placeholder="0–90" class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900" />
-              </label>
-              <button type="button" data-action="apply-bulk-price" class="px-3.5 py-1.5 rounded-lg bg-[#0B192C] hover:bg-[#13294B] text-amber-300 text-xs font-bold shadow-xs transition">Apply &amp; Sync</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button data-action="run-cloud-diag" class="px-3 py-1.5 rounded-lg bg-[#0B192C] text-amber-300 text-xs font-semibold">Test Supabase</button>
+            <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+              <button data-action="mode" data-mode="normal" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${state.quizMode === 'normal' ? 'bg-emerald-600 text-white' : 'text-slate-600'}">Normal Quiz</button>
+              <button data-action="mode" data-mode="negative" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${state.quizMode === 'negative' ? 'bg-rose-600 text-white' : 'text-slate-600'}">Negative Marking</button>
             </div>
           </div>
         </div>
@@ -9889,77 +9850,40 @@ create policy "Allow public presence select"
              `).join('')}
            </div>`
         : state.categoryFilter === 'GPAT'
-          ? (() => {
-              const activeGpat = GPAT_SUBTYPES.includes(state.gpatSubFilter) ? state.gpatSubFilter : 'GPAT Main Entrance';
-              const gpatAll = tests.filter(t => t && (t.category || '') === 'GPAT' && !t.isDailyQuick);
-              const tabsMarkup = GPAT_SUBTYPES.map(gs => {
-                const cnt = gpatAll.filter(t => getGpatSubType(t) === gs).length;
-                return `<button data-action="gpat-sub-filter" data-subtype="${escapeAttr(gs)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${activeGpat === gs ? 'bg-[#0B192C] text-amber-300 shadow-sm ring-1 ring-amber-400/60' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-                  ${escapeAttr(gs)} <span class="opacity-75">(${cnt})</span>
-                </button>`;
-              }).join('');
-              const uploadBox = `
-                <div class="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-                  <div class="min-w-0">
-                    <div class="text-xs font-bold text-emerald-950">Upload Tests to: <span class="text-emerald-700">${escapeAttr(activeGpat)}</span></div>
-                    <div class="text-[11px] text-emerald-800/90">Drop or pick a <code>.zip</code> or <code>.json</code> bundle (auto-assigns GPAT · ${escapeAttr(activeGpat)}).</div>
-                  </div>
-                  <label class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow-sm">
-                    Upload .zip / .json
-                    <input id="gpat-tab-zip-upload-input" data-subtype="${escapeAttr(activeGpat)}" type="file" accept=".zip,.json,application/zip,application/json" multiple class="hidden" />
-                  </label>
-                </div>
-                <div id="gsp-bulk-upload-panel" class="hidden rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 sm:p-5 mt-2.5 shadow-sm">
-                  <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                    <div>
-                      <h3 id="gsp-bulk-title" class="text-sm font-bold text-emerald-950">Bulk JSON Import</h3>
-                      <p id="gsp-bulk-status" class="text-xs text-emerald-800 mt-0.5">Ready.</p>
-                    </div>
-                    <button id="gsp-bulk-dismiss-btn" type="button" onclick="document.getElementById('gsp-bulk-upload-panel').classList.add('hidden')" class="hidden px-2.5 py-1 rounded-lg border border-emerald-300 bg-white text-emerald-900 text-xs font-semibold hover:bg-emerald-100">Dismiss</button>
-                  </div>
-                  <div class="w-full h-2.5 rounded-full bg-emerald-200 overflow-hidden mb-3">
-                    <div id="gsp-bulk-bar" class="h-full bg-emerald-600 transition-all duration-150" style="width:0%"></div>
-                  </div>
-                  <div id="gsp-bulk-counts" class="flex flex-wrap gap-2 text-[11px] font-semibold text-emerald-950 mb-2"></div>
-                  <div id="gsp-bulk-log" class="max-h-36 overflow-y-auto rounded-lg bg-white/90 border border-emerald-200 p-2 text-[11px] font-mono text-slate-700 space-y-0.5"></div>
-                </div>`;
-              return `<div class="mt-2 pt-2 border-t border-slate-200/70">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">GPAT Subjects:</span>
-                  ${tabsMarkup}
-                </div>
-                ${uploadBox}
-              </div>`;
-            })()
+          ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
+               <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">GPAT Mode:</span>
+               ${['All', ...GPAT_SUBTYPES].map(gs => `
+                 <button data-action="gpat-sub-filter" data-subtype="${escapeAttr(gs)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${state.gpatSubFilter === gs ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                   ${gs === 'All' ? 'All GPAT Tests' : gs === 'GPAT Main' ? 'GPAT Main (Full 100 Qs)' : 'Quick Test (Short)'}
+                 </button>
+               `).join('')}
+             </div>`
           : state.categoryFilter === 'CET'
             ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
                  <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">CET Section:</span>
-                 ${CET_SUBTYPES.map(cs => {
-                   const cnt = tests.filter(t => t && t.category === 'CET' && !t.isDailyQuick && getCetSubType(t) === cs).length;
-                   return `<button data-action="cet-sub-filter" data-subtype="${escapeAttr(cs)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition ${state.cetSubFilter === cs ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-                     ${cs} <span class="opacity-70 text-[11px]">(${cnt})</span>
-                   </button>`;
-                 }).join('')}
+                 ${CET_SUBTYPES.map(cs => `
+                   <button data-action="cet-sub-filter" data-subtype="${escapeAttr(cs)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${state.cetSubFilter === cs ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                     ${cs}
+                   </button>
+                 `).join('')}
                </div>`
             : state.categoryFilter === 'JEE Main'
               ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
                    <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">JEE Main:</span>
-                   ${JEE_SUBTYPES.map(js => {
-                     const cnt = tests.filter(t => t && t.category === 'JEE Main' && !t.isDailyQuick && getJeeSubType(t) === js).length;
-                     return `<button data-action="jee-sub-filter" data-subtype="${escapeAttr(js)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition ${state.jeeSubFilter === js ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-                       ${js} <span class="opacity-70 text-[11px]">(${cnt})</span>
-                     </button>`;
-                   }).join('')}
+                   ${JEE_SUBTYPES.map(js => `
+                     <button data-action="jee-sub-filter" data-subtype="${escapeAttr(js)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${state.jeeSubFilter === js ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                       ${js}
+                     </button>
+                   `).join('')}
                  </div>`
               : state.categoryFilter === 'NEET'
                 ? `<div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-200/70">
                      <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">NEET:</span>
-                     ${NEET_SUBTYPES.map(ns => {
-                       const cnt = tests.filter(t => t && t.category === 'NEET' && !t.isDailyQuick && getNeetSubType(t) === ns).length;
-                       return `<button data-action="neet-sub-filter" data-subtype="${escapeAttr(ns)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition ${state.neetSubFilter === ns ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
-                         ${ns} <span class="opacity-70 text-[11px]">(${cnt})</span>
-                       </button>`;
-                     }).join('')}
+                     ${NEET_SUBTYPES.map(ns => `
+                       <button data-action="neet-sub-filter" data-subtype="${escapeAttr(ns)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${state.neetSubFilter === ns ? 'bg-[#0B192C] text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                         ${ns}
+                       </button>
+                     `).join('')}
                    </div>`
                 : '';
 
@@ -10069,8 +9993,8 @@ create policy "Allow public presence select"
         const cat = t.category || 'Engineering';
         if (state.categoryFilter !== 'All' && cat !== state.categoryFilter) return false;
         if (state.categoryFilter === 'Engineering' && state.streamFilter !== 'All' && (t.stream || '') !== state.streamFilter) return false;
-        if (state.categoryFilter === 'GPAT' && getGpatSubType(t) !== (GPAT_SUBTYPES.includes(state.gpatSubFilter) ? state.gpatSubFilter : 'GPAT Main Entrance')) return false;
-        if (state.categoryFilter === 'CET' && getCetSubType(t) !== (CET_SUBTYPES.includes(state.cetSubFilter) ? state.cetSubFilter : 'PCM Main Entrance')) return false;
+        if (state.categoryFilter === 'GPAT' && state.gpatSubFilter !== 'All' && getGpatSubType(t) !== state.gpatSubFilter) return false;
+        if (state.categoryFilter === 'CET' && getCetSubType(t) !== (CET_SUBTYPES.includes(state.cetSubFilter) ? state.cetSubFilter : 'CET Main')) return false;
         if (state.categoryFilter === 'JEE Main' && getJeeSubType(t) !== (JEE_SUBTYPES.includes(state.jeeSubFilter) ? state.jeeSubFilter : 'JEE Main')) return false;
         if (state.categoryFilter === 'NEET' && getNeetSubType(t) !== (NEET_SUBTYPES.includes(state.neetSubFilter) ? state.neetSubFilter : 'NEET Main')) return false;
         if (searchQ) {
@@ -10203,6 +10127,9 @@ create policy "Allow public presence select"
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2 no-print-quiz">
           <div class="flex items-center gap-2 flex-wrap">
             <button type="button" data-action="back" class="px-3 py-1 rounded-full border text-xs font-semibold transition ${state.confirmExitQuiz ? 'bg-rose-600 border-rose-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'}">${state.confirmExitQuiz ? 'Tap again to Exit Test' : '← Back'}</button>
+            <span class="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-1 rounded-full">
+              Proctored Mode (${state.tabSwitchCount}/3 warnings)
+            </span>
           </div>
           <div class="flex items-center gap-2.5">
             <span class="text-xs font-semibold text-slate-500">Question ${state.currentQuestionIndex + 1} of ${total}</span>
@@ -10847,8 +10774,7 @@ create policy "Allow public presence select"
 
 
     function reconcileLiveRazorpayPaymentsIntoRecords(payments) {
-      if (!Array.isArray(payments)) return [];
-      const changedEmails = new Set();
+      if (!Array.isArray(payments)) return;
       payments.forEach(lp => {
         if (!lp || !lp.id) return;
         const st = String(lp.status || '').toLowerCase();
@@ -10860,13 +10786,7 @@ create policy "Allow public presence select"
         if (!rec) return;
         const amtInr = lp.amount ? Number((Number(lp.amount) / 100).toFixed(2)) : 0;
         const testId = String(notes.testId || notes.testTitle || lp.description || 'razorpay-payment').trim();
-        const rawNoteTitle = String(notes.testTitle || lp.description || '').trim().toLowerCase();
-        const cleanedNoteTitle = rawNoteTitle.replace(/^unlock\s*[:\-]\s*/i, '').trim();
-        const matchedTest = tests.find(t => {
-          const tid = String(t.id || '').trim();
-          const tt = String(t.title || '').trim().toLowerCase();
-          return (testId && tid === testId) || (tt && (tt === rawNoteTitle || tt === cleanedNoteTitle));
-        });
+        const matchedTest = tests.find(t => String(t.id) === testId || String(t.title || '').toLowerCase() === String(notes.testTitle || lp.description || '').toLowerCase());
         const resolvedTestId = matchedTest ? matchedTest.id : testId;
         const resolvedTitle = String(notes.testTitle || (matchedTest ? matchedTest.title : '') || lp.description || 'Razorpay Payment').trim();
         const isRefunded = st === 'refunded' || (Number(lp.amount_refunded) || 0) > 0;
@@ -10874,7 +10794,6 @@ create policy "Allow public presence select"
           ? ((Number(lp.amount_refunded) || 0) > 0 ? Number((Number(lp.amount_refunded) / 100).toFixed(2)) : amtInr)
           : 0;
         const isoAt = lp.created_at ? new Date(Number(lp.created_at) * 1000).toISOString() : new Date().toISOString();
-        const prevPayLen = Array.isArray(rec.paymentHistory) ? rec.paymentHistory.length : 0;
         const entry = {
           testId: resolvedTestId,
           testTitle: resolvedTitle,
@@ -10888,16 +10807,10 @@ create policy "Allow public presence select"
           unlockedAt: isoAt
         };
         rec.paymentHistory = mergeUniquePayments([entry], rec.paymentHistory);
-        if (rec.paymentHistory.length > prevPayLen) changedEmails.add(email);
-        if (matchedTest && !isRefunded) {
-          if (!Array.isArray(rec.unlockedTestIds)) rec.unlockedTestIds = [];
-          if (!rec.unlockedTestIds.includes(matchedTest.id)) {
-            rec.unlockedTestIds.push(matchedTest.id);
-            changedEmails.add(email);
-          }
+        if (matchedTest && !rec.unlockedTestIds.includes(matchedTest.id)) {
+          rec.unlockedTestIds.push(matchedTest.id);
         }
       });
-      return Array.from(changedEmails);
     }
 
     function getRazorpayFetchWindow() {
@@ -10936,23 +10849,8 @@ create policy "Allow public presence select"
           throw new Error(data.error || 'Add fetch_razorpay_payments support to teacher-action Edge Function.');
         }
         state.liveRazorpayPayments = data.payments;
-        const changedEmails = reconcileLiveRazorpayPaymentsIntoRecords(data.payments);
-        let syncedCount = 0;
-        if (changedEmails.length > 0) {
-          _localSaveProgress();
-          if (state.currentUser && changedEmails.includes(String(state.currentUser.email || '').trim().toLowerCase())) {
-            applyCurrentUserUnlocks();
-          }
-          for (const em of changedEmails) {
-            const syncRes = await syncStudentsToCloud(em);
-            if (syncRes && syncRes.ok) syncedCount += 1;
-          }
-        }
-        if (!silent) {
-          state.toastMessage = changedEmails.length > 0
-            ? `Loaded ${data.payments.length} Razorpay payment(s) & synced ${syncedCount}/${changedEmails.length} student account(s) to cloud!`
-            : `Loaded ${data.payments.length} live Razorpay payment(s) (${win.label})!`;
-        }
+        reconcileLiveRazorpayPaymentsIntoRecords(data.payments);
+        if (!silent) state.toastMessage = `Loaded ${data.payments.length} live Razorpay payment(s) (${win.label})!`;
         render();
       } catch (err) {
         if (!silent) {
@@ -11037,9 +10935,9 @@ create policy "Allow public presence select"
         if (state.dashboardTab === 'live') fetchLivePresence(true);
         render();
       }
-      if (action === 'cat-filter') { state.categoryFilter = btn.dataset.category; if (state.categoryFilter !== 'Engineering') state.streamFilter = 'All'; if (state.categoryFilter === 'GPAT' && !GPAT_SUBTYPES.includes(state.gpatSubFilter)) state.gpatSubFilter = 'GPAT Main Entrance'; render(); }
-      if (action === 'gpat-sub-filter') { state.gpatSubFilter = btn.dataset.subtype || 'GPAT Main Entrance'; render(); }
-      if (action === 'cet-sub-filter') { state.cetSubFilter = btn.dataset.subtype || 'PCM Main Entrance'; render(); }
+      if (action === 'cat-filter') { state.categoryFilter = btn.dataset.category; if (state.categoryFilter !== 'Engineering') state.streamFilter = 'All'; if (state.categoryFilter !== 'GPAT') state.gpatSubFilter = 'All'; render(); }
+      if (action === 'gpat-sub-filter') { state.gpatSubFilter = btn.dataset.subtype || 'All'; render(); }
+      if (action === 'cet-sub-filter') { state.cetSubFilter = btn.dataset.subtype || 'CET Main'; render(); }
       if (action === 'jee-sub-filter') { state.jeeSubFilter = btn.dataset.subtype || 'JEE Main'; render(); }
       if (action === 'neet-sub-filter') { state.neetSubFilter = btn.dataset.subtype || 'NEET Main'; render(); }
       if (action === 'rank-exam-filter') { state.rankingExamFilter = btn.dataset.exam || 'CET'; render(); }
@@ -11403,74 +11301,6 @@ create policy "Allow public presence select"
         render();
         return;
       }
-      if (action === 'fetch-new-students') {
-        const pin = state.teacherPinSession || '';
-        if (!pin) {
-          state.toastMessage = 'Unlock Teacher Mode with your PIN first.';
-          render();
-          return;
-        }
-        const origText = btn.textContent;
-        btn.disabled = true;
-        btn.textContent = 'Fetching...';
-        fetch(`${SUPABASE_URL}/functions/v1/teacher-action`, {
-          method: 'POST',
-          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'verify_pin', pin })
-        })
-          .then(r => r.json().then(j => ({ ok: r.ok, body: j })).catch(() => ({ ok: r.ok, body: {} })))
-          .then(res => {
-            if (!res.ok || !res.body || !res.body.authorized || !res.body.studentRecords) {
-              state.toastMessage = (res.body && res.body.error) ? `Fetch failed: ${res.body.error}` : 'Could not fetch new students. Check PIN & connection.';
-              btn.disabled = false;
-              btn.textContent = origText;
-              render();
-              return;
-            }
-            const beforeKeys = new Set(Object.keys(state.studentRecords || {}).filter(k => k !== 'records').map(k => k.toLowerCase()));
-            const incoming = res.body.studentRecords || {};
-            if (!state.studentRecords || typeof state.studentRecords !== 'object') state.studentRecords = {};
-            let added = 0;
-            let updated = 0;
-            Object.entries(incoming).forEach(([rawKey, rec]) => {
-              if (rawKey === 'records' || !rec || typeof rec !== 'object') return;
-              const k = String(rec.email || rawKey).trim().toLowerCase();
-              if (!k || !k.includes('@')) return;
-              const prev = state.studentRecords[k] || {};
-              const isNew = !beforeKeys.has(k);
-              if (isNew) added++;
-              else updated++;
-              state.studentRecords[k] = {
-                ...prev,
-                ...rec,
-                email: k,
-                name: rec.name || prev.name || '',
-                phone: rec.phone || prev.phone || '',
-                college: rec.college || prev.college || '',
-                university: rec.university || prev.university || '',
-                location: rec.location || prev.location || '',
-                interests: (Array.isArray(rec.interests) && rec.interests.length > 0) ? rec.interests : (Array.isArray(prev.interests) ? prev.interests : []),
-                photo: rec.photo || prev.photo || '',
-                unlockedTestIds: Array.from(new Set([...(Array.isArray(prev.unlockedTestIds) ? prev.unlockedTestIds : []), ...(Array.isArray(rec.unlockedTestIds) ? rec.unlockedTestIds : [])])),
-                bestScores: { ...(prev.bestScores || {}), ...(rec.bestScores || {}) },
-                attempts: (Array.isArray(rec.attempts) ? rec.attempts.length : 0) >= (Array.isArray(prev.attempts) ? prev.attempts.length : 0) ? (rec.attempts || []) : (prev.attempts || []),
-                paymentHistory: (Array.isArray(rec.paymentHistory) ? rec.paymentHistory.length : 0) >= (Array.isArray(prev.paymentHistory) ? prev.paymentHistory.length : 0) ? (rec.paymentHistory || []) : (prev.paymentHistory || []),
-                activityLog: (Array.isArray(rec.activityLog) ? rec.activityLog.length : 0) >= (Array.isArray(prev.activityLog) ? prev.activityLog.length : 0) ? (rec.activityLog || []) : (prev.activityLog || []),
-              };
-            });
-            try { if (typeof _localSaveProgress === 'function') _localSaveProgress(); } catch (e) {}
-            const total = Object.keys(state.studentRecords).filter(k => k !== 'records' && state.studentRecords[k] && typeof state.studentRecords[k] === 'object').length;
-            state.toastMessage = `Fetched ${total} students (${added} new, ${updated} refreshed).`;
-            render();
-          })
-          .catch(() => {
-            state.toastMessage = 'Network error while fetching new students.';
-            btn.disabled = false;
-            btn.textContent = origText;
-            render();
-          });
-        return;
-      }
       if (action === 'export-students-csv') {
         const rows = Object.values(state.studentRecords || {}).filter(r => r && typeof r === 'object');
         const headers = ['Name','Email','Phone','College','University','Location','Exams','Tests_Purchased','Tests_Attempted','Total_Paid_INR'];
@@ -11619,80 +11449,6 @@ create policy "Allow public presence select"
         render();
       }
       if (action === 'run-cloud-diag') { runCloudDiagnostic(); }
-      if (action === 'apply-bulk-price') {
-        const scopeEl = document.getElementById('bulk-price-scope');
-        const priceEl = document.getElementById('bulk-price-input');
-        const discEl = document.getElementById('bulk-discount-input');
-        const scope = scopeEl ? String(scopeEl.value || 'ALL_MAIN') : 'ALL_MAIN';
-        const rawPrice = priceEl ? String(priceEl.value || '').trim() : '';
-        const rawDisc = discEl ? String(discEl.value || '').trim() : '';
-        if (rawPrice === '' && rawDisc === '') {
-          state.toastMessage = 'Enter a New Price (₹) and/or Discount (%) before clicking Apply.';
-          render();
-          return;
-        }
-        const updatePrice = rawPrice !== '';
-        const updateDisc = rawDisc !== '';
-        const newPrice = updatePrice ? Math.max(0, Math.round(Number(rawPrice))) : null;
-        const newDisc = updateDisc ? Math.min(90, Math.max(0, Math.round(Number(rawDisc)))) : null;
-        if ((updatePrice && !Number.isFinite(newPrice)) || (updateDisc && !Number.isFinite(newDisc))) {
-          state.toastMessage = 'Please enter valid numbers for Price and/or Discount.';
-          render();
-          return;
-        }
-        const matchesScope = (t) => {
-          if (!t || t.isDailyQuick) return false;
-          const isNeetMain = t.category === 'NEET' && getNeetSubType(t) === 'NEET Main';
-          const isJeeMain = t.category === 'JEE Main' && getJeeSubType(t) === 'JEE Main';
-          const isCetPcm = t.category === 'CET' && getCetSubType(t) === 'PCM Main Entrance';
-          const isCetPcb = t.category === 'CET' && getCetSubType(t) === 'PCB Main Entrance';
-          const isGpatMain = t.category === 'GPAT' && getGpatSubType(t) === 'GPAT Main Entrance';
-          if (scope === 'NEET_MAIN') return isNeetMain;
-          if (scope === 'JEE_MAIN') return isJeeMain;
-          if (scope === 'CET_PCM_MAIN') return isCetPcm;
-          if (scope === 'CET_PCB_MAIN') return isCetPcb;
-          if (scope === 'GPAT_MAIN') return isGpatMain;
-          return isNeetMain || isJeeMain || isCetPcm || isCetPcb || isGpatMain;
-        };
-        const nowIso = new Date().toISOString();
-        let updatedCount = 0;
-        tests.forEach((t, idx) => {
-          if (!matchesScope(t)) return;
-          const nextPrice = updatePrice ? newPrice : t.price;
-          const nextDisc = updateDisc ? newDisc : (Number(t.discountPct) || 0);
-          const updated = {
-            ...t,
-            price: nextPrice,
-            discountPct: nextDisc,
-            updatedAt: nowIso,
-            unlocked: nextPrice === 0 ? true : t.unlocked
-          };
-          tests[idx] = updated;
-          const cIdx = state.customTests.findIndex(ct => ct && ct.id === updated.id);
-          if (cIdx !== -1) state.customTests[cIdx] = updated;
-          else state.testEdits[updated.id] = updated;
-          updatedCount += 1;
-        });
-        if (updatedCount === 0) {
-          state.toastMessage = 'No matching main entrance tests found for that scope.';
-          render();
-          return;
-        }
-        applyCurrentUserUnlocks();
-        _localSaveProgress();
-        btn.disabled = true;
-        btn.textContent = 'Syncing...';
-        syncCatalogToCloud().then(() => {
-          const parts = [];
-          if (updatePrice) parts.push(`₹${newPrice}`);
-          if (updateDisc) parts.push(`${newDisc}% OFF`);
-          state.toastMessage = `Updated ${updatedCount} test(s) → ${parts.join(' · ')} & synced to cloud!`;
-          render();
-        }).catch(() => {
-          state.toastMessage = `Updated ${updatedCount} test(s) locally (cloud sync failed — retry when online).`;
-          render();
-        });
-      }
       if (action === 'fetch-razorpay-payments') { fetchLiveRazorpayPayments(); }
       if (action === 'export-student-records') {
         if (typeof XLSX === 'undefined') {
@@ -11830,12 +11586,6 @@ create policy "Allow public presence select"
         const picked = Array.from(e.target.files);
         e.target.value = '';
         handleBulkJsonUpload(picked);
-      }
-      if (e.target && e.target.id === 'gpat-tab-zip-upload-input' && e.target.files && e.target.files.length > 0) {
-        const picked = Array.from(e.target.files);
-        const tabSub = e.target.dataset.subtype || (GPAT_SUBTYPES.includes(state.gpatSubFilter) ? state.gpatSubFilter : 'GPAT Main Entrance');
-        e.target.value = '';
-        handleBulkJsonUpload(picked, { category: 'GPAT', subType: tabSub, subject: tabSub });
       }
       if (e.target && e.target.id === 'lec-photos-input' && e.target.files.length > 0) {
         state.tempLecturePhotos = [];
@@ -12138,7 +11888,7 @@ create policy "Allow public presence select"
         return 'Your current question, answers, and timer are saved every second. You can also tap "↻ Refresh" in the header anytime without restarting your test.';
       }
       if (q.includes('tab') || q.includes('screenshot') || q.includes('warning') || q.includes('proctor')) {
-        return 'Tests run in relaxed practice mode—switching tabs or apps will not trigger warnings or auto-submit your test.';
+        return 'During an active test, switching tabs or taking screenshots is blocked. You get 3 warnings—on the 3rd warning, the test auto-submits.';
       }
       if (q.includes('rank') || q.includes('tie') || q.includes('leader') || q.includes('speed')) {
         return 'Rankings use the GPAT 500-mark scale (averaged across your tests + Challenge Loot). Ties break by fastest average time to choose the correct option!';
@@ -12633,603 +12383,5 @@ create policy "Allow public presence select"
       }
     }, 10000);
 </script>
-
-<!-- GSP: QR_SCANS_WIDGET -->
-<script>
-  (function gspTeacherQrScansWidget() {
-    window._gspQrStats = { loading: false, error: '', total: 0, today: 0, mobile: 0, desktop: 0, bySrc: {} };
-
-    async function fetchQrScanStats() {
-      if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') return;
-      window._gspQrStats.loading = true;
-      window._gspQrStats.error = '';
-      updateCard();
-      try {
-        const res = await fetch(SUPABASE_URL + '/rest/v1/live_presence?session_id=like.qr_*&select=session_id,exam_interest,device_type,last_seen&order=last_seen.desc&limit=2000', {
-          headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY }
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const rows = await res.json();
-        const todayStr = new Date().toISOString().slice(0, 10);
-        let today = 0, mobile = 0, desktop = 0;
-        const bySrc = {};
-        (Array.isArray(rows) ? rows : []).forEach(r => {
-          const src = (r.exam_interest || String(r.session_id || '').split('_')[1] || 'qr_poster').toLowerCase();
-          bySrc[src] = (bySrc[src] || 0) + 1;
-          if (String(r.last_seen || '').slice(0, 10) === todayStr) today++;
-          if (String(r.device_type || '').toLowerCase() === 'mobile') mobile++; else desktop++;
-        });
-        window._gspQrStats = { loading: false, error: '', total: Array.isArray(rows) ? rows.length : 0, today, mobile, desktop, bySrc };
-      } catch (e) {
-        window._gspQrStats.loading = false;
-        window._gspQrStats.error = e && e.message ? e.message : 'Unable to load';
-      }
-      updateCard();
-    }
-
-    function ensureCard() {
-      const existing = document.getElementById('gsp-qr-scans-card');
-      if (existing) return existing;
-      // Place cleanly right below the Teacher Control · Quiz Mode card
-      const markers = Array.from(document.querySelectorAll('p')).filter(el => /Teacher Control\s*·\s*Quiz Mode/i.test(el.textContent || ''));
-      if (!markers.length) return null;
-      const hostCard = markers[0].closest('div.rounded-2xl') || markers[0].parentElement;
-      if (!hostCard || !hostCard.parentNode) return null;
-      const card = document.createElement('div');
-      card.id = 'gsp-qr-scans-card';
-      card.className = 'bg-white rounded-2xl border border-indigo-200 p-3.5 shadow-xs mt-3';
-      hostCard.parentNode.insertBefore(card, hostCard.nextSibling);
-      return card;
-    }
-
-    function updateCard() {
-      const card = ensureCard();
-      if (!card) return;
-      const s = window._gspQrStats;
-      const entries = Object.entries(s.bySrc || {}).sort((a, b) => b[1] - a[1]);
-      const badges = entries.length
-        ? entries.map(([k, v]) => '<span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-semibold">' + k + ': ' + v + '</span>').join(' ')
-        : '<span class="text-xs text-slate-500">No QR scans logged yet. Visits via ?src=qr_poster will appear here automatically.</span>';
-      card.innerHTML =
-        '<div class="flex flex-wrap items-center justify-between gap-2 mb-2">' +
-          '<div>' +
-            '<p class="text-xs font-bold uppercase tracking-wide text-indigo-800">QR Poster &amp; Campaign Scans</p>' +
-            '<p class="text-xs text-slate-600">Total: <strong>' + s.total + '</strong> &middot; Today: <strong>' + s.today + '</strong> &middot; Mobile: <strong>' + s.mobile + '</strong> &middot; Desktop: <strong>' + s.desktop + '</strong></p>' +
-          '</div>' +
-          '<button id="gsp-qr-refresh-btn" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">' + (s.loading ? 'Refreshing...' : 'Refresh Scans') + '</button>' +
-        '</div>' +
-        (s.error ? '<p class="text-xs text-rose-600">Error: ' + s.error + '</p>' : '<div class="flex flex-wrap gap-1.5">' + badges + '</div>');
-      const btn = document.getElementById('gsp-qr-refresh-btn');
-      if (btn) btn.onclick = fetchQrScanStats;
-    }
-
-    // Inject card whenever Teacher Control renders, and auto-fetch once
-    let fetchedOnce = false;
-    setInterval(() => {
-      const card = ensureCard();
-      if (card && !fetchedOnce) {
-        fetchedOnce = true;
-        fetchQrScanStats();
-      } else if (card && !card.innerHTML.trim()) {
-        updateCard();
-      }
-    }, 1500);
-  })();
-</script>
-
-
-<!-- GSP: BULLETPROOF_QUIZ_RESUME -->
-<script>
-  (function gspBulletproofQuizResume() {
-    let _resumeInFlight = false;
-
-    function _currentUserEmailSafe() {
-      try {
-        const u = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
-        return (u && u.email) ? String(u.email).trim().toLowerCase() : '';
-      } catch (e) {
-        return '';
-      }
-    }
-
-    function _saveEnhancedSession() {
-      try {
-        if (typeof state === 'undefined' || state.screen !== 'quiz' || !state.activeTestId) return;
-        if (typeof ACTIVE_QUIZ_KEY === 'undefined') return;
-        const test = (typeof getActiveTest === 'function') ? getActiveTest() : null;
-        const serialized = JSON.stringify({
-          testId: state.activeTestId,
-          testTitle: test ? String(test.title || '') : '',
-          questionsUrl: test && test.questionsUrl ? String(test.questionsUrl) : '',
-          userEmail: _currentUserEmailSafe(),
-          currentQuestionIndex: state.currentQuestionIndex || 0,
-          selectedOptionIndex: typeof state.selectedOptionIndex === 'number' ? state.selectedOptionIndex : null,
-          answers: Array.isArray(state.answers) ? state.answers : [],
-          questionTimesMs: Array.isArray(state.questionTimesMs) ? state.questionTimesMs : [],
-          tabSwitchCount: Number(state.tabSwitchCount) || 0,
-          timeLeft: Math.max(1, Number(state.timeLeft) || (test ? Number(test.durationSeconds) || 3600 : 3600)),
-          activePenaltyUsed: typeof state.activePenaltyUsed === 'number' ? state.activePenaltyUsed : 0,
-          updatedAt: Date.now()
-        });
-        try {
-          localStorage.setItem(ACTIVE_QUIZ_KEY, serialized);
-        } catch (err) {
-          if (typeof _pruneTempLocalStorageKeys === 'function') _pruneTempLocalStorageKeys();
-          try { localStorage.setItem(ACTIVE_QUIZ_KEY, serialized); } catch (_) {}
-        }
-      } catch (e) {}
-    }
-
-    // Wrap saveActiveQuizSession so every save includes userEmail + questionsUrl + metadata
-    if (typeof window.saveActiveQuizSession === 'function') {
-      const _origSave = window.saveActiveQuizSession;
-      window.saveActiveQuizSession = function() {
-        try { _origSave.apply(this, arguments); } catch (e) {}
-        _saveEnhancedSession();
-      };
-    }
-
-    // Force-save immediately on tab close, refresh, app background, or offline drop
-    ['beforeunload', 'pagehide', 'offline'].forEach(evt => {
-      window.addEventListener(evt, _saveEnhancedSession);
-    });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') {
-        _saveEnhancedSession();
-      } else if (typeof state !== 'undefined' && state.screen === 'quiz') {
-        if (state.timerId === null && typeof startTimer === 'function' && state.timeLeft > 0) {
-          startTimer();
-        }
-      }
-    });
-
-    async function tryAutoResumeActiveQuiz() {
-      if (_resumeInFlight) return false;
-      try {
-        if (typeof state === 'undefined' || typeof ACTIVE_QUIZ_KEY === 'undefined') return false;
-        // Already actively inside the quiz screen
-        if (state.screen === 'quiz' && state.activeTestId) {
-          if (state.timerId === null && typeof startTimer === 'function' && state.timeLeft > 0) {
-            startTimer();
-          }
-          return true;
-        }
-        const raw = localStorage.getItem(ACTIVE_QUIZ_KEY);
-        if (!raw) return false;
-        const sess = JSON.parse(raw);
-        if (!sess || !sess.testId || sess.testId === '__wrong_practice__') return false;
-
-        // Avoid restoring a different signed-in student's session on a shared device
-        const curEmail = _currentUserEmailSafe();
-        if (sess.userEmail && curEmail && sess.userEmail !== curEmail) return false;
-
-        if (typeof tests === 'undefined' || !Array.isArray(tests)) return false;
-        const test = tests.find(t => t && t.id === sess.testId);
-        if (!test) return false; // Wait until IndexedDB/Supabase finishes loading tests
-
-        _resumeInFlight = true;
-        // Lazy-load questions from gsp-tests bucket if missing after refresh
-        if ((!Array.isArray(test.questions) || test.questions.length === 0) && (test.questionsUrl || sess.questionsUrl)) {
-          if (!test.questionsUrl && sess.questionsUrl) test.questionsUrl = sess.questionsUrl;
-          if (typeof showToast === 'function') showToast('Resuming your test...');
-          if (typeof ensureTestQuestionsLoaded === 'function') {
-            const ok = await ensureTestQuestionsLoaded(test);
-            if (!ok || !Array.isArray(test.questions) || test.questions.length === 0) {
-              _resumeInFlight = false;
-              return false;
-            }
-          }
-        }
-        if (!Array.isArray(test.questions) || test.questions.length === 0) {
-          _resumeInFlight = false;
-          return false;
-        }
-
-        const safeIdx = Math.max(0, Math.min(test.questions.length - 1, Number(sess.currentQuestionIndex) || 0));
-        window.scrollTo(0, 0);
-        state.screen = 'quiz';
-        state.activeTestId = sess.testId;
-        state.currentQuestionIndex = safeIdx;
-        state.answers = Array.isArray(sess.answers) ? sess.answers : [];
-        state.selectedOptionIndex = (typeof state.answers[safeIdx] === 'number')
-          ? state.answers[safeIdx]
-          : (typeof sess.selectedOptionIndex === 'number' ? sess.selectedOptionIndex : null);
-        state.questionTimesMs = Array.isArray(sess.questionTimesMs) ? sess.questionTimesMs : [];
-        state.tabSwitchCount = Number(sess.tabSwitchCount) || 0;
-        state.questionStartTime = Date.now();
-        state.timeLeft = Math.max(1, Number(sess.timeLeft) || Number(test.durationSeconds) || 3600);
-        state.activePenaltyUsed = (typeof sess.activePenaltyUsed === 'number')
-          ? sess.activePenaltyUsed
-          : (typeof getEffectiveNegativeMark === 'function' ? getEffectiveNegativeMark(test) : 0);
-        state.timedOut = false;
-        state.confirmExitQuiz = false;
-        state.toastMessage = 'Resumed your test right where you left off!';
-
-        if (typeof render === 'function') render();
-        if (typeof startTimer === 'function') startTimer();
-        _resumeInFlight = false;
-        return true;
-      } catch (e) {
-        _resumeInFlight = false;
-        return false;
-      }
-    }
-
-    window.tryAutoResumeActiveQuiz = tryAutoResumeActiveQuiz;
-
-    // Retry auto-resume after IndexedDB hydration & Supabase catalog load complete
-    let attempts = 0;
-    const pollId = setInterval(async () => {
-      attempts += 1;
-      let hasSaved = false;
-      try { hasSaved = !!localStorage.getItem(ACTIVE_QUIZ_KEY); } catch (e) {}
-      if (!hasSaved) {
-        if (attempts >= 20) clearInterval(pollId);
-        return;
-      }
-      if (typeof state !== 'undefined' && state.screen === 'quiz') {
-        clearInterval(pollId);
-        return;
-      }
-      const resumed = await tryAutoResumeActiveQuiz();
-      if (resumed || attempts >= 40) {
-        clearInterval(pollId);
-      }
-    }, 350);
-
-    // Re-attempt automatically when internet connection comes back
-    window.addEventListener('online', () => {
-      tryAutoResumeActiveQuiz();
-    });
-
-    // Immediate first attempt once current script stack settles
-    setTimeout(tryAutoResumeActiveQuiz, 80);
-  })();
-</script>
-
-<!-- GSP: SINGLE_DEVICE_LOCK_AND_DISABLE_WA_STATUS -->
-
-<style id="gsp-disable-wa-status-css">
-  #wa-status-unlock-modal,
-  [data-action="wa-status-unlock"],
-  [data-action="open-wa-status-unlock"],
-  [data-action="unlock-wa-status"],
-  #wa-share-status-btn,
-  #snap-share-status-btn {
-    display: none !important;
-  }
-</style>
-
-<script>
-
-    // Safely disable WhatsApp Status Unlock feature everywhere (keeps all other functions intact)
-    try {
-      window.openWaStatusUnlockModal = function() {
-        if (typeof closeWaStatusUnlockModal === 'function') closeWaStatusUnlockModal();
-        if (typeof showToast === 'function') showToast('Please unlock this test directly using Razorpay.');
-        return false;
-      };
-      window._completeWhatsappStatusUnlock = function() { return false; };
-      window.refreshWaStatusPosterPreview = function() { return Promise.resolve(false); };
-      window.generateWhatsappStatusPoster = function() { return Promise.resolve(null); };
-      if (typeof _waUnlockTimer !== 'undefined' && _waUnlockTimer) {
-        clearInterval(_waUnlockTimer);
-        _waUnlockTimer = null;
-      }
-      const waModal = document.getElementById('wa-status-unlock-modal');
-      if (waModal) waModal.remove();
-    } catch (e) {}
-
-</script>
-
-<!-- GSP: MOBILE_BACK_BUTTON_HANDLER -->
-<script>
-  (function gspMobileBackButtonHandler() {
-    if (!window.history || typeof window.history.pushState !== 'function') return;
-
-    let _handlingPop = false;
-    let _lastKey = '';
-
-    function _currentNavKey() {
-      if (typeof state === 'undefined') return 'catalog:tests';
-      const scr = state.screen || 'catalog';
-      const tab = (scr === 'catalog') ? (state.dashboardTab || 'tests') : '';
-      return scr + ':' + tab;
-    }
-
-    function _syncHistoryForState() {
-      if (_handlingPop || typeof state === 'undefined') return;
-      const key = _currentNavKey();
-      if (key === _lastKey) return;
-      _lastKey = key;
-      try {
-        if (key === 'catalog:tests') {
-          window.history.replaceState({ gspKey: key, gspScreen: 'catalog', gspTab: 'tests' }, '');
-        } else {
-          window.history.pushState({ gspKey: key, gspScreen: state.screen, gspTab: state.dashboardTab || 'tests' }, '');
-        }
-      } catch (e) {}
-    }
-
-    // Seed initial anchor entry so Back inside the app stays on galatiseprofessor.in
-    try {
-      const initKey = _currentNavKey();
-      _lastKey = initKey;
-      window.history.replaceState({ gspKey: initKey, gspScreen: 'catalog', gspTab: 'tests', gspRoot: true }, '');
-    } catch (e) {}
-
-    // Push a history entry whenever render() transitions to a quiz, result, or non-home tab
-    if (typeof window.render === 'function') {
-      const _origRender = window.render;
-      window.render = function() {
-        const res = _origRender.apply(this, arguments);
-        _syncHistoryForState();
-        return res;
-      };
-    }
-
-    function _closeOpenModalIfAny() {
-      const modalIds = [
-        'signin-modal',
-        'payment-modal',
-        'legal-modal',
-        'teacher-modal',
-        'answer-sheet-modal',
-        'why-crack-modal',
-        'study-hub-modal'
-      ];
-      for (let i = 0; i < modalIds.length; i++) {
-        const el = document.getElementById(modalIds[i]);
-        if (el && !el.classList.contains('hidden') && el.offsetParent !== null) {
-          const closeBtn = el.querySelector('[data-action*="close"], button[aria-label="Close"], #legal-close-btn');
-          if (closeBtn) {
-            closeBtn.click();
-          } else {
-            el.classList.add('hidden');
-            el.classList.remove('flex');
-          }
-          return true;
-        }
-      }
-      return false;
-    }
-
-    window.addEventListener('popstate', () => {
-      if (typeof state === 'undefined') return;
-      _handlingPop = true;
-
-      try {
-        // 1. If a modal is open, close it first and stay on the current view
-        if (_closeOpenModalIfAny()) {
-          window.history.pushState({ gspKey: _currentNavKey(), gspScreen: state.screen, gspTab: state.dashboardTab || 'tests' }, '');
-          _handlingPop = false;
-          return;
-        }
-
-        // 2. If solving a test: two-tap Back protection using existing confirmExitQuiz state
-        if (state.screen === 'quiz') {
-          if (!state.confirmExitQuiz) {
-            state.confirmExitQuiz = true;
-            if (typeof showToast === 'function') showToast('Press Back again to exit this test');
-            // Re-push quiz state so an accidental swipe-back never exits the app
-            window.history.pushState({ gspKey: 'quiz:', gspScreen: 'quiz', gspTab: '' }, '');
-            _lastKey = 'quiz:';
-            if (typeof render === 'function') render();
-            setTimeout(() => {
-              if (state.confirmExitQuiz) {
-                state.confirmExitQuiz = false;
-                if (state.screen === 'quiz' && typeof render === 'function') render();
-              }
-            }, 3500);
-          } else {
-            state.confirmExitQuiz = false;
-            if (typeof goToCatalog === 'function') {
-              goToCatalog();
-            } else {
-              state.screen = 'catalog';
-              state.dashboardTab = 'tests';
-              if (typeof render === 'function') render();
-            }
-            _lastKey = 'catalog:tests';
-            window.history.replaceState({ gspKey: 'catalog:tests', gspScreen: 'catalog', gspTab: 'tests' }, '');
-          }
-          _handlingPop = false;
-          return;
-        }
-
-        // 3. If on result screen: go back to Dashboard (Tests tab)
-        if (state.screen === 'result') {
-          if (typeof goToCatalog === 'function') {
-            goToCatalog();
-          } else {
-            state.screen = 'catalog';
-            state.dashboardTab = 'tests';
-            if (typeof render === 'function') render();
-          }
-          _lastKey = 'catalog:tests';
-          window.history.replaceState({ gspKey: 'catalog:tests', gspScreen: 'catalog', gspTab: 'tests' }, '');
-          _handlingPop = false;
-          return;
-        }
-
-        // 4. If on another dashboard tab (Quick Tests, Rankings, Analytics, etc.): return to Tests tab
-        if (state.screen === 'catalog' && state.dashboardTab && state.dashboardTab !== 'tests') {
-          state.dashboardTab = 'tests';
-          _lastKey = 'catalog:tests';
-          if (typeof render === 'function') render();
-          window.history.replaceState({ gspKey: 'catalog:tests', gspScreen: 'catalog', gspTab: 'tests' }, '');
-          _handlingPop = false;
-          return;
-        }
-      } catch (e) {}
-
-      _handlingPop = false;
-    });
-  })();
-</script>
-
-
-<!-- GSP_EXAM_NEWS_PUBLISHER_V1 -->
-<script>
-(function () {
-  var DEFAULT_ALERTS = [
-    { tag: 'Official · Dec 30–31', title: 'JEE Main City Slip Out', detail: 'Session 1: 20–24 & 28 Jan 2027. Admit card: 13 Jan.' },
-    { tag: 'Board Exams', title: 'HSC Practicals: 20 Jan', detail: 'Theory papers: 8 Feb – 16 Mar 2027.' },
-    { tag: 'Two Attempts', title: 'MHT-CET 2027 Dates', detail: 'PCB 8–13 Apr · PCM 16–26 Apr (Attempt 2: May).' },
-    { tag: 'B.Pharm · Tentative', title: 'GPAT 2027 Awaited', detail: 'Expected March 2027 · Bulletin pending.' }
-  ];
-
-  function esc(s) {
-    return String(s || '').replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  function buildCard() {
-    var card = document.getElementById('gsp-news-publisher-card');
-    if (card) return card;
-    card = document.createElement('div');
-    card.id = 'gsp-news-publisher-card';
-    card.className = 'bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 mt-4 max-w-4xl mx-auto';
-    card.innerHTML =
-      '<div class="flex items-center justify-between gap-2 flex-wrap mb-3">' +
-        '<div>' +
-          '<span class="inline-block text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">SEO News Hub</span>' +
-          '<h3 class="text-sm sm:text-base font-bold text-slate-900 mt-1">Exam News &amp; Dates Publisher (news.html)</h3>' +
-          '<p class="text-xs text-slate-500">Updates live alert cards on <a href="./news.html" target="_blank" class="text-indigo-700 font-semibold underline">news.html</a> without re-uploading to GitHub.</p>' +
-        '</div>' +
-        '<a href="./news.html" target="_blank" class="text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 px-3 py-1.5 rounded-full">Open news.html ↗</a>' +
-      '</div>' +
-      '<div class="mb-3">' +
-        '<label class="block text-[11px] font-bold text-slate-600 mb-1">Last Updated Label</label>' +
-        '<input id="gsp-news-pub-updated" type="text" value="1 January 2027" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-amber-400" />' +
-      '</div>' +
-      '<div id="gsp-news-pub-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3"></div>' +
-      '<div class="flex items-center gap-2 flex-wrap">' +
-        '<button id="gsp-news-pub-save" type="button" class="text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 px-4 py-2 rounded-full shadow-xs transition">Save &amp; Publish to news.html</button>' +
-        '<button id="gsp-news-pub-copy" type="button" class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 px-3 py-2 rounded-full transition">Copy JSON</button>' +
-        '<span id="gsp-news-pub-status" class="text-xs text-slate-600"></span>' +
-      '</div>';
-
-    var anchor = document.getElementById('gsp-qr-scans-card');
-    if (anchor && anchor.parentNode) {
-      anchor.parentNode.insertBefore(card, anchor.nextSibling);
-    } else {
-      var app = document.getElementById('app') || document.body;
-      app.appendChild(card);
-    }
-    return card;
-  }
-
-  function renderFields(alerts, updatedLabel) {
-    var grid = document.getElementById('gsp-news-pub-grid');
-    var upd = document.getElementById('gsp-news-pub-updated');
-    if (!grid) return;
-    if (upd && updatedLabel) upd.value = updatedLabel;
-    grid.innerHTML = alerts.map(function (a, i) {
-      return '<div class="border border-slate-200 rounded-xl p-2.5 bg-slate-50/70 space-y-1.5">' +
-        '<div class="text-[10px] font-bold text-slate-500 uppercase">Alert Card ' + (i + 1) + '</div>' +
-        '<input data-idx="' + i + '" data-k="tag" type="text" value="' + esc(a.tag) + '" placeholder="Tag (e.g. Official)" class="w-full px-2.5 py-1 rounded-lg border border-slate-300 text-xs bg-white" />' +
-        '<input data-idx="' + i + '" data-k="title" type="text" value="' + esc(a.title) + '" placeholder="Headline" class="w-full px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-semibold bg-white" />' +
-        '<input data-idx="' + i + '" data-k="detail" type="text" value="' + esc(a.detail) + '" placeholder="Short detail" class="w-full px-2.5 py-1 rounded-lg border border-slate-300 text-xs bg-white" />' +
-      '</div>';
-    }).join('');
-  }
-
-  function collectPayload() {
-    var updEl = document.getElementById('gsp-news-pub-updated');
-    var alerts = [0, 1, 2, 3].map(function () { return { tag: '', title: '', detail: '' }; });
-    document.querySelectorAll('#gsp-news-pub-grid input[data-idx]').forEach(function (inp) {
-      var i = parseInt(inp.getAttribute('data-idx'), 10);
-      var k = inp.getAttribute('data-k');
-      if (alerts[i] && k) alerts[i][k] = inp.value.trim();
-    });
-    return { updatedLabel: updEl ? updEl.value.trim() : '', alerts: alerts };
-  }
-
-  function bindActions() {
-    var saveBtn = document.getElementById('gsp-news-pub-save');
-    var copyBtn = document.getElementById('gsp-news-pub-copy');
-    var status = document.getElementById('gsp-news-pub-status');
-    if (saveBtn && !saveBtn.dataset.bound) {
-      saveBtn.dataset.bound = '1';
-      saveBtn.addEventListener('click', function () {
-        var payload = collectPayload();
-        status.textContent = 'Publishing...';
-        status.className = 'text-xs text-slate-600';
-        var pin = (typeof state !== 'undefined' && state.teacherPinSession) ? state.teacherPinSession : '';
-        if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') {
-          status.textContent = 'Supabase config not found.';
-          status.className = 'text-xs text-rose-600 font-semibold';
-          return;
-        }
-        fetch(SUPABASE_URL + '/functions/v1/teacher-action', {
-          method: 'POST',
-          headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'save_exam_news', pin: pin, data: payload })
-        })
-          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j }; }); })
-          .then(function (res) {
-            if (res.ok && !res.body.error) {
-              status.textContent = 'Published live to news.html!';
-              status.className = 'text-xs text-emerald-700 font-semibold';
-            } else {
-              status.textContent = 'Add save_exam_news to teacher-action Edge Function (or click Copy JSON & paste into app_state id="exam_news").';
-              status.className = 'text-xs text-amber-700 font-semibold';
-            }
-          })
-          .catch(function () {
-            status.textContent = 'Network error. Use Copy JSON to update Supabase manually.';
-            status.className = 'text-xs text-rose-600 font-semibold';
-          });
-      });
-    }
-    if (copyBtn && !copyBtn.dataset.bound) {
-      copyBtn.dataset.bound = '1';
-      copyBtn.addEventListener('click', function () {
-        var txt = JSON.stringify(collectPayload(), null, 2);
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(txt).then(function () {
-            status.textContent = 'Copied JSON for app_state (id="exam_news").';
-            status.className = 'text-xs text-emerald-700 font-semibold';
-          });
-        }
-      });
-    }
-  }
-
-  function loadCurrent() {
-    if (typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_KEY === 'undefined') {
-      renderFields(DEFAULT_ALERTS, '1 January 2027');
-      return;
-    }
-    fetch(SUPABASE_URL + '/rest/v1/app_state?id=eq.exam_news&select=data', {
-      headers: { 'apikey': SUPABASE_KEY }
-    })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (rows) {
-        if (Array.isArray(rows) && rows.length && rows[0].data && Array.isArray(rows[0].data.alerts)) {
-          renderFields(rows[0].data.alerts, rows[0].data.updatedLabel || '1 January 2027');
-        } else {
-          renderFields(DEFAULT_ALERTS, '1 January 2027');
-        }
-      })
-      .catch(function () { renderFields(DEFAULT_ALERTS, '1 January 2027'); });
-  }
-
-  function mountIfTeacher() {
-    var isTeacher = (typeof state !== 'undefined' && state.isTeacherMode) || !!document.getElementById('gsp-qr-scans-card');
-    if (!isTeacher) return;
-    if (document.getElementById('gsp-news-publisher-card')) return;
-    buildCard();
-    loadCurrent();
-    bindActions();
-  }
-
-  setTimeout(mountIfTeacher, 1800);
-  setInterval(mountIfTeacher, 3000);
-})();
-</script>
-
 </body>
 </html>
